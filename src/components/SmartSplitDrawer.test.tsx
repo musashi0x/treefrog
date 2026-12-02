@@ -1,0 +1,385 @@
+import { afterEach, describe, expect, it, mock } from 'bun:test';
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
+import type { ReactNode } from 'react';
+import {
+  ConnectionContext,
+  WalletContext,
+  type WalletContextState,
+} from '@solana/wallet-adapter-react';
+import { WalletModalContext } from '@solana/wallet-adapter-react-ui';
+import {
+  type Connection,
+  Keypair,
+  MessageV0,
+  PublicKey,
+  TransactionInstruction,
+  VersionedTransaction,
+} from '@solana/web3.js';
+import type {
+  SmartSplitResponse,
+  SwapTxResponse,
+  TokenExitBreakdown,
+} from '@/lib/types';
+import { SmartSplitDrawer } from '@/components/SmartSplitDrawer';
+
+const ORIGINAL_FETCH = globalThis.fetch;
+
+afterEach(() => {
+  globalThis.fetch = ORIGINAL_FETCH;
+});
+
+function buildSampleUnsignedTxBase64(): string {
+  const payer = Keypair.generate().publicKey;
+  const msg = MessageV0.compile({
+    payerKey: payer,
+    instructions: [
+      new TransactionInstruction({
+        keys: [],
+        programId: PublicKey.default,
+        data: Buffer.alloc(0),
+      }),
+    ],
+    recentBlockhash: '11111111111111111111111111111111',
+  });
+  const tx = new VersionedTransaction(msg);
+  return Buffer.from(tx.serialize()).toString('base64');
+}
+
+const SAMPLE_TOKEN: TokenExitBreakdown = {
+  mint: 'MemeSplit1111111111111111111111111111111111',
+  symbol: 'BONK',
+  name: 'Bonk',
+  tokenProgram: 'spl-token',
+  decimals: 6,
+  rawBalance: '1000000000000',
+  uiBalance: 1000000,
+  spotPriceUsd: 0.01,
+  paperValueUsd: 10000,
+  realExitValueUsd: 4100,
+  lossUsd: 5900,
+  haircutPct: 59,
+  priceImpactPct: 0.59,
+  routeFound: true,
+  status: 'HIGH_IMPACT',
+  statusLabel: 'High Impact',
+  primaryPool: {
+    poolAddress: 'PoolBonk11111111111111111111111111111111111',
+    dex: 'PumpSwap',
+    reserveInUsd: 18000,
+    volume24hUsd: 72000,
+    status: 'Healthy',
+    isDrained: false,
+    drainSeverity: 'NONE',
+    recentRemoveUsd: 0,
+    detectionMethod: 'liquidity_events',
+  },
+};
+
+const SAMPLE_SMART_SPLIT: SmartSplitResponse = {
+  inputMint: SAMPLE_TOKEN.mint,
+  paperValueUsd: 10000,
+  volume24hUsd: 72000,
+  recommendedSplits: 4,
+  options: [
+    {
+      splits: 1,
+      splitPct: 100,
+      chunkRawAmount: '1000000000000',
+      chunkUsdPaper: 10000,
+      perChunkExpectedOutUsd: 4100,
+      totalExpectedOutUsd: 4100,
+      estimatedPriceImpactPct: 0.59,
+      intervalMinutes: 0,
+      savingsUsdVsSingle: 0,
+      routeAvailable: true,
+    },
+    {
+      splits: 4,
+      splitPct: 25,
+      chunkRawAmount: '250000000000',
+      chunkUsdPaper: 2500,
+      perChunkExpectedOutUsd: 1212.5,
+      totalExpectedOutUsd: 4850,
+      estimatedPriceImpactPct: 0.24,
+      intervalMinutes: 25,
+      savingsUsdVsSingle: 750,
+      routeAvailable: true,
+    },
+    {
+      splits: 10,
+      splitPct: 10,
+      chunkRawAmount: '100000000000',
+      chunkUsdPaper: 1000,
+      perChunkExpectedOutUsd: 510,
+      totalExpectedOutUsd: 5100,
+      estimatedPriceImpactPct: 0.12,
+      intervalMinutes: 10,
+      savingsUsdVsSingle: 1000,
+      routeAvailable: true,
+    },
+  ],
+};
+
+function renderWithWallet(
+  ui: ReactNode,
+  walletOverrides: Partial<WalletContextState> = {},
+) {
+  const walletContext: WalletContextState = {
+    autoConnect: false,
+    wallets: [],
+    wallet: null,
+    publicKey: null,
+    connecting: false,
+    connected: false,
+    disconnecting: false,
+    select: () => {},
+    connect: async () => {},
+    disconnect: async () => {},
+    sendTransaction: async () => 'sig-default',
+    signTransaction: undefined,
+    signAllTransactions: undefined,
+    signMessage: undefined,
+    signIn: undefined,
+    ...walletOverrides,
+  };
+
+  return render(
+    <ConnectionContext.Provider
+      value={{ connection: {} as unknown as Connection }}
+    >
+      <WalletContext.Provider value={walletContext}>
+        <WalletModalContext.Provider
+          value={{ visible: false, setVisible: () => {} }}
+        >
+          {ui}
+        </WalletModalContext.Provider>
+      </WalletContext.Provider>
+    </ConnectionContext.Provider>,
+  );
+}
+
+describe('SmartSplitDrawer', () => {
+  it('fetches and displays 1x, 4x, and 10x options with interval minutes and green savings callout', async () => {
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      if (String(input).includes('/api/exit/smart-split')) {
+        return new Response(JSON.stringify(SAMPLE_SMART_SPLIT), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      return new Response('{}', { status: 404 });
+    }) as unknown as typeof fetch;
+
+    renderWithWallet(
+      <SmartSplitDrawer
+        token={SAMPLE_TOKEN}
+        mode="smart-split"
+        onClose={() => {}}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('split-option-1x')).toBeTruthy();
+    });
+
+    expect(screen.getByTestId('split-option-4x')).toBeTruthy();
+    expect(screen.getByTestId('split-option-10x')).toBeTruthy();
+
+    expect(screen.getByText('$4,100')).toBeTruthy();
+    expect(screen.getByText('$4,850')).toBeTruthy();
+    expect(screen.getByText('$5,100')).toBeTruthy();
+    expect(screen.getByText('25 min')).toBeTruthy();
+    expect(screen.getByText('10 min')).toBeTruthy();
+
+    expect(screen.getByTestId('savings-4x').textContent).toBe(
+      '+$750 saved vs 1x',
+    );
+    expect(screen.getByTestId('savings-10x').textContent).toBe(
+      '+$1,000 saved vs 1x',
+    );
+  });
+
+  it('shows descriptive API error with Retry when smart-split fails', async () => {
+    let attempts = 0;
+    globalThis.fetch = (async () => {
+      attempts += 1;
+      if (attempts === 1) {
+        return new Response(
+          JSON.stringify({ error: 'Jupiter rate limit reached' }),
+          { status: 429 },
+        );
+      }
+      return new Response(JSON.stringify(SAMPLE_SMART_SPLIT), { status: 200 });
+    }) as unknown as typeof fetch;
+
+    renderWithWallet(
+      <SmartSplitDrawer
+        token={SAMPLE_TOKEN}
+        mode="smart-split"
+        onClose={() => {}}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Jupiter rate limit reached')).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => {
+      expect(screen.getByTestId('split-option-4x')).toBeTruthy();
+    });
+  });
+
+  it('requires pre-sign confirmation, steps through tranches, and handles wallet rejection non-destructively', async () => {
+    const unsignedBase64 = buildSampleUnsignedTxBase64();
+    const swapTxResponse: SwapTxResponse = {
+      unsignedTransactionBase64: unsignedBase64,
+      inputMint: SAMPLE_TOKEN.mint,
+      outputMint: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
+      inAmount: '250000000000',
+      outAmount: '1212500000',
+      expectedOutUsd: 1212.5,
+      priceImpactPct: 0.24,
+    };
+
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/api/exit/smart-split')) {
+        return new Response(JSON.stringify(SAMPLE_SMART_SPLIT), { status: 200 });
+      }
+      if (url.includes('/api/exit/swap-tx')) {
+        return new Response(JSON.stringify(swapTxResponse), { status: 200 });
+      }
+      return new Response('{}', { status: 404 });
+    }) as unknown as typeof fetch;
+
+    let signAttempt = 0;
+    const sendTransactionMock = mock(async (tx: VersionedTransaction) => {
+      expect(tx).toBeInstanceOf(VersionedTransaction);
+      signAttempt += 1;
+      if (signAttempt === 2) {
+        throw new Error('User rejected the request.');
+      }
+      return `tx-sig-${signAttempt}`;
+    });
+
+    const pubkey = Keypair.generate().publicKey;
+    renderWithWallet(
+      <SmartSplitDrawer
+        token={SAMPLE_TOKEN}
+        mode="smart-split"
+        onClose={() => {}}
+      />,
+      {
+        connected: true,
+        publicKey: pubkey,
+        sendTransaction: sendTransactionMock,
+      },
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('split-option-4x')).toBeTruthy();
+    });
+
+    // Step 1: Review Tranche 1 -> Pre-sign Confirmation
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Review & Sign Tranche 1' }),
+    );
+
+    const confirmation = screen.getByTestId('pre-sign-confirmation');
+    expect(within(confirmation).getByText('250,000 BONK')).toBeTruthy();
+    expect(within(confirmation).getByText('$1,212.50')).toBeTruthy();
+    expect(within(confirmation).getByText('24.0%')).toBeTruthy();
+
+    // Sign Tranche 1 -> succeeds
+    fireEvent.click(
+      within(confirmation).getByRole('button', {
+        name: 'Confirm & Sign in Wallet',
+      }),
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(/1 of 4 tranches signed & submitted/),
+      ).toBeTruthy();
+    });
+
+    // Step 2: Review Tranche 2 -> Wallet rejects signature
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Review & Sign Tranche 2' }),
+    );
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Confirm & Sign in Wallet' }),
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('rejection-notice')).toBeTruthy();
+    });
+    // Tranche 1 completion preserved, user can retry Tranche 2
+    expect(
+      screen.getByText(/1 of 4 tranches signed & submitted/),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: 'Retry Tranche 2' }),
+    ).toBeTruthy();
+  });
+
+  it('supports Exit Now single-tx pre-sign confirmation flow', async () => {
+    const unsignedBase64 = buildSampleUnsignedTxBase64();
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      if (String(input).includes('/api/exit/swap-tx')) {
+        return new Response(
+          JSON.stringify({
+            unsignedTransactionBase64: unsignedBase64,
+            inputMint: SAMPLE_TOKEN.mint,
+            outputMint: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
+            inAmount: SAMPLE_TOKEN.rawBalance,
+            outAmount: '4100000000',
+            expectedOutUsd: 4100,
+            priceImpactPct: 0.59,
+          } satisfies SwapTxResponse),
+          { status: 200 },
+        );
+      }
+      return new Response('{}', { status: 404 });
+    }) as unknown as typeof fetch;
+
+    const sendTransactionMock = mock(async () => 'exit-now-sig-1');
+    const pubkey = Keypair.generate().publicKey;
+
+    renderWithWallet(
+      <SmartSplitDrawer
+        token={SAMPLE_TOKEN}
+        mode="exit-now"
+        onClose={() => {}}
+      />,
+      {
+        connected: true,
+        publicKey: pubkey,
+        sendTransaction: sendTransactionMock,
+      },
+    );
+
+    const confirmation = screen.getByTestId('pre-sign-confirmation');
+    expect(within(confirmation).getByText('1,000,000 BONK')).toBeTruthy();
+    expect(within(confirmation).getByText('$4,100')).toBeTruthy();
+    expect(within(confirmation).getByText('59.0%')).toBeTruthy();
+
+    fireEvent.click(
+      within(confirmation).getByRole('button', {
+        name: 'Confirm & Sign in Wallet',
+      }),
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('all-tranches-complete')).toBeTruthy();
+    });
+    expect(sendTransactionMock).toHaveBeenCalledTimes(1);
+  });
+});

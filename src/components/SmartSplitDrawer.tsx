@@ -12,6 +12,7 @@ import {
   RefreshCw,
   Scissors,
   ShieldCheck,
+  SlidersHorizontal,
   Wallet,
   X,
   Zap,
@@ -26,7 +27,9 @@ import {
   SheetDescription,
   SheetTitle,
 } from '@/components/ui/Sheet';
+import { SwapRouteDiagram } from '@/components/ui/SwapRouteDiagram';
 import { useToast } from '@/components/ui/Toaster';
+import { WhatIfExitSlider } from '@/components/ui/WhatIfExitSlider';
 import { TERMS } from '@/lib/copy';
 import type {
   ApiErrorResponse,
@@ -105,6 +108,7 @@ export function SmartSplitDrawer({
   const [isSigning, setIsSigning] = useState(false);
   const [txError, setTxError] = useState<string | null>(null);
   const [rejectionNotice, setRejectionNotice] = useState<string | null>(null);
+  const [showWhatIf, setShowWhatIf] = useState(false);
 
   const isOpen = open ?? token !== null;
 
@@ -135,6 +139,7 @@ export function SmartSplitDrawer({
     setRejectionNotice(null);
     setSimError(null);
     setSimulation(null);
+    setShowWhatIf(false);
     setPendingConfirmation(mode === 'exit-now' && !isTokenTrapped(token));
   }, [token, mode]);
 
@@ -606,6 +611,37 @@ export function SmartSplitDrawer({
                     </button>
                   );
                 })}
+                </div>
+
+                {/* Route preview & optional What-If custom sell slider */}
+                <div className="mt-3 space-y-2.5">
+                  <SwapRouteDiagram token={token} compact />
+
+                  <div>
+                    <button
+                      type="button"
+                      data-testid="toggle-drawer-what-if"
+                      aria-expanded={showWhatIf}
+                      onClick={() => setShowWhatIf((prev) => !prev)}
+                      className="inline-flex items-center gap-1.5 rounded-md border border-border bg-surface-2 px-2.5 py-1 text-xs font-medium text-fg-muted transition hover:border-accent/50 hover:text-accent"
+                    >
+                      <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>
+                        {showWhatIf
+                          ? 'Hide Custom Sell % Simulator'
+                          : 'Simulate Custom Sell % (10%–100%)'}
+                      </span>
+                    </button>
+
+                    {showWhatIf ? (
+                      <div className="mt-2.5">
+                        <WhatIfExitSlider
+                          token={token}
+                          curve={simulation.curve}
+                        />
+                      </div>
+                    ) : null}
+                  </div>
                 </div>
               </div>
             ) : null}

@@ -1,0 +1,288 @@
+import { describe, expect, it, mock } from 'bun:test';
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { PortfolioValueFlow } from '@/components/ui/PortfolioValueFlow';
+import { ScanPipelineTracker } from '@/components/ui/ScanPipelineTracker';
+import { SwapRouteDiagram } from '@/components/ui/SwapRouteDiagram';
+import { TokenTracePanel } from '@/components/ui/TokenTracePanel';
+import {
+  type DrainRadarResponse,
+  type PortfolioExitValueResponse,
+  type TokenExitBreakdown,
+  USDC_MINT,
+} from '@/lib/types';
+
+const SAMPLE_TOKEN: TokenExitBreakdown = {
+  mint: 'FrogMint11111111111111111111111111111111111',
+  symbol: 'FROGWIF',
+  name: 'Frog Wif Hat',
+  tokenProgram: 'spl-token',
+  decimals: 6,
+  rawBalance: '4100000000000',
+  uiBalance: 4_100_000,
+  spotPriceUsd: 0.002,
+  priceSource: 'coingecko',
+  paperValueUsd: 8200,
+  realExitValueUsd: 1850,
+  lossUsd: 6350,
+  haircutPct: 77.4,
+  priceImpactPct: 0.774,
+  routeFound: true,
+  status: 'HIGH_IMPACT',
+  statusLabel: 'High Price Impact',
+  primaryPool: {
+    poolAddress: 'PoolFrog11111111111111111111111111111111111',
+    dex: 'PumpSwap',
+    reserveInUsd: 12000,
+    volume24hUsd: 24000,
+    isDrained: false,
+    drainSeverity: 'WARNING',
+    recentRemoveUsd: 0,
+    detectionMethod: 'liquidity_events',
+  },
+  quoteTrace: {
+    outputMint: USDC_MINT,
+    outputSymbol: 'USDC',
+    source: 'jupiter_v2',
+    hops: [
+      {
+        ammKey: 'PoolFrog11111111111111111111111111111111111',
+        dexLabel: 'PumpSwap',
+        inputMint: 'FrogMint11111111111111111111111111111111111',
+        outputMint: 'So11111111111111111111111111111111111111112',
+        inputSymbol: 'FROGWIF',
+        outputSymbol: 'SOL',
+        percent: 100,
+      },
+      {
+        dexLabel: 'Orca Whirlpool',
+        inputMint: 'So11111111111111111111111111111111111111112',
+        outputMint: USDC_MINT,
+        inputSymbol: 'SOL',
+        outputSymbol: 'USDC',
+        percent: 100,
+      },
+    ],
+  },
+};
+
+const TRAPPED_TOKEN: TokenExitBreakdown = {
+  mint: 'TrapMint11111111111111111111111111111111111',
+  symbol: 'GHOST',
+  name: 'Ghost Protocol',
+  tokenProgram: 'token-2022',
+  decimals: 6,
+  rawBalance: '100000000000',
+  uiBalance: 100_000,
+  spotPriceUsd: 0.02,
+  priceSource: 'coingecko',
+  paperValueUsd: 2000,
+  realExitValueUsd: 0,
+  lossUsd: 2000,
+  haircutPct: 100,
+  priceImpactPct: 1,
+  routeFound: false,
+  status: 'ILLIQUID_TRAPPED',
+  statusLabel: 'Trapped / No Route',
+  quoteTrace: {
+    outputMint: USDC_MINT,
+    outputSymbol: 'USDC',
+    source: 'none',
+    hops: [],
+  },
+};
+
+describe('Visual Tracing Components', () => {
+  it('renders live scan pipeline tracker while scanning and expands stage timings after completion', () => {
+    const { rerender } = render(<ScanPipelineTracker isScanning={true} />);
+    expect(screen.getByTestId('scan-pipeline-live')).toBeTruthy();
+    expect(screen.getByText('Discover Tokens')).toBeTruthy();
+    expect(screen.getByText('Exit Quotes')).toBeTruthy();
+
+    rerender(
+      <ScanPipelineTracker
+        isScanning={false}
+        scanTrace={{
+          totalDurationMs: 420,
+          stages: [
+            {
+              id: 'discover',
+              label: 'Discover Tokens',
+              provider: 'Helius DAS',
+              durationMs: 110,
+              count: 4,
+              detail: '4 balances loaded',
+              status: 'ok',
+            },
+            {
+              id: 'pricing',
+              label: 'Spot Pricing',
+              provider: 'CoinGecko Onchain',
+              durationMs: 95,
+              count: 4,
+              detail: '4 spot prices fetched',
+              status: 'ok',
+            },
+          ],
+        }}
+      />,
+    );
+
+    expect(screen.getByTestId('scan-pipeline-trace')).toBeTruthy();
+    fireEvent.click(screen.getByTestId('toggle-pipeline-trace'));
+    const grid = screen.getByTestId('pipeline-stages-grid');
+    expect(within(grid).getByText('Helius DAS')).toBeTruthy();
+    expect(within(grid).getByText('110ms')).toBeTruthy();
+  });
+
+  it('renders PortfolioValueFlow waterfall, health grade, and triggers action focus callback', () => {
+    const onFocusToken = mock(() => {});
+    const portfolio: PortfolioExitValueResponse = {
+      walletAddress: 'G5DWbYaRv3JnhWNAWKH3JxHqxSg7gqy221saYTa93R39',
+      scannedAt: '2026-12-03T12:00:00.000Z',
+      cacheHit: false,
+      degradedCache: false,
+      totalPaperValueUsd: 10200,
+      totalRealExitValueUsd: 1850,
+      totalLossUsd: 8350,
+      liquidityHaircutPct: 81.9,
+      totalFungibleTokensFound: 2,
+      analyzedTokenCount: 2,
+      truncated: false,
+      tokens: [SAMPLE_TOKEN, TRAPPED_TOKEN],
+    };
+
+    render(
+      <PortfolioValueFlow portfolio={portfolio} onFocusToken={onFocusToken} />,
+    );
+
+    expect(screen.getByTestId('portfolio-health-grade').textContent).toContain('F');
+    expect(screen.getByTestId('value-loss-waterfall')).toBeTruthy();
+    expect(screen.getByTestId('plain-english-summary').textContent).toContain(
+      '$10,200',
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Simulate Split' }));
+    expect(onFocusToken).toHaveBeenCalledWith(SAMPLE_TOKEN.mint, 'smart-split');
+  });
+
+  it('switches TokenTracePanel tabs and updates What-If slider calculations live', () => {
+    const onClose = mock(() => {});
+    const onSelectSmartSplit = mock(() => {});
+
+    render(
+      <TokenTracePanel
+        token={SAMPLE_TOKEN}
+        onClose={onClose}
+        onSelectSmartSplit={onSelectSmartSplit}
+      />,
+    );
+
+    // Default tab: Math & Route
+    const mathTab = screen.getByTestId('trace-tab-math');
+    expect(mathTab.textContent).toContain('4,100,000 FROGWIF × $0.002000');
+    expect(mathTab.textContent).toContain('PumpSwap');
+    expect(mathTab.textContent).toContain('Orca Whirlpool');
+
+    // Switch to What-If Simulator
+    fireEvent.click(screen.getByRole('tab', { name: /What-If Simulator/ }));
+    const slider = screen.getByTestId('what-if-range') as HTMLInputElement;
+    const impact25 = screen.getByTestId('what-if-impact').textContent;
+
+    fireEvent.change(slider, { target: { value: '100' } });
+    const impact100 = screen.getByTestId('what-if-impact').textContent;
+    expect(impact100).not.toBe(impact25);
+    expect(screen.getByTestId('what-if-cash-out').textContent).toBe('$1,853.20');
+
+    // Switch to Pool Health
+    fireEvent.click(screen.getByRole('tab', { name: /Pool Health/ }));
+    expect(screen.getByTestId('trace-tab-pool').textContent).toContain('PumpSwap');
+  });
+
+  it('renders SwapRouteDiagram for multi-hop, USDC direct, and trapped tokens', () => {
+    const { rerender } = render(<SwapRouteDiagram token={SAMPLE_TOKEN} />);
+    expect(screen.getByTestId('swap-route-diagram').textContent).toContain(
+      'PumpSwap',
+    );
+
+    rerender(<SwapRouteDiagram token={TRAPPED_TOKEN} />);
+    expect(screen.getByTestId('swap-route-diagram').textContent).toContain(
+      'No Liquid Route',
+    );
+  });
+
+  it('renders Pool Health status strip, KPI metrics, OHLCV sparkline, and empty/populated LP event timelines', () => {
+    const drainEmptyEvents: DrainRadarResponse = {
+      poolAddress: SAMPLE_TOKEN.primaryPool!.poolAddress,
+      dex: 'PumpSwap',
+      status: 'Healthy',
+      isDrained: false,
+      drainSeverity: 'NONE',
+      detectionMethod: 'reserve_delta',
+      reserveInUsd: 210122.68,
+      reserveUsd: 210122.68,
+      volume24hUsd: 84500,
+      recentRemoveCount: 0,
+      recentRemoveTotalUsd: 0,
+      events: [],
+      cacheHit: false,
+      txns24hBuys: 310,
+      txns24hSells: 190,
+      ohlcv24h: [
+        { timestamp: 1764720000000, open: 0.0014, high: 0.001695, low: 0.00138, close: 0.0014, volumeUsd: 12000 },
+        { timestamp: 1764723600000, open: 0.0014, high: 0.0016, low: 0.00132, close: 0.00132, volumeUsd: 9800 },
+      ],
+      checkedAt: '2026-12-03T12:00:00.000Z',
+    };
+
+    const { rerender } = render(
+      <TokenTracePanel
+        token={SAMPLE_TOKEN}
+        initialTab="pool"
+        drainInspection={drainEmptyEvents}
+        onClose={() => {}}
+      />,
+    );
+
+    const poolTab = screen.getByTestId('trace-tab-pool');
+    expect(poolTab.textContent).toContain('Pool Healthy');
+    expect(poolTab.textContent).toContain('PumpSwap');
+    expect(poolTab.textContent).toContain('$210,122.68');
+    expect(poolTab.textContent).toContain('$84,500');
+    expect(poolTab.textContent).toContain('310B / 190S');
+    expect(poolTab.textContent).toContain('Pool Reserve Drop');
+    expect(within(poolTab).getByLabelText('View PumpSwap pool on Solscan')).toBeTruthy();
+    expect(within(poolTab).getByTestId('drain-ohlcv-sparkline')).toBeTruthy();
+    expect(within(poolTab).getByTestId('drain-event-timeline-empty')).toBeTruthy();
+
+    const drainWithEvents: DrainRadarResponse = {
+      ...drainEmptyEvents,
+      status: 'Liquidity Drained',
+      isDrained: true,
+      drainSeverity: 'CRITICAL',
+      detectionMethod: 'liquidity_events',
+      recentRemoveCount: 1,
+      recentRemoveTotalUsd: 18500,
+      events: [
+        {
+          txHash: '5x7k9mN2pQrStUvWxYz1234567890AbCdEfGhIjKlMnOpQrStUvWxYz',
+          timestamp: '2026-12-03T11:30:00.000Z',
+          type: 'remove',
+          amountUsd: 18500,
+        },
+      ],
+    };
+
+    rerender(
+      <TokenTracePanel
+        token={SAMPLE_TOKEN}
+        initialTab="pool"
+        drainInspection={drainWithEvents}
+        onClose={() => {}}
+      />,
+    );
+
+    expect(poolTab.textContent).toContain('Liquidity Drained');
+    expect(poolTab.textContent).toContain('-$18,500');
+    expect(within(poolTab).getByTestId('drain-event-timeline')).toBeTruthy();
+  });
+});

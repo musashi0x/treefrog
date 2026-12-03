@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'bun:test';
 import { DEMO_WALLET_PRESETS } from './types';
-import { isValidSolanaAddress, parseWalletQueryParam } from './wallet-url';
+import {
+  buildWalletPath,
+  decodeWalletRouteParam,
+  extractValidWalletParam,
+  isValidSolanaAddress,
+  parseWalletQueryParam,
+} from './wallet-url';
 
 const DEFAULT_WALLET = DEMO_WALLET_PRESETS[0].address;
 const OTHER_WALLET = DEMO_WALLET_PRESETS[1].address;
@@ -39,5 +45,35 @@ describe('wallet-url query helper', () => {
     });
     expect(isValidSolanaAddress('123')).toBe(false);
     expect(isValidSolanaAddress(OTHER_WALLET)).toBe(true);
+  });
+});
+
+describe('wallet route helpers', () => {
+  it('builds canonical /wallet/[address] paths with trimmed encoding', () => {
+    expect(buildWalletPath(`  ${DEFAULT_WALLET}  `)).toBe(
+      `/wallet/${DEFAULT_WALLET}`,
+    );
+  });
+
+  it('decodes route params safely including malformed percent sequences', () => {
+    expect(decodeWalletRouteParam(`%20${OTHER_WALLET}%20`)).toBe(OTHER_WALLET);
+    expect(decodeWalletRouteParam('%E0%A4%A')).toBe('%E0%A4%A');
+  });
+
+  it('extracts valid or invalid wallet query params across string and string[]', () => {
+    expect(extractValidWalletParam(undefined)).toEqual({});
+    expect(extractValidWalletParam('   ')).toEqual({});
+    expect(extractValidWalletParam(` ${OTHER_WALLET} `)).toEqual({
+      wallet: OTHER_WALLET,
+    });
+    expect(extractValidWalletParam([DEFAULT_WALLET, OTHER_WALLET])).toEqual({
+      wallet: DEFAULT_WALLET,
+    });
+    expect(extractValidWalletParam('not-a-valid-pubkey')).toEqual({
+      invalidRaw: 'not-a-valid-pubkey',
+    });
+    expect(extractValidWalletParam(['bad-key', OTHER_WALLET])).toEqual({
+      invalidRaw: 'bad-key',
+    });
   });
 });

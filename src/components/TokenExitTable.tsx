@@ -8,8 +8,10 @@ import {
   ArrowUp,
   ArrowUpDown,
   Flame,
+  GitBranch,
   Radar,
   Scissors,
+  Search,
   X,
   Zap,
 } from 'lucide-react';
@@ -21,7 +23,9 @@ import {
 } from '@/components/ui/DrainRadarCharts';
 import { MiniImpactSparkline } from '@/components/ui/ExitCurveChart';
 import { InfoTip } from '@/components/ui/InfoTip';
+import { TokenTracePanel } from '@/components/ui/TokenTracePanel';
 import { TERMS } from '@/lib/copy';
+import { formatSpotPrice } from '@/lib/trace-utils';
 import {
   type DrainRadarResponse,
   type PoolDrainSummary,
@@ -52,6 +56,8 @@ export interface TokenExitTableProps {
   inspectingPoolAddress?: string | null;
   drainInspection?: DrainRadarResponse | null;
   onCloseDrain?: () => void;
+  expandedTraceMint?: string | null;
+  onToggleTrace?: (mint: string | null) => void;
 }
 
 function TokenAvatar({
@@ -350,15 +356,29 @@ export function TokenExitTable({
   inspectingPoolAddress = null,
   drainInspection = null,
   onCloseDrain,
+  expandedTraceMint,
+  onToggleTrace,
 }: TokenExitTableProps) {
   const prefersReducedMotion = useReducedMotion();
   const instantMotion =
     Boolean(prefersReducedMotion) || process.env.NODE_ENV === 'test';
   const [filter, setFilter] = useState<TokenFilterKey>('all');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [internalTraceMint, setInternalTraceMint] = useState<string | null>(null);
   const [sort, setSort] = useState<{ key: TokenSortKey; dir: SortDirection }>({
     key: 'haircut',
     dir: 'desc',
   });
+
+  const activeTraceMint =
+    expandedTraceMint !== undefined ? expandedTraceMint : internalTraceMint;
+  const setTraceMint = (mint: string | null) => {
+    if (onToggleTrace) {
+      onToggleTrace(mint);
+    } else {
+      setInternalTraceMint(mint);
+    }
+  };
 
   const counts = useMemo(() => {
     let trapped = 0;
@@ -380,7 +400,15 @@ export function TokenExitTable({
   }, [tokens]);
 
   const viewTokens = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
     const filtered = tokens.filter((token) => {
+      if (q) {
+        const matchesQuery =
+          token.symbol.toLowerCase().includes(q) ||
+          token.name.toLowerCase().includes(q) ||
+          token.mint.toLowerCase().includes(q);
+        if (!matchesQuery) return false;
+      }
       if (filter === 'all') return true;
       const isTrapped = isTokenTrapped(token);
       const isDrained = isPoolDrained(token.primaryPool);
@@ -400,7 +428,7 @@ export function TokenExitTable({
       }
       return sort.dir === 'asc' ? cmp : -cmp;
     });
-  }, [tokens, filter, sort]);
+  }, [tokens, filter, searchQuery, sort]);
 
   const toggleSort = (key: TokenSortKey) => {
     setSort((prev) =>
@@ -483,33 +511,51 @@ export function TokenExitTable({
           </p>
         </div>
 
-        <div
-          className="flex flex-wrap items-center gap-1.5"
-          role="group"
-          aria-label="Filter tokens"
-        >
-          {filterChips.map((chip) => {
-            const active = filter === chip.key;
-            return (
-              <button
-                key={chip.key}
-                type="button"
-                onClick={() => setFilter(chip.key)}
-                aria-pressed={active}
-                data-testid={`filter-chip-${chip.key}`}
-                className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 ${
-                  active
-                    ? 'border-accent bg-accent/15 text-accent'
-                    : 'border-border bg-bg text-fg-muted hover:border-fg-subtle hover:text-fg'
-                }`}
-              >
-                <span>{chip.label}</span>
-                <span className="num rounded bg-surface-2 px-1.5 py-0.2 text-[10px] text-fg-muted">
-                  {chip.count}
-                </span>
-              </button>
-            );
-          })}
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative">
+            <Search
+              className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-fg-subtle"
+              aria-hidden="true"
+            />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search token or mint..."
+              aria-label="Search tokens"
+              data-testid="token-search-input"
+              className="h-7 w-44 rounded-md border border-border bg-bg pr-2.5 pl-8 text-xs text-fg placeholder-fg-subtle transition focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25 sm:w-52"
+            />
+          </div>
+
+          <div
+            className="flex flex-wrap items-center gap-1.5"
+            role="group"
+            aria-label="Filter tokens"
+          >
+            {filterChips.map((chip) => {
+              const active = filter === chip.key;
+              return (
+                <button
+                  key={chip.key}
+                  type="button"
+                  onClick={() => setFilter(chip.key)}
+                  aria-pressed={active}
+                  data-testid={`filter-chip-${chip.key}`}
+                  className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 ${
+                    active
+                      ? 'border-accent bg-accent/15 text-accent'
+                      : 'border-border bg-bg text-fg-muted hover:border-fg-subtle hover:text-fg'
+                  }`}
+                >
+                  <span>{chip.label}</span>
+                  <span className="num rounded bg-surface-2 px-1.5 py-0.2 text-[10px] text-fg-muted">
+                    {chip.count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
 
@@ -524,7 +570,10 @@ export function TokenExitTable({
           </p>
           <button
             type="button"
-            onClick={() => setFilter('all')}
+            onClick={() => {
+              setFilter('all');
+              setSearchQuery('');
+            }}
             data-testid="filter-empty-reset"
             className="rounded-md border border-accent/50 bg-accent/15 px-3 py-1.5 text-xs font-semibold text-accent transition hover:bg-accent/25"
           >
@@ -651,6 +700,7 @@ export function TokenExitTable({
                     : 0;
                   const displayRealExit = trapped ? 0 : token.realExitValueUsd;
                   const actionsDisabled = trapped || isUsdc;
+                  const isTraceExpanded = activeTraceMint === token.mint;
                   const isDrainExpanded = Boolean(
                     drainInspection &&
                       token.primaryPool &&
@@ -661,6 +711,7 @@ export function TokenExitTable({
                   return (
                     <Fragment key={token.mint}>
                       <tr
+                        id={`token-row-${token.mint}`}
                         data-testid={`token-row-${token.mint}`}
                         className={`transition hover:bg-surface-2/60 ${
                           trapped
@@ -701,6 +752,11 @@ export function TokenExitTable({
                               <p className="num mt-1 text-xs text-fg">
                                 {formatTokenAmount(token.uiBalance)} {token.symbol}
                               </p>
+                              {token.spotPriceUsd > 0 ? (
+                                <p className="num text-[11px] text-fg-subtle">
+                                  @ {formatSpotPrice(token.spotPriceUsd)}
+                                </p>
+                              ) : null}
                             </div>
                           </div>
                         </td>
@@ -919,7 +975,25 @@ export function TokenExitTable({
                         {/* Column 5: Actions */}
                         <td className="px-4 py-4 text-right align-top sm:px-6">
                           <div className="flex flex-col items-end gap-2">
-                            <div className="flex flex-wrap justify-end gap-2">
+                            <div className="flex flex-wrap justify-end gap-1.5">
+                              <button
+                                type="button"
+                                data-testid={`trace-btn-${token.mint}`}
+                                aria-expanded={isTraceExpanded}
+                                onClick={() =>
+                                  setTraceMint(isTraceExpanded ? null : token.mint)
+                                }
+                                title="Inspect calculation math, swap route hops, and What-If simulator"
+                                className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1.5 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 ${
+                                  isTraceExpanded
+                                    ? 'border-accent bg-accent/15 text-accent'
+                                    : 'border-border bg-surface-2 text-fg-muted hover:border-fg-subtle hover:text-fg'
+                                }`}
+                              >
+                                <GitBranch className="h-3.5 w-3.5" aria-hidden="true" />
+                                Trace
+                              </button>
+
                               <button
                                 type="button"
                                 onClick={() => onSelectSmartSplit(token)}
@@ -967,6 +1041,28 @@ export function TokenExitTable({
                           </div>
                         </td>
                       </tr>
+
+                      {isTraceExpanded ? (
+                        <tr
+                          key={`trace-${token.mint}`}
+                          className="bg-surface-2/40"
+                        >
+                          <td colSpan={5} className="px-4 py-3 sm:px-6">
+                            <TokenTracePanel
+                              token={token}
+                              drainInspection={drainInspection}
+                              isLoadingDrain={
+                                Boolean(token.primaryPool) &&
+                                inspectingPoolAddress ===
+                                  token.primaryPool?.poolAddress
+                              }
+                              onInspectDrain={onInspectDrain}
+                              onSelectSmartSplit={onSelectSmartSplit}
+                              onClose={() => setTraceMint(null)}
+                            />
+                          </td>
+                        </tr>
+                      ) : null}
 
                       {instantMotion ? (
                         isDrainExpanded && drainInspection ? (
@@ -1030,6 +1126,7 @@ export function TokenExitTable({
                 : 0;
               const displayRealExit = trapped ? 0 : token.realExitValueUsd;
               const actionsDisabled = trapped || isUsdc;
+              const isTraceExpanded = activeTraceMint === token.mint;
               const isDrainExpanded = Boolean(
                 drainInspection &&
                   token.primaryPool &&
@@ -1203,7 +1300,22 @@ export function TokenExitTable({
                   </AnimatePresence>
 
                   {/* Actions */}
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="grid grid-cols-3 gap-2">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setTraceMint(isTraceExpanded ? null : token.mint)
+                      }
+                      aria-expanded={isTraceExpanded}
+                      className={`inline-flex items-center justify-center gap-1 rounded-md border px-2 py-2 text-xs font-semibold transition ${
+                        isTraceExpanded
+                          ? 'border-accent bg-accent/15 text-accent'
+                          : 'border-border bg-surface-2 text-fg-muted'
+                      }`}
+                    >
+                      <GitBranch className="h-3.5 w-3.5" aria-hidden="true" />
+                      Trace
+                    </button>
                     <button
                       type="button"
                       onClick={() => onSelectSmartSplit(token)}
@@ -1223,6 +1335,21 @@ export function TokenExitTable({
                       Exit Now
                     </button>
                   </div>
+
+                  {isTraceExpanded ? (
+                    <TokenTracePanel
+                      token={token}
+                      drainInspection={drainInspection}
+                      isLoadingDrain={
+                        Boolean(token.primaryPool) &&
+                        inspectingPoolAddress ===
+                          token.primaryPool?.poolAddress
+                      }
+                      onInspectDrain={onInspectDrain}
+                      onSelectSmartSplit={onSelectSmartSplit}
+                      onClose={() => setTraceMint(null)}
+                    />
+                  ) : null}
                 </article>
               );
             })}

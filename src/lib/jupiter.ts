@@ -4,6 +4,7 @@ import {
   SOL_MINT,
   TRAPPED_PRICE_IMPACT_THRESHOLD,
   USDC_MINT,
+  type SwapRouteHop,
   type SwapTxResponse,
 } from './types';
 
@@ -67,6 +68,19 @@ export interface JupiterOrderQuoteResult {
   transactionBase64?: string;
   lastValidBlockHeight?: number;
   degradedRateLimit?: boolean;
+  routeHops?: SwapRouteHop[];
+}
+
+interface JupiterRoutePlanStep {
+  swapInfo?: {
+    ammKey?: string;
+    label?: string;
+    inputMint?: string;
+    outputMint?: string;
+    inAmount?: string;
+    outAmount?: string;
+  };
+  percent?: number;
 }
 
 interface JupiterOrderApiResponse {
@@ -80,11 +94,46 @@ interface JupiterOrderApiResponse {
   swapTransaction?: string | null;
   requestId?: string;
   lastValidBlockHeight?: number;
+  routePlan?: JupiterRoutePlanStep[];
   errorCode?: number | string;
   errorMessage?: string;
   error?: string;
   code?: string | number;
   message?: string;
+}
+
+function resolveKnownMintSymbol(mint?: string): string | undefined {
+  if (!mint) return undefined;
+  if (mint === USDC_MINT) return 'USDC';
+  if (mint === SOL_MINT) return 'SOL';
+  if (mint.length > 10) return `${mint.slice(0, 4)}…${mint.slice(-4)}`;
+  return mint;
+}
+
+export function parseRoutePlan(data: JupiterOrderApiResponse): SwapRouteHop[] {
+  if (!Array.isArray(data.routePlan) || data.routePlan.length === 0) {
+    return [];
+  }
+  const hops: SwapRouteHop[] = [];
+  for (const step of data.routePlan) {
+    const info = step.swapInfo;
+    if (!info) continue;
+    const inputMint = info.inputMint ?? data.inputMint ?? '';
+    const outputMint = info.outputMint ?? data.outputMint ?? '';
+    hops.push({
+      ...(info.ammKey ? { ammKey: info.ammKey } : {}),
+      dexLabel: info.label?.trim() || 'Jupiter Route',
+      inputMint,
+      outputMint,
+      inputSymbol: resolveKnownMintSymbol(inputMint),
+      outputSymbol: resolveKnownMintSymbol(outputMint),
+      percent:
+        typeof step.percent === 'number' && Number.isFinite(step.percent)
+          ? step.percent
+          : 100,
+    });
+  }
+  return hops;
 }
 
 function sleep(ms: number): Promise<void> {
@@ -337,6 +386,7 @@ export async function quoteTokenExitToUsd(
     const priceImpactPct = normalizePriceImpact(data);
     const outUsd = outAmountToUsd(outAmount, targetMint, solPriceUsd);
     const trapped = isTrappedExit(true, priceImpactPct);
+    const routeHops = parseRoutePlan(data);
 
     return {
       routeFound: true,
@@ -348,6 +398,7 @@ export async function quoteTokenExitToUsd(
       priceImpactPct,
       requestId: data.requestId,
       lastValidBlockHeight: data.lastValidBlockHeight,
+      ...(routeHops.length > 0 ? { routeHops } : {}),
     };
   };
 

@@ -8,17 +8,24 @@ import {
   type PoolDrainSummary,
   type PortfolioDataSource,
   type PortfolioExitValueResponse,
+  type PortfolioScanTrace,
   type SmartSplitOption,
   type SmartSplitResponse,
+  type SwapRouteHop,
   type TokenExitBreakdown,
   type TokenLiquidityStatus,
   type TokenPriceSource,
+  type TokenQuoteTrace,
 } from './types';
 
 export interface TokenExitQuoteInput {
   routeFound: boolean;
   outUsd: number;
   priceImpactPct: number;
+  outputMint?: string;
+  outAmount?: string;
+  solPriceUsd?: number;
+  routeHops?: SwapRouteHop[];
 }
 
 export interface TokenExitValuationInput {
@@ -127,6 +134,7 @@ export function valuateTokenExit(
   let routeFound = false;
   let status: TokenLiquidityStatus = 'ILLIQUID_TRAPPED';
   let statusLabel = 'Trapped / No Route';
+  let quoteTrace: TokenQuoteTrace;
 
   if (input.mint === USDC_MINT) {
     realExitValueUsd = paperValueUsd;
@@ -134,6 +142,13 @@ export function valuateTokenExit(
     routeFound = true;
     status = 'LIQUID';
     statusLabel = 'Liquid';
+    quoteTrace = {
+      outputMint: USDC_MINT,
+      outputSymbol: 'USDC',
+      outAmountRaw: input.rawBalance,
+      hops: [],
+      source: 'usdc_direct',
+    };
   } else if (input.mint === SOL_MINT) {
     const quote = input.quote;
     if (
@@ -144,9 +159,26 @@ export function valuateTokenExit(
     ) {
       realExitValueUsd = Math.max(0, roundTo(quote.outUsd, 4));
       priceImpactPct = Math.max(0, roundTo(quote.priceImpactPct, 6));
+      quoteTrace = {
+        outputMint: quote.outputMint ?? USDC_MINT,
+        outputSymbol: quote.outputMint === SOL_MINT ? 'SOL' : 'USDC',
+        ...(quote.outAmount ? { outAmountRaw: quote.outAmount } : {}),
+        ...(quote.solPriceUsd ? { solPriceUsd: quote.solPriceUsd } : {}),
+        hops: (quote.routeHops ?? []).map((hop) => ({
+          ...hop,
+          inputSymbol: hop.inputMint === input.mint ? input.symbol : hop.inputSymbol,
+        })),
+        source: 'jupiter_v2',
+      };
     } else {
       realExitValueUsd = paperValueUsd;
       priceImpactPct = 0;
+      quoteTrace = {
+        outputMint: USDC_MINT,
+        outputSymbol: 'USDC',
+        hops: [],
+        source: 'spot_fallback',
+      };
     }
     routeFound = true;
     status = priceImpactPct >= 0.1 ? 'HIGH_IMPACT' : 'LIQUID';
@@ -161,12 +193,30 @@ export function valuateTokenExit(
         : 1;
       status = 'ILLIQUID_TRAPPED';
       statusLabel = 'Trapped / No Route';
+      quoteTrace = {
+        outputMint: quote?.outputMint ?? USDC_MINT,
+        outputSymbol: quote?.outputMint === SOL_MINT ? 'SOL' : 'USDC',
+        hops: [],
+        source: 'none',
+      };
     } else {
       realExitValueUsd = Math.max(0, roundTo(quote.outUsd, 4));
       routeFound = true;
       priceImpactPct = Math.max(0, roundTo(quote.priceImpactPct, 6));
       status = priceImpactPct >= 0.1 ? 'HIGH_IMPACT' : 'LIQUID';
       statusLabel = status === 'HIGH_IMPACT' ? 'High Price Impact' : 'Liquid';
+      const outputMint = quote.outputMint ?? USDC_MINT;
+      quoteTrace = {
+        outputMint,
+        outputSymbol: outputMint === SOL_MINT ? 'SOL' : 'USDC',
+        ...(quote.outAmount ? { outAmountRaw: quote.outAmount } : {}),
+        ...(quote.solPriceUsd ? { solPriceUsd: quote.solPriceUsd } : {}),
+        hops: (quote.routeHops ?? []).map((hop) => ({
+          ...hop,
+          inputSymbol: hop.inputMint === input.mint ? input.symbol : hop.inputSymbol,
+        })),
+        source: 'jupiter_v2',
+      };
     }
   }
 
@@ -196,6 +246,7 @@ export function valuateTokenExit(
     status,
     statusLabel,
     primaryPool: input.primaryPool,
+    quoteTrace,
   };
 }
 
@@ -221,6 +272,7 @@ export function aggregatePortfolioExitValue(params: {
   cacheHit?: boolean;
   degradedCache?: boolean;
   dataSource?: PortfolioDataSource;
+  scanTrace?: PortfolioScanTrace;
 }): PortfolioExitValueResponse {
   const sortedTokens = sortTokensByLossDesc(params.tokens);
 
@@ -263,6 +315,7 @@ export function aggregatePortfolioExitValue(params: {
     analyzedTokenCount,
     truncated: totalFungibleTokensFound > 25,
     tokens: sortedTokens,
+    ...(params.scanTrace ? { scanTrace: params.scanTrace } : {}),
   };
 }
 

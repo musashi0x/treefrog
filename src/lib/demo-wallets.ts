@@ -28,6 +28,7 @@ import {
   type DrainRadarResponse,
   type OhlcvCandle,
   type PortfolioExitValueResponse,
+  type PortfolioScanTrace,
   type SmartSplitRequest,
   type SmartSplitResponse,
 } from './types';
@@ -433,7 +434,33 @@ function buildPresetTokenInputs(
         rawBalance: '4100000000000', // 4,100,000 * $0.002 = $8,200
         uiBalance: 4_100_000,
         spotPriceUsd: 0.002,
-        quote: { routeFound: true, outUsd: 1850, priceImpactPct: 0.774 },
+        priceSource: 'coingecko',
+        quote: {
+          routeFound: true,
+          outUsd: 1850,
+          priceImpactPct: 0.774,
+          outputMint: USDC_MINT,
+          outAmount: '1850000000',
+          routeHops: [
+            {
+              ammKey: DEMO_POOL_ADDRESSES.FROGWIF_PUMPSWAP,
+              dexLabel: 'PumpSwap',
+              inputMint: DEMO_MINT_ADDRESSES.FROGWIF,
+              outputMint: SOL_MINT,
+              inputSymbol: 'FROGWIF',
+              outputSymbol: 'SOL',
+              percent: 100,
+            },
+            {
+              dexLabel: 'Orca Whirlpool',
+              inputMint: SOL_MINT,
+              outputMint: USDC_MINT,
+              inputSymbol: 'SOL',
+              outputSymbol: 'USDC',
+              percent: 100,
+            },
+          ],
+        },
         primaryPool: toPoolDrainSummary(
           drainMap[DEMO_POOL_ADDRESSES.FROGWIF_PUMPSWAP],
         ),
@@ -447,7 +474,25 @@ function buildPresetTokenInputs(
         rawBalance: '620000000000', // 620,000 * $0.005 = $3,100
         uiBalance: 620_000,
         spotPriceUsd: 0.005,
-        quote: { routeFound: true, outUsd: 1150, priceImpactPct: 0.629 },
+        priceSource: 'coingecko',
+        quote: {
+          routeFound: true,
+          outUsd: 1150,
+          priceImpactPct: 0.629,
+          outputMint: USDC_MINT,
+          outAmount: '1150000000',
+          routeHops: [
+            {
+              ammKey: DEMO_POOL_ADDRESSES.BONKCAT_RAYDIUM,
+              dexLabel: 'Raydium AMM',
+              inputMint: DEMO_MINT_ADDRESSES.BONKCAT,
+              outputMint: USDC_MINT,
+              inputSymbol: 'BONKCAT',
+              outputSymbol: 'USDC',
+              percent: 100,
+            },
+          ],
+        },
         primaryPool: toPoolDrainSummary(
           drainMap[DEMO_POOL_ADDRESSES.BONKCAT_RAYDIUM],
         ),
@@ -461,7 +506,24 @@ function buildPresetTokenInputs(
         rawBalance: '4166666667', // ~4.1667 SOL * $180 = $750
         uiBalance: 4.166666667,
         spotPriceUsd: 180,
-        quote: { routeFound: true, outUsd: 750, priceImpactPct: 0.0005 },
+        priceSource: 'coingecko',
+        quote: {
+          routeFound: true,
+          outUsd: 750,
+          priceImpactPct: 0.0005,
+          outputMint: USDC_MINT,
+          outAmount: '750000000',
+          routeHops: [
+            {
+              dexLabel: 'Orca Whirlpool',
+              inputMint: SOL_MINT,
+              outputMint: USDC_MINT,
+              inputSymbol: 'SOL',
+              outputSymbol: 'USDC',
+              percent: 100,
+            },
+          ],
+        },
       },
       {
         mint: USDC_MINT,
@@ -472,6 +534,7 @@ function buildPresetTokenInputs(
         rawBalance: '350000000',
         uiBalance: 350,
         spotPriceUsd: 1,
+        priceSource: 'coingecko',
       },
     ];
   }
@@ -490,6 +553,7 @@ function buildPresetTokenInputs(
         rawBalance: '1800000000000', // 1,800,000 * $0.003 = $5,400
         uiBalance: 1_800_000,
         spotPriceUsd: 0.003,
+        priceSource: 'coingecko',
         quote: { routeFound: true, outUsd: 180, priceImpactPct: 0.967 },
         primaryPool: toPoolDrainSummary(
           drainMap[DEMO_POOL_ADDRESSES.RUGPEPE_PUMPSWAP],
@@ -504,7 +568,33 @@ function buildPresetTokenInputs(
         rawBalance: '950000000000', // 950,000 * $0.004 = $3,800
         uiBalance: 950_000,
         spotPriceUsd: 0.004,
-        quote: { routeFound: true, outUsd: 920, priceImpactPct: 0.758 },
+        priceSource: 'coingecko',
+        quote: {
+          routeFound: true,
+          outUsd: 920,
+          priceImpactPct: 0.758,
+          outputMint: USDC_MINT,
+          outAmount: '920000000',
+          routeHops: [
+            {
+              ammKey: DEMO_POOL_ADDRESSES.DAMMDOG_METEORA,
+              dexLabel: 'Meteora DAMM v2',
+              inputMint: DEMO_MINT_ADDRESSES.DAMMDOG,
+              outputMint: SOL_MINT,
+              inputSymbol: 'DAMMDOG',
+              outputSymbol: 'SOL',
+              percent: 100,
+            },
+            {
+              dexLabel: 'Raydium CLMM',
+              inputMint: SOL_MINT,
+              outputMint: USDC_MINT,
+              inputSymbol: 'SOL',
+              outputSymbol: 'USDC',
+              percent: 100,
+            },
+          ],
+        },
         primaryPool: toPoolDrainSummary(
           drainMap[DEMO_POOL_ADDRESSES.DAMMDOG_METEORA],
         ),
@@ -518,7 +608,24 @@ function buildPresetTokenInputs(
         rawBalance: '3000000000', // 3 SOL * $180 = $540
         uiBalance: 3,
         spotPriceUsd: 180,
-        quote: { routeFound: true, outUsd: 540, priceImpactPct: 0.0004 },
+        priceSource: 'coingecko',
+        quote: {
+          routeFound: true,
+          outUsd: 540,
+          priceImpactPct: 0.0004,
+          outputMint: USDC_MINT,
+          outAmount: '540000000',
+          routeHops: [
+            {
+              dexLabel: 'Orca Whirlpool',
+              inputMint: SOL_MINT,
+              outputMint: USDC_MINT,
+              inputSymbol: 'SOL',
+              outputSymbol: 'USDC',
+              percent: 100,
+            },
+          ],
+        },
       },
     ];
   }
@@ -534,6 +641,7 @@ function buildPresetTokenInputs(
       rawBalance: '210000000000', // 210,000 * $0.02 = $4,200
       uiBalance: 210_000,
       spotPriceUsd: 0.02,
+      priceSource: 'coingecko',
       quote: { routeFound: false, outUsd: 0, priceImpactPct: 1 },
       primaryPool: toPoolDrainSummary(
         drainMap[DEMO_POOL_ADDRESSES.GHOST_PUMPSWAP],
@@ -548,6 +656,7 @@ function buildPresetTokenInputs(
       rawBalance: '195000000000', // 195,000 * $0.01 = $1,950
       uiBalance: 195_000,
       spotPriceUsd: 0.01,
+      priceSource: 'coingecko',
       quote: { routeFound: true, outUsd: 45, priceImpactPct: 0.977 },
       primaryPool: toPoolDrainSummary(
         drainMap[DEMO_POOL_ADDRESSES.MICRO99_RAYDIUM],
@@ -562,7 +671,25 @@ function buildPresetTokenInputs(
       rawBalance: '140000000000', // 140,000 * $0.01 = $1,400
       uiBalance: 140_000,
       spotPriceUsd: 0.01,
-      quote: { routeFound: true, outUsd: 890, priceImpactPct: 0.364 },
+      priceSource: 'coingecko',
+      quote: {
+        routeFound: true,
+        outUsd: 890,
+        priceImpactPct: 0.364,
+        outputMint: USDC_MINT,
+        outAmount: '890000000',
+        routeHops: [
+          {
+            ammKey: DEMO_POOL_ADDRESSES.TAILX_METEORA,
+            dexLabel: 'Meteora DAMM v2',
+            inputMint: DEMO_MINT_ADDRESSES.TAILX,
+            outputMint: USDC_MINT,
+            inputSymbol: 'TAILX',
+            outputSymbol: 'USDC',
+            percent: 100,
+          },
+        ],
+      },
       primaryPool: toPoolDrainSummary(
         drainMap[DEMO_POOL_ADDRESSES.TAILX_METEORA],
       ),
@@ -576,7 +703,24 @@ function buildPresetTokenInputs(
       rawBalance: '5000000000', // 5 SOL * $180 = $900
       uiBalance: 5,
       spotPriceUsd: 180,
-      quote: { routeFound: true, outUsd: 900, priceImpactPct: 0.0004 },
+      priceSource: 'coingecko',
+      quote: {
+        routeFound: true,
+        outUsd: 900,
+        priceImpactPct: 0.0004,
+        outputMint: USDC_MINT,
+        outAmount: '900000000',
+        routeHops: [
+          {
+            dexLabel: 'Orca Whirlpool',
+            inputMint: SOL_MINT,
+            outputMint: USDC_MINT,
+            inputSymbol: 'SOL',
+            outputSymbol: 'USDC',
+            percent: 100,
+          },
+        ],
+      },
     },
     {
       mint: USDC_MINT,
@@ -587,6 +731,7 @@ function buildPresetTokenInputs(
       rawBalance: '650000000',
       uiBalance: 650,
       spotPriceUsd: 1,
+      priceSource: 'coingecko',
     },
   ];
 }
@@ -603,6 +748,54 @@ export function getDemoPortfolioFallback(
   const drainMap = buildDemoDrainMap(nowIso);
   const inputs = buildPresetTokenInputs(preset.id, drainMap);
   const tokens = inputs.map((item) => valuateTokenExit(item));
+  const routedCount = tokens.filter((t) => t.routeFound && t.priceImpactPct <= 0.95).length;
+  const poolsCount = tokens.filter((t) => Boolean(t.primaryPool)).length;
+  const drainedCount = tokens.filter((t) => t.primaryPool?.isDrained).length;
+
+  const scanTrace: PortfolioScanTrace = {
+    totalDurationMs: 420,
+    stages: [
+      {
+        id: 'discover',
+        label: 'Discover Tokens',
+        provider: 'Helius DAS (Demo)',
+        durationMs: 110,
+        count: tokens.length,
+        detail: `${tokens.length} token balances loaded`,
+        status: 'ok',
+      },
+      {
+        id: 'pricing',
+        label: 'Spot Pricing',
+        provider: 'CoinGecko Onchain (Demo)',
+        durationMs: 95,
+        count: tokens.length,
+        detail: `${tokens.length} spot prices fetched`,
+        status: 'ok',
+      },
+      {
+        id: 'routing',
+        label: 'Exit Quotes',
+        provider: 'Jupiter Swap V2 (Demo)',
+        durationMs: 135,
+        count: routedCount,
+        detail: `${routedCount}/${tokens.length} liquid exit routes`,
+        status: 'ok',
+      },
+      {
+        id: 'drain',
+        label: 'Pool Drain Radar',
+        provider: 'CoinGecko Pools (Demo)',
+        durationMs: 80,
+        count: poolsCount,
+        detail:
+          drainedCount > 0
+            ? `${poolsCount} pools · ${drainedCount} drained`
+            : `${poolsCount} primary pools checked`,
+        status: 'ok',
+      },
+    ],
+  };
 
   return aggregatePortfolioExitValue({
     walletAddress: preset.address,
@@ -612,6 +805,7 @@ export function getDemoPortfolioFallback(
     cacheHit: false,
     degradedCache: false,
     dataSource: 'demo_fallback',
+    scanTrace,
   });
 }
 

@@ -116,6 +116,42 @@ export interface PoolDrainSummary {
   fdvUsd?: number;
 }
 
+export interface SwapRouteHop {
+  ammKey?: string;
+  dexLabel: string;
+  inputMint: string;
+  outputMint: string;
+  inputSymbol?: string;
+  outputSymbol?: string;
+  percent: number;
+}
+
+export interface TokenQuoteTrace {
+  outputMint: string;
+  outputSymbol: 'USDC' | 'SOL' | string;
+  outAmountRaw?: string;
+  solPriceUsd?: number;
+  hops: SwapRouteHop[];
+  source: 'jupiter_v2' | 'usdc_direct' | 'spot_fallback' | 'none';
+}
+
+export type ScanStageId = 'discover' | 'pricing' | 'routing' | 'drain';
+
+export interface ScanStageTrace {
+  id: ScanStageId;
+  label: string;
+  provider: string;
+  durationMs: number;
+  count: number;
+  detail: string;
+  status: 'ok' | 'degraded' | 'skipped';
+}
+
+export interface PortfolioScanTrace {
+  totalDurationMs: number;
+  stages: ScanStageTrace[];
+}
+
 export interface TokenExitBreakdown {
   mint: string;
   symbol: string;
@@ -136,6 +172,7 @@ export interface TokenExitBreakdown {
   status: TokenLiquidityStatus;
   statusLabel: string;
   primaryPool?: PoolDrainSummary;
+  quoteTrace?: TokenQuoteTrace;
 }
 
 export interface PortfolioExitValueResponse {
@@ -152,6 +189,7 @@ export interface PortfolioExitValueResponse {
   analyzedTokenCount: number;
   truncated: boolean;
   tokens: TokenExitBreakdown[];
+  scanTrace?: PortfolioScanTrace;
 }
 
 export interface LiquidityRemoveEvent {

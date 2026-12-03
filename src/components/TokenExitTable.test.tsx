@@ -440,4 +440,28 @@ describe('TokenExitTable', () => {
       expect(screen.queryByTestId('drain-radar-detail')).toBeNull();
     });
   });
+
+  it('filters tokens by search input and expands inline Visual Trace panel', () => {
+    render(
+      <TokenExitTable
+        tokens={[LIQUID_USDC, DRAINED_MEME, TRAPPED_TOKEN]}
+        onSelectSmartSplit={() => {}}
+        onSelectExitNow={() => {}}
+      />,
+    );
+
+    const searchInput = screen.getByTestId('token-search-input');
+    fireEvent.change(searchInput, { target: { value: 'RUGX' } });
+
+    const rows = screen.getAllByTestId(/^token-row-/);
+    expect(rows.length).toBe(1);
+    expect(rows[0].getAttribute('data-testid')).toBe(
+      `token-row-${DRAINED_MEME.mint}`,
+    );
+
+    fireEvent.click(screen.getByTestId(`trace-btn-${DRAINED_MEME.mint}`));
+    expect(
+      screen.getAllByTestId(`token-trace-panel-${DRAINED_MEME.mint}`).length,
+    ).toBeGreaterThan(0);
+  });
 });

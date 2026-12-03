@@ -26,6 +26,7 @@ import {
   USDC_MINT,
   type PoolDrainSummary,
   type PortfolioExitValueResponse,
+  type PortfolioScanTrace,
   type TokenPriceSource,
 } from '@/lib/types';
 
@@ -49,15 +50,62 @@ export async function runLivePortfolioScan(
   walletAddress: string,
   forceRefresh: boolean,
 ): Promise<PortfolioExitValueResponse> {
+  const scanStart = Date.now();
+
+  const discoverStart = Date.now();
   const discovery = await fetchWalletFungibleTokens(walletAddress);
+  const discoverDurationMs = Math.max(1, Date.now() - discoverStart);
   const discovered = discovery.tokens;
 
   if (discovered.length === 0) {
+    const emptyTrace: PortfolioScanTrace = {
+      totalDurationMs: Math.max(1, Date.now() - scanStart),
+      stages: [
+        {
+          id: 'discover',
+          label: 'Discover Tokens',
+          provider: 'Helius DAS',
+          durationMs: discoverDurationMs,
+          count: 0,
+          detail: '0 fungible balances found',
+          status: 'ok',
+        },
+        {
+          id: 'pricing',
+          label: 'Spot Pricing',
+          provider: 'CoinGecko Onchain',
+          durationMs: 0,
+          count: 0,
+          detail: 'Skipped (empty wallet)',
+          status: 'skipped',
+        },
+        {
+          id: 'routing',
+          label: 'Exit Quotes',
+          provider: 'Jupiter Swap V2',
+          durationMs: 0,
+          count: 0,
+          detail: 'Skipped (empty wallet)',
+          status: 'skipped',
+        },
+        {
+          id: 'drain',
+          label: 'Pool Drain Radar',
+          provider: 'CoinGecko Pools',
+          durationMs: 0,
+          count: 0,
+          detail: 'Skipped (empty wallet)',
+          status: 'skipped',
+        },
+      ],
+    };
+
     return aggregatePortfolioExitValue({
       walletAddress,
       tokens: [],
       totalFungibleTokensFound: discovery.totalFungibleTokensFound,
       dataSource: 'live',
+      scanTrace: emptyTrace,
     });
   }
 
@@ -65,7 +113,10 @@ export async function runLivePortfolioScan(
     new Set([...discovered.map((token) => token.mint), SOL_MINT]),
   );
 
+  const pricingStart = Date.now();
   const spotBatch = await fetchTokenSpotPrices(mintsToPrice);
+  const pricingDurationMs = Math.max(1, Date.now() - pricingStart);
+
   const nativeSolToken = discovered.find((token) => token.mint === SOL_MINT);
   const coingeckoSolPrice = spotBatch.prices[SOL_MINT] ?? 0;
   const solPriceUsd =
@@ -81,6 +132,11 @@ export async function runLivePortfolioScan(
   const quotableTokens = discovered.filter(
     (token) => token.mint !== USDC_MINT,
   );
+
+  const drainStart = Date.now();
+  let drainDurationMs = 0;
+  const routingStart = Date.now();
+  let routingDurationMs = 0;
 
   const [poolSummaries, quotes] = await Promise.all([
     mapWithConcurrency<DiscoveredFungibleToken, [string, PoolDrainSummary | undefined]>(
@@ -106,20 +162,29 @@ export async function runLivePortfolioScan(
         });
         return [token.mint, toPoolDrainSummary(drain)];
       },
-    ),
+    ).then((res) => {
+      drainDurationMs = Math.max(1, Date.now() - drainStart);
+      return res;
+    }),
     quoteTokensBatch(
       quotableTokens.map((token) => ({
         inputMint: token.mint,
         amount: token.rawBalance,
         solPriceUsd,
       })),
-    ),
+    ).then((res) => {
+      routingDurationMs = Math.max(1, Date.now() - routingStart);
+      return res;
+    }),
   ]);
 
   const poolByMint = new Map<string, PoolDrainSummary | undefined>(poolSummaries);
   const quoteByMint = new Map(
     quotableTokens.map((token, index) => [token.mint, quotes[index]]),
   );
+
+  let coingeckoPricedCount = 0;
+  let heliusFallbackCount = 0;
 
   const valuedTokens = discovered.map((token) => {
     const cgPrice = spotBatch.prices[token.mint] ?? 0;
@@ -135,9 +200,11 @@ export async function runLivePortfolioScan(
     if (cgPrice > 0) {
       spotPriceUsd = cgPrice;
       priceSource = 'coingecko';
+      coingeckoPricedCount += 1;
     } else if (heliusPrice > 0) {
       spotPriceUsd = heliusPrice;
       priceSource = 'helius';
+      heliusFallbackCount += 1;
     }
 
     const quote = quoteByMint.get(token.mint);
@@ -158,17 +225,78 @@ export async function runLivePortfolioScan(
             routeFound: quote.routeFound,
             outUsd: quote.outUsd,
             priceImpactPct: quote.priceImpactPct,
+            outputMint: quote.outputMint,
+            outAmount: quote.outAmount,
+            solPriceUsd,
+            routeHops: quote.routeHops,
           }
         : undefined,
       primaryPool: poolByMint.get(token.mint),
     });
   });
 
+  const routedCount = quotes.filter((q) => q.routeFound && !q.trapped).length;
+  const poolsFoundCount = valuedTokens.filter((t) => Boolean(t.primaryPool)).length;
+  const drainedPoolsCount = valuedTokens.filter((t) => t.primaryPool?.isDrained).length;
+
+  const scanTrace: PortfolioScanTrace = {
+    totalDurationMs: Math.max(1, Date.now() - scanStart),
+    stages: [
+      {
+        id: 'discover',
+        label: 'Discover Tokens',
+        provider: 'Helius DAS',
+        durationMs: discoverDurationMs,
+        count: discovered.length,
+        detail:
+          discovery.totalFungibleTokensFound > discovered.length
+            ? `Top ${discovered.length} of ${discovery.totalFungibleTokensFound} balances`
+            : `${discovered.length} token balance${discovered.length === 1 ? '' : 's'} loaded`,
+        status: 'ok',
+      },
+      {
+        id: 'pricing',
+        label: 'Spot Pricing',
+        provider:
+          heliusFallbackCount > 0 ? 'CoinGecko + Helius' : 'CoinGecko Onchain',
+        durationMs: pricingDurationMs,
+        count: coingeckoPricedCount + heliusFallbackCount,
+        detail:
+          heliusFallbackCount > 0
+            ? `${coingeckoPricedCount} CoinGecko · ${heliusFallbackCount} Helius fallback`
+            : `${coingeckoPricedCount} spot prices fetched`,
+        status: spotBatch.degraded ? 'degraded' : 'ok',
+      },
+      {
+        id: 'routing',
+        label: 'Exit Quotes',
+        provider: 'Jupiter Swap V2',
+        durationMs: routingDurationMs,
+        count: routedCount,
+        detail: `${routedCount}/${quotableTokens.length} liquid exit route${quotableTokens.length === 1 ? '' : 's'}`,
+        status: quotes.some((q) => q.degradedRateLimit) ? 'degraded' : 'ok',
+      },
+      {
+        id: 'drain',
+        label: 'Pool Drain Radar',
+        provider: 'CoinGecko Pools',
+        durationMs: drainDurationMs,
+        count: poolsFoundCount,
+        detail:
+          drainedPoolsCount > 0
+            ? `${poolsFoundCount} pools · ${drainedPoolsCount} drained`
+            : `${poolsFoundCount} primary pools checked`,
+        status: 'ok',
+      },
+    ],
+  };
+
   return aggregatePortfolioExitValue({
     walletAddress,
     tokens: valuedTokens,
     totalFungibleTokensFound: discovery.totalFungibleTokensFound,
     dataSource: 'live',
+    scanTrace,
   });
 }
 

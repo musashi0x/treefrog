@@ -299,14 +299,79 @@ describe('WowHeroCards', () => {
     expect(screen.getByTestId('data-source-badge').textContent).toContain(
       'Simulated Demo',
     );
+    const brandLink = screen.getByRole('link', { name: /Treefrog/i });
+    expect(brandLink.getAttribute('href')).toBe('/');
+
     const shareControls = screen.getByTestId('share-report-controls');
     expect(shareControls).toBeTruthy();
     expect(screen.getByTestId('share-copy-link')).toBeTruthy();
     const xLink = screen.getByTestId('share-on-x') as HTMLAnchorElement;
     expect(xLink.href).toContain('https://x.com/intent/tweet');
+    expect(xLink.href).toContain(
+      encodeURIComponent(`/wallet/${DEMO_WALLET_PRESETS[0].address}`),
+    );
     const pngLink = screen.getByTestId('share-download-png') as HTMLAnchorElement;
     expect(pngLink.getAttribute('href')).toContain(
       `/api/og?wallet=${DEMO_WALLET_PRESETS[0].address}&download=1`,
     );
+    expect(screen.getByTestId('export-audit-csv')).toBeTruthy();
+    expect(screen.getByTestId('export-audit-json')).toBeTruthy();
+  });
+
+  it('toggles Portfolio Math Receipt and renders custom Recent Wallets bar', () => {
+    const onScan = mock(() => {});
+    const onClear = mock(() => {});
+
+    renderWithWallet(
+      <WowHeroCards
+        walletInput=""
+        onWalletInputChange={() => {}}
+        onScan={onScan}
+        onSelectDemo={() => {}}
+        recentWallets={[
+          {
+            address: '9xQeWvG816bUx9EPjHmaT23yvVM2ZWbrrpZb9PusVFin',
+            grade: 'B',
+            scannedAt: '2026-12-03T12:00:00.000Z',
+          },
+        ]}
+        onClearRecentWallets={onClear}
+        portfolio={makePortfolio({
+          tokens: [
+            {
+              mint: 'MintA11111111111111111111111111111111111111',
+              symbol: 'FROG',
+              name: 'Frog',
+              tokenProgram: 'spl-token',
+              decimals: 6,
+              rawBalance: '1000000',
+              uiBalance: 1000,
+              spotPriceUsd: 12.4,
+              priceSource: 'coingecko',
+              paperValueUsd: 12400,
+              realExitValueUsd: 4100,
+              lossUsd: 8300,
+              haircutPct: 66.9,
+              priceImpactPct: 0.669,
+              routeFound: true,
+              status: 'HIGH_IMPACT',
+              statusLabel: 'High Price Impact',
+            },
+          ],
+        })}
+        isLoading={false}
+      />,
+    );
+
+    expect(screen.getByTestId('recent-wallets-bar')).toBeTruthy();
+    fireEvent.click(screen.getByText('9xQe…VFin'));
+    expect(onScan).toHaveBeenCalledWith(
+      '9xQeWvG816bUx9EPjHmaT23yvVM2ZWbrrpZb9PusVFin',
+    );
+
+    fireEvent.click(screen.getByTestId('toggle-math-receipt'));
+    const receipt = screen.getByTestId('portfolio-math-receipt');
+    expect(receipt.textContent).toContain('Portfolio Math Receipt');
+    expect(receipt.textContent).toContain('CoinGecko Onchain');
   });
 });

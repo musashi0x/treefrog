@@ -54,3 +54,39 @@ export function parseWalletQueryParam(
     isInvalid: true,
   };
 }
+
+/**
+ * Build the canonical wallet detail route path.
+ */
+export function buildWalletPath(address: string): string {
+  return `/wallet/${encodeURIComponent(address.trim())}`;
+}
+
+/**
+ * Safely decode a dynamic `[address]` route parameter.
+ */
+export function decodeWalletRouteParam(raw: string): string {
+  try {
+    return decodeURIComponent(raw).trim();
+  } catch {
+    return raw.trim();
+  }
+}
+
+/**
+ * Extract and validate a `?wallet=` query param (string or string[]).
+ */
+export function extractValidWalletParam(raw?: string | string[]): {
+  wallet?: string;
+  invalidRaw?: string;
+} {
+  const first = Array.isArray(raw) ? raw[0] : raw;
+  const trimmed = first?.trim();
+  if (!trimmed) {
+    return {};
+  }
+  if (isValidSolanaAddress(trimmed)) {
+    return { wallet: trimmed };
+  }
+  return { invalidRaw: trimmed };
+}

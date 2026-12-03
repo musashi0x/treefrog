@@ -1,17 +1,25 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AlertCircle, RefreshCw } from 'lucide-react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { AlertCircle, ArrowLeft, RefreshCw } from 'lucide-react';
+import {
+  type RecentWalletEntry,
+  clearRecentWallets,
+  computePortfolioInsights,
+  loadRecentWallets,
+  saveRecentWallet,
+} from '@/lib/trace-utils';
 import {
   type ApiErrorResponse,
-  DEMO_WALLET_PRESETS,
   type DemoWalletPreset,
   type DrainRadarResponse,
   type PoolDrainSummary,
   type PortfolioExitValueResponse,
   type TokenExitBreakdown,
 } from '@/lib/types';
-import { parseWalletQueryParam } from '@/lib/wallet-url';
+import { buildWalletPath, isValidSolanaAddress } from '@/lib/wallet-url';
 import { ExitSummaryPanel, TopBar } from '@/components/WowHeroCards';
 import { TokenExitTable } from '@/components/TokenExitTable';
 import {
@@ -20,29 +28,16 @@ import {
 } from '@/components/SmartSplitDrawer';
 import { useToast } from '@/components/ui/Toaster';
 
-const INITIAL_DEMO_PRESET = DEMO_WALLET_PRESETS[0];
-
-function replaceWalletUrl(address: string) {
-  if (typeof window === 'undefined') return;
-  const nextUrl = new URL(window.location.href);
-  nextUrl.searchParams.set('wallet', address);
-  window.history.replaceState(
-    null,
-    '',
-    `${nextUrl.pathname}${nextUrl.search}${nextUrl.hash}`,
-  );
-}
-
 export function DashboardClient({
-  initialWallet,
+  walletAddress,
 }: {
-  initialWallet?: string;
+  walletAddress: string;
 }) {
+  const router = useRouter();
   const { toast } = useToast();
-  const startingWallet = initialWallet || INITIAL_DEMO_PRESET.address;
 
-  const [walletInput, setWalletInput] = useState<string>(startingWallet);
-  const [activeAddress, setActiveAddress] = useState<string>(startingWallet);
+  const [walletInput, setWalletInput] = useState<string>(walletAddress);
+  const [activeAddress, setActiveAddress] = useState<string>(walletAddress);
   const [portfolio, setPortfolio] =
     useState<PortfolioExitValueResponse | null>(null);
   const [isScanning, setIsScanning] = useState<boolean>(true);
@@ -58,11 +53,31 @@ export function DashboardClient({
   >(null);
   const [drainInspection, setDrainInspection] =
     useState<DrainRadarResponse | null>(null);
+  const [expandedTraceMint, setExpandedTraceMint] = useState<string | null>(
+    null,
+  );
+  const [recentWallets, setRecentWallets] = useState<RecentWalletEntry[]>([]);
 
   const scanAbortRef = useRef<AbortController | null>(null);
   const scanWalletRef = useRef<
     (address: string, forceRefresh?: boolean) => Promise<void>
   >(async () => {});
+
+  const recordScannedWallet = useCallback(
+    (data: PortfolioExitValueResponse) => {
+      const insights = computePortfolioInsights(data);
+      const updated = saveRecentWallet({
+        address: data.walletAddress,
+        paperValueUsd: data.totalPaperValueUsd,
+        realExitValueUsd: data.totalRealExitValueUsd,
+        haircutPct: data.liquidityHaircutPct,
+        grade: insights.grade,
+        scannedAt: data.scannedAt,
+      });
+      setRecentWallets(updated);
+    },
+    [],
+  );
 
   const scanWallet = useCallback(
     async (address: string, forceRefresh = false) => {
@@ -78,6 +93,7 @@ export function DashboardClient({
       setScanError(null);
       setDrawerToken(null);
       setDrainInspection(null);
+      setExpandedTraceMint(null);
 
       try {
         const response = await fetch('/api/portfolio/exit-value', {
@@ -103,7 +119,7 @@ export function DashboardClient({
         const data = (await response.json()) as PortfolioExitValueResponse;
         if (controller.signal.aborted) return;
         setPortfolio(data);
-        replaceWalletUrl(trimmed);
+        recordScannedWallet(data);
       } catch (err: unknown) {
         if (controller.signal.aborted) return;
         const message =
@@ -126,7 +142,7 @@ export function DashboardClient({
         }
       }
     },
-    [toast],
+    [toast, recordScannedWallet],
   );
 
   useEffect(() => {
@@ -134,23 +150,8 @@ export function DashboardClient({
   }, [scanWallet]);
 
   useEffect(() => {
-    const resolved = parseWalletQueryParam(
-      typeof window !== 'undefined' ? window.location.search : '',
-      startingWallet,
-    );
-
-    if (resolved.isFromUrl) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setWalletInput(resolved.address);
-      setActiveAddress(resolved.address);
-    } else if (resolved.isInvalid) {
-      toast({
-        variant: 'warn',
-        title: 'Invalid wallet URL parameter',
-        description:
-          'The wallet address in the URL was invalid. Showing the default demo wallet instead.',
-      });
-    }
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setRecentWallets(loadRecentWallets());
 
     const controller = new AbortController();
     scanAbortRef.current = controller;
@@ -160,7 +161,7 @@ export function DashboardClient({
       headers: { 'Content-Type': 'application/json' },
       signal: controller.signal,
       body: JSON.stringify({
-        walletAddress: resolved.address,
+        walletAddress,
         forceRefresh: false,
       }),
     })
@@ -180,7 +181,7 @@ export function DashboardClient({
         if (controller.signal.aborted) return;
         setPortfolio(data);
         setIsScanning(false);
-        replaceWalletUrl(resolved.address);
+        recordScannedWallet(data);
       })
       .catch((err: unknown) => {
         if (controller.signal.aborted) return;
@@ -196,7 +197,7 @@ export function DashboardClient({
           description: message,
           action: {
             label: 'Retry',
-            onClick: () => void scanWallet(resolved.address, true),
+            onClick: () => void scanWallet(walletAddress, true),
           },
         });
       });
@@ -204,13 +205,36 @@ export function DashboardClient({
     return () => {
       controller.abort();
     };
-  }, [scanWallet, startingWallet, toast]);
+  }, [scanWallet, walletAddress, toast, recordScannedWallet]);
+
+  const handleNavigateOrScan = useCallback(
+    (address: string) => {
+      const trimmed = address.trim();
+      if (!trimmed) return;
+
+      if (!isValidSolanaAddress(trimmed)) {
+        toast({
+          variant: 'error',
+          title: 'Invalid Solana wallet address',
+          description: 'Enter a valid Base58 Solana public key.',
+        });
+        return;
+      }
+
+      if (trimmed !== walletAddress) {
+        router.push(buildWalletPath(trimmed));
+      } else {
+        void scanWallet(trimmed, true);
+      }
+    },
+    [walletAddress, router, scanWallet, toast],
+  );
 
   const handleSelectDemo = useCallback(
     (preset: DemoWalletPreset) => {
-      void scanWallet(preset.address);
+      handleNavigateOrScan(preset.address);
     },
-    [scanWallet],
+    [handleNavigateOrScan],
   );
 
   const handleInspectDrain = useCallback(
@@ -250,24 +274,63 @@ export function DashboardClient({
     [toast],
   );
 
+  const handleFocusToken = useCallback(
+    (mint: string, action: 'smart-split' | 'trace' | 'drain') => {
+      const token = portfolio?.tokens.find((t) => t.mint === mint);
+      if (!token) return;
+
+      if (action === 'smart-split') {
+        setDrawerMode('smart-split');
+        setDrawerToken(token);
+        return;
+      }
+
+      if (typeof document !== 'undefined') {
+        const rowEl = document.getElementById(`token-row-${mint}`);
+        rowEl?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+
+      if (action === 'drain' && token.primaryPool) {
+        void handleInspectDrain(token, token.primaryPool);
+        return;
+      }
+
+      setExpandedTraceMint(mint);
+    },
+    [portfolio, handleInspectDrain],
+  );
+
   return (
     <main className="treefrog-canopy-bg flex min-h-screen w-full flex-col overflow-x-clip bg-bg text-fg">
       {/* Slim Sticky Top Bar */}
       <TopBar
         walletInput={walletInput}
         onWalletInputChange={setWalletInput}
-        onScan={(addr) => void scanWallet(addr)}
+        onScan={handleNavigateOrScan}
         onSelectDemo={handleSelectDemo}
         activeAddress={activeAddress}
         isLoading={isScanning}
+        recentWallets={recentWallets}
+        onClearRecentWallets={() => setRecentWallets(clearRecentWallets())}
       />
 
       <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-5 px-4 py-6 sm:px-6 lg:px-8">
+        <div>
+          <Link
+            href="/"
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-fg-muted transition hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+            Back to Scanner
+          </Link>
+        </div>
+
         {/* Exit Summary Panel */}
         <ExitSummaryPanel
           portfolio={portfolio}
           isLoading={isScanning}
           onRefresh={() => void scanWallet(activeAddress, true)}
+          onFocusToken={handleFocusToken}
         />
 
         {/* Slim Inline Scan Error Row */}
@@ -314,6 +377,8 @@ export function DashboardClient({
           inspectingPoolAddress={inspectingPoolAddress}
           drainInspection={drainInspection}
           onCloseDrain={() => setDrainInspection(null)}
+          expandedTraceMint={expandedTraceMint}
+          onToggleTrace={setExpandedTraceMint}
         />
       </div>
 

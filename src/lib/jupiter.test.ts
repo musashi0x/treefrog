@@ -220,4 +220,54 @@ describe('jupiter Swap V2 client', () => {
       ),
     ).rejects.toBeInstanceOf(JupiterApiError);
   });
+
+  it('extracts multi-hop routePlan steps with DEX labels and known symbols', async () => {
+    const routeFetch = async () =>
+      new Response(
+        JSON.stringify({
+          inputMint: 'MemeMint1111111111111111111111111111111111',
+          outputMint: USDC_MINT,
+          inAmount: '1000000',
+          outAmount: '125000000',
+          priceImpactPct: '0.14',
+          routePlan: [
+            {
+              swapInfo: {
+                ammKey: 'PoolPumpSwap1111111111111111111111111111111',
+                label: 'PumpSwap',
+                inputMint: 'MemeMint1111111111111111111111111111111111',
+                outputMint: SOL_MINT,
+              },
+              percent: 100,
+            },
+            {
+              swapInfo: {
+                ammKey: 'PoolOrca11111111111111111111111111111111111',
+                label: 'Orca Whirlpool',
+                inputMint: SOL_MINT,
+                outputMint: USDC_MINT,
+              },
+              percent: 100,
+            },
+          ],
+        }),
+        { status: 200 },
+      );
+
+    const quoted = await quoteTokenExitToUsd(
+      {
+        inputMint: 'MemeMint1111111111111111111111111111111111',
+        amount: '1000000',
+        solPriceUsd: 180,
+      },
+      { apiKey: 'jup-key', fetchFn: routeFetch },
+    );
+
+    expect(quoted.routeFound).toBe(true);
+    expect(quoted.routeHops?.length).toBe(2);
+    expect(quoted.routeHops?.[0].dexLabel).toBe('PumpSwap');
+    expect(quoted.routeHops?.[0].outputSymbol).toBe('SOL');
+    expect(quoted.routeHops?.[1].dexLabel).toBe('Orca Whirlpool');
+    expect(quoted.routeHops?.[1].outputSymbol).toBe('USDC');
+  });
 });

@@ -1,7 +1,7 @@
 'use client';
 
-import { useId } from 'react';
-import { ExternalLink } from 'lucide-react';
+import { useId, useState } from 'react';
+import { Activity, ExternalLink, ShieldCheck } from 'lucide-react';
 import type { LiquidityRemoveEvent, OhlcvCandle } from '@/lib/types';
 
 function formatPriceCompact(price: number): string {
@@ -17,10 +17,11 @@ function formatUsdCompact(amount: number): string {
   return `$${amount.toFixed(0)}`;
 }
 
-function formatTimeShort(iso: string): string {
-  const ms = Date.parse(iso);
+function formatTimeShort(isoOrMs: string | number): string {
+  const ms = typeof isoOrMs === 'number' ? isoOrMs : Date.parse(isoOrMs);
   if (!Number.isFinite(ms)) return 'recent';
-  const diffMin = Math.max(0, Math.floor((Date.now() - ms) / 60_000));
+  const normalizedMs = ms < 1_000_000_000_000 ? ms * 1000 : ms;
+  const diffMin = Math.max(0, Math.floor((Date.now() - normalizedMs) / 60_000));
   if (diffMin < 60) return `${diffMin}m ago`;
   const diffHr = Math.floor(diffMin / 60);
   if (diffHr < 24) return `${diffHr}h ago`;
@@ -29,92 +30,190 @@ function formatTimeShort(iso: string): string {
 
 export function OhlcvSparkline({ candles }: { candles: OhlcvCandle[] }) {
   const gradId = useId();
+  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
 
   if (candles.length < 2) {
     return (
       <div
         data-testid="drain-ohlcv-empty"
-        className="flex h-16 items-center justify-center rounded-md border border-border bg-surface px-3 text-[11px] text-fg-subtle"
+        className="flex h-full min-h-[172px] flex-col rounded-lg border border-border bg-surface p-3.5"
       >
-        24h price chart unavailable
+        <div className="flex items-center justify-between gap-2 text-[11px]">
+          <div className="flex items-center gap-1.5">
+            <span className="font-medium text-fg-muted">24h Pool Price</span>
+            <span className="rounded bg-surface-2 px-1.5 py-0.5 text-[10px] text-fg-subtle">
+              OHLCV
+            </span>
+          </div>
+          <span className="rounded-md border border-border bg-bg/70 px-1.5 py-0.5 text-[10px] text-fg-subtle">
+            Unavailable
+          </span>
+        </div>
+        <div className="flex flex-1 flex-col items-center justify-center gap-1.5 py-3 text-center">
+          <div className="flex h-8 w-8 items-center justify-center rounded-full border border-border bg-surface-2/80 text-fg-subtle">
+            <Activity className="h-4 w-4" aria-hidden="true" />
+          </div>
+          <p className="text-xs font-medium text-fg-muted">
+            24h price chart unavailable
+          </p>
+        </div>
       </div>
     );
   }
 
   const closes = candles.map((c) => c.close);
-  const minPrice = Math.min(...candles.map((c) => Math.min(c.low || c.close, c.close)));
-  const maxPrice = Math.max(...candles.map((c) => Math.max(c.high || c.close, c.close)));
+  const minPrice = Math.min(
+    ...candles.map((c) => Math.min(c.low || c.close, c.close)),
+  );
+  const maxPrice = Math.max(
+    ...candles.map((c) => Math.max(c.high || c.close, c.close)),
+  );
   const span = maxPrice - minPrice || maxPrice * 0.01 || 1;
 
   const firstClose = closes[0];
   const lastClose = closes[closes.length - 1];
-  const pctChange = firstClose > 0 ? ((lastClose - firstClose) / firstClose) * 100 : 0;
-  const strokeColor = pctChange >= 0 ? 'var(--color-gain)' : 'var(--color-loss)';
-
-  const w = 260;
-  const h = 54;
-  const padX = 4;
-  const padY = 5;
-  const innerW = w - padX * 2;
-  const innerH = h - padY * 2;
+  const pctChange =
+    firstClose > 0 ? ((lastClose - firstClose) / firstClose) * 100 : 0;
+  const strokeColor =
+    pctChange >= 0 ? 'var(--color-gain)' : 'var(--color-loss)';
 
   const coords = candles.map((c, idx) => {
-    const x = padX + (idx / (candles.length - 1)) * innerW;
+    const xPct = (idx / (candles.length - 1)) * 100;
     const norm = (c.close - minPrice) / span;
-    const y = padY + (1 - norm) * innerH;
-    return { x, y };
+    const yPct = 8 + (1 - norm) * 84;
+    return { xPct, yPct };
   });
 
   const linePath = coords
-    .map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
+    .map(
+      (p, i) =>
+        `${i === 0 ? 'M' : 'L'} ${p.xPct.toFixed(2)} ${p.yPct.toFixed(2)}`,
+    )
     .join(' ');
-  const areaPath = `${linePath} L ${coords[coords.length - 1].x.toFixed(1)} ${(h - padY).toFixed(1)} L ${coords[0].x.toFixed(1)} ${(h - padY).toFixed(1)} Z`;
+  const areaPath = `${linePath} L ${coords[coords.length - 1].xPct.toFixed(2)} 100 L ${coords[0].xPct.toFixed(2)} 100 Z`;
+
+  const activeIdx =
+    hoveredIdx !== null && hoveredIdx >= 0 && hoveredIdx < candles.length
+      ? hoveredIdx
+      : null;
+  const activeCandle =
+    activeIdx !== null ? candles[activeIdx] : candles[candles.length - 1];
+  const activeCoord =
+    activeIdx !== null ? coords[activeIdx] : coords[coords.length - 1];
+  const displayPctChange =
+    activeIdx !== null && firstClose > 0
+      ? ((activeCandle.close - firstClose) / firstClose) * 100
+      : pctChange;
+
+  const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+    const idx = Math.round(ratio * (candles.length - 1));
+    setHoveredIdx(idx);
+  };
 
   return (
     <div
       data-testid="drain-ohlcv-sparkline"
-      className="rounded-md border border-border bg-surface px-3 py-2"
+      className="flex h-full min-h-[172px] flex-col justify-between rounded-lg border border-border bg-surface p-3.5"
     >
-      <div className="mb-1 flex items-center justify-between text-[11px]">
-        <span className="text-fg-subtle">24h Pool Price (OHLCV)</span>
-        <span
-          className={`num font-semibold ${
-            pctChange >= 0 ? 'text-gain' : 'text-loss'
-          }`}
-        >
-          {pctChange >= 0 ? '+' : ''}
-          {pctChange.toFixed(1)}% ({formatPriceCompact(minPrice)} –{' '}
-          {formatPriceCompact(maxPrice)})
-        </span>
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+        <div className="flex items-center gap-1.5">
+          <span className="font-medium text-fg-muted">24h Pool Price</span>
+          <span className="rounded bg-surface-2 px-1.5 py-0.5 text-[10px] text-fg-subtle">
+            OHLCV
+          </span>
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          {activeIdx !== null ? (
+            <span className="text-[10px] text-fg-subtle">
+              {formatTimeShort(activeCandle.timestamp)}
+            </span>
+          ) : null}
+          <span className="num font-semibold text-fg">
+            {formatPriceCompact(activeCandle.close)}
+          </span>
+          <span
+            className={`num rounded-md border px-1.5 py-0.5 text-[11px] font-semibold ${
+              displayPctChange >= 0
+                ? 'border-gain/30 bg-gain/10 text-gain'
+                : 'border-loss/30 bg-loss/10 text-loss'
+            }`}
+          >
+            {displayPctChange >= 0 ? '+' : ''}
+            {displayPctChange.toFixed(1)}%
+          </span>
+        </div>
       </div>
-      <svg
-        viewBox={`0 0 ${w} ${h}`}
-        className="h-12 w-full overflow-visible"
-        role="img"
-        aria-label={`24-hour pool price chart, ${pctChange >= 0 ? 'up' : 'down'} ${Math.abs(pctChange).toFixed(1)}%`}
+
+      <div
+        className="relative mt-2.5 h-20 w-full select-none"
+        onMouseMove={handleMouseMove}
+        onMouseLeave={() => setHoveredIdx(null)}
       >
-        <defs>
-          <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor={strokeColor} stopOpacity="0.26" />
-            <stop offset="100%" stopColor={strokeColor} stopOpacity="0.02" />
-          </linearGradient>
-        </defs>
-        <path d={areaPath} fill={`url(#${gradId})`} />
-        <path
-          d={linePath}
-          fill="none"
-          stroke={strokeColor}
-          strokeWidth="1.75"
-          strokeLinecap="round"
-          strokeLinejoin="round"
+        <svg
+          viewBox="0 0 100 100"
+          preserveAspectRatio="none"
+          className="h-full w-full overflow-visible"
+          role="img"
+          aria-label={`24-hour pool price chart, ${pctChange >= 0 ? 'up' : 'down'} ${Math.abs(pctChange).toFixed(1)}%, range ${formatPriceCompact(minPrice)} to ${formatPriceCompact(maxPrice)}`}
+        >
+          <defs>
+            <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor={strokeColor} stopOpacity="0.26" />
+              <stop offset="100%" stopColor={strokeColor} stopOpacity="0.0" />
+            </linearGradient>
+          </defs>
+          <line
+            x1="0"
+            y1={coords[0].yPct.toFixed(2)}
+            x2="100"
+            y2={coords[0].yPct.toFixed(2)}
+            stroke="var(--color-border)"
+            strokeDasharray="3 3"
+            strokeWidth="1"
+            vectorEffect="non-scaling-stroke"
+          />
+          <path d={areaPath} fill={`url(#${gradId})`} />
+          <path
+            d={linePath}
+            fill="none"
+            stroke={strokeColor}
+            strokeWidth="2"
+            vectorEffect="non-scaling-stroke"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+
+        {activeIdx !== null ? (
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute top-0 bottom-0 w-px bg-fg-subtle/40"
+            style={{ left: `${activeCoord.xPct}%` }}
+          />
+        ) : null}
+
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-surface"
+          style={{
+            left: `${activeCoord.xPct}%`,
+            top: `${activeCoord.yPct}%`,
+            backgroundColor: strokeColor,
+          }}
         />
-        <circle
-          cx={coords[coords.length - 1].x}
-          cy={coords[coords.length - 1].y}
-          r="2.4"
-          fill={strokeColor}
-        />
-      </svg>
+      </div>
+
+      <div className="num mt-2.5 flex items-center justify-between gap-2 border-t border-border/60 pt-2 text-[10px] text-fg-subtle">
+        <span>24h ago</span>
+        <span>
+          Range {formatPriceCompact(minPrice)} – {formatPriceCompact(maxPrice)}
+        </span>
+        <span>Now</span>
+      </div>
     </div>
   );
 }
@@ -123,33 +222,83 @@ const SOLANA_SIG_REGEX = /^[1-9A-HJ-NP-Za-km-z]{32,96}$/;
 
 export function LiquidityEventTimeline({
   events,
+  poolAddress,
+  detectionMethodLabel,
 }: {
   events: LiquidityRemoveEvent[];
+  poolAddress?: string;
+  detectionMethodLabel?: string;
 }) {
   if (events.length === 0) {
     return (
       <div
         data-testid="drain-event-timeline-empty"
-        className="flex h-16 items-center justify-center rounded-md border border-border bg-surface px-3 text-[11px] text-fg-subtle"
+        className="flex h-full min-h-[172px] flex-col rounded-lg border border-border bg-surface p-3.5"
       >
-        No recent liquidity add/remove events recorded
+        <div className="flex items-center justify-between gap-2 text-[11px]">
+          <span className="font-medium text-fg-muted">
+            Liquidity Events (24h)
+          </span>
+          <span className="num rounded-md border border-gain/25 bg-gain/10 px-1.5 py-0.5 text-[10px] font-medium text-gain">
+            0 events
+          </span>
+        </div>
+
+        <div className="flex flex-1 flex-col items-center justify-center gap-1.5 py-3 text-center">
+          <div className="flex h-8 w-8 items-center justify-center rounded-full border border-gain/25 bg-gain/10 text-gain">
+            <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+          </div>
+          <p className="text-xs font-medium text-fg-muted">
+            No recent liquidity add/remove events recorded
+          </p>
+          <p className="text-[11px] text-fg-subtle">
+            No abnormal LP withdrawals detected in the last 24h
+            {detectionMethodLabel ? ` · ${detectionMethodLabel}` : ''}
+          </p>
+          {poolAddress ? (
+            <a
+              href={`https://solscan.io/account/${encodeURIComponent(poolAddress)}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-1 inline-flex items-center gap-1 text-[11px] font-medium text-fg-muted transition hover:text-accent"
+            >
+              Inspect pool on Solscan
+              <ExternalLink className="h-3 w-3" aria-hidden="true" />
+            </a>
+          ) : null}
+        </div>
       </div>
     );
   }
 
   const recent = events.slice(0, 6);
   const maxUsd = Math.max(1, ...recent.map((e) => e.amountUsd));
+  const totalRemoveUsd = events
+    .filter((e) => e.type === 'remove')
+    .reduce((sum, e) => sum + e.amountUsd, 0);
 
   return (
     <div
       data-testid="drain-event-timeline"
-      className="rounded-md border border-border bg-surface px-3 py-2"
+      className="flex h-full min-h-[172px] flex-col rounded-lg border border-border bg-surface p-3.5"
     >
-      <div className="mb-1.5 flex items-center justify-between text-[11px]">
-        <span className="text-fg-subtle">Liquidity Event Timeline (24h)</span>
-        <span className="num text-fg-muted">{events.length} event(s)</span>
+      <div className="flex items-center justify-between gap-2 text-[11px]">
+        <span className="font-medium text-fg-muted">
+          Liquidity Events (24h)
+        </span>
+        <div className="num flex items-center gap-1.5">
+          {totalRemoveUsd > 0 ? (
+            <span className="font-semibold text-loss">
+              -{formatUsdCompact(totalRemoveUsd)}
+            </span>
+          ) : null}
+          <span className="text-fg-muted">
+            {events.length} event{events.length === 1 ? '' : 's'}
+          </span>
+        </div>
       </div>
-      <div className="space-y-1.5">
+
+      <div className="mt-2.5 flex-1 space-y-2">
         {recent.map((ev, idx) => {
           const widthPct = Math.max(8, Math.round((ev.amountUsd / maxUsd) * 100));
           const isRemove = ev.type === 'remove';
@@ -158,16 +307,18 @@ export function LiquidityEventTimeline({
           return (
             <div
               key={`${ev.txHash ?? 'ev'}-${idx}`}
-              className="grid grid-cols-[54px_1fr_auto] items-center gap-2 text-[11px]"
+              className="grid grid-cols-[58px_1fr_auto] items-center gap-2.5 rounded-md px-1 py-0.5 text-[11px] transition hover:bg-surface-2/50"
             >
               <span
-                className={`font-semibold uppercase ${
-                  isRemove ? 'text-loss' : 'text-gain'
+                className={`inline-flex items-center justify-center rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase ${
+                  isRemove
+                    ? 'bg-loss/12 text-loss'
+                    : 'bg-gain/12 text-gain'
                 }`}
               >
                 {isRemove ? 'Remove' : 'Add'}
               </span>
-              <div className="h-2 overflow-hidden rounded-full bg-surface-2">
+              <div className="h-1.5 overflow-hidden rounded-full bg-surface-2">
                 <div
                   className={`h-full rounded-full ${
                     isRemove ? 'bg-loss/80' : 'bg-gain/80'

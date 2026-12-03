@@ -8,18 +8,22 @@ import {
   useState,
   useSyncExternalStore,
 } from 'react';
+import Link from 'next/link';
 import { useWallet } from '@solana/wallet-adapter-react';
 import { WalletMultiButton } from '@solana/wallet-adapter-react-ui';
 import {
   ArrowDownRight,
   ArrowRight,
+  Calculator,
   Check,
   CheckCircle2,
   Clock,
   Copy,
   Database,
   Download,
+  FileSpreadsheet,
   FlaskConical,
+  History,
   Info,
   RefreshCw,
   Search,
@@ -30,9 +34,19 @@ import {
 import { Address } from '@/components/ui/Address';
 import { CountUp } from '@/components/ui/CountUp';
 import { InfoTip } from '@/components/ui/InfoTip';
+import { PortfolioValueFlow } from '@/components/ui/PortfolioValueFlow';
+import { ScanPipelineTracker } from '@/components/ui/ScanPipelineTracker';
 import { useToast } from '@/components/ui/Toaster';
 import { TreefrogLogo } from '@/components/ui/TreefrogLogo';
 import { TERMS } from '@/lib/copy';
+import { buildWalletPath } from '@/lib/wallet-url';
+import {
+  type RecentWalletEntry,
+  buildAuditCsv,
+  buildAuditJson,
+  formatPriceSourceLabel,
+  formatSpotPrice,
+} from '@/lib/trace-utils';
 import {
   DEMO_WALLET_PRESETS,
   type DemoWalletPreset,
@@ -146,6 +160,8 @@ export interface TopBarProps {
   onSelectDemo: (preset: DemoWalletPreset) => void;
   activeAddress?: string;
   isLoading: boolean;
+  recentWallets?: RecentWalletEntry[];
+  onClearRecentWallets?: () => void;
 }
 
 export function TopBar({
@@ -155,6 +171,8 @@ export function TopBar({
   onSelectDemo,
   activeAddress,
   isLoading,
+  recentWallets = [],
+  onClearRecentWallets,
 }: TopBarProps) {
   const { publicKey, connected, connecting } = useWallet();
   const mounted = useSyncExternalStore(
@@ -211,7 +229,10 @@ export function TopBar({
       <div className="mx-auto flex w-full max-w-6xl flex-col gap-2.5 px-4 py-3 sm:px-6 lg:px-8">
         <div className="flex flex-wrap items-center justify-between gap-3">
           {/* Product mark */}
-          <div className="flex items-center gap-2.5">
+          <Link
+            href="/"
+            className="flex items-center gap-2.5 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+          >
             <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-accent/40 bg-accent/10 shadow-sm shadow-accent/15">
               <TreefrogLogo className="h-6 w-6" />
             </div>
@@ -220,7 +241,7 @@ export function TopBar({
                 Treefrog
               </h1>
             </div>
-          </div>
+          </Link>
 
           {/* Search bar (desktop inline, mobile full-width row below) */}
           <form
@@ -329,6 +350,63 @@ export function TopBar({
             </p>
           ) : null}
         </div>
+
+        {/* Recent non-demo wallets */}
+        {(() => {
+          const demoAddresses = new Set(DEMO_WALLET_PRESETS.map((p) => p.address));
+          const customRecents = recentWallets.filter(
+            (r) => !demoAddresses.has(r.address),
+          );
+          if (customRecents.length === 0) return null;
+          return (
+            <div
+              data-testid="recent-wallets-bar"
+              className="flex flex-wrap items-center gap-1.5 border-t border-border/60 pt-2"
+            >
+              <span className="mr-1 inline-flex items-center gap-1 text-[11px] font-medium uppercase tracking-wider text-fg-subtle">
+                <History className="h-3 w-3" aria-hidden="true" />
+                Recent:
+              </span>
+              {customRecents.map((entry) => {
+                const isActive = activeAddress === entry.address;
+                const shortAddr = `${entry.address.slice(0, 4)}…${entry.address.slice(-4)}`;
+                return (
+                  <button
+                    key={entry.address}
+                    type="button"
+                    disabled={isLoading}
+                    onClick={() => {
+                      setInputHint(null);
+                      onWalletInputChange(entry.address);
+                      onScan(entry.address);
+                    }}
+                    className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 font-mono text-[11px] transition ${
+                      isActive
+                        ? 'border-accent/60 bg-accent/15 text-accent'
+                        : 'border-border bg-surface text-fg-muted hover:border-fg-subtle hover:text-fg'
+                    }`}
+                  >
+                    <span>{shortAddr}</span>
+                    {entry.grade ? (
+                      <span className="rounded bg-surface-2 px-1 text-[10px] font-sans font-semibold text-fg">
+                        {entry.grade}
+                      </span>
+                    ) : null}
+                  </button>
+                );
+              })}
+              {onClearRecentWallets ? (
+                <button
+                  type="button"
+                  onClick={onClearRecentWallets}
+                  className="ml-1 text-[11px] text-fg-subtle underline-offset-2 hover:text-fg hover:underline"
+                >
+                  Clear
+                </button>
+              ) : null}
+            </div>
+          );
+        })()}
       </div>
     </header>
   );
@@ -338,16 +416,22 @@ export interface ExitSummaryPanelProps {
   portfolio: PortfolioExitValueResponse | null;
   isLoading: boolean;
   onRefresh?: () => void;
+  onFocusToken?: (
+    mint: string,
+    action: 'smart-split' | 'trace' | 'drain',
+  ) => void;
 }
 
 export function ExitSummaryPanel({
   portfolio,
   isLoading,
   onRefresh,
+  onFocusToken,
 }: ExitSummaryPanelProps) {
   const relativeScanned = useRelativeTime(portfolio?.scannedAt);
   const { toast } = useToast();
   const [copiedShareLink, setCopiedShareLink] = useState(false);
+  const [showMathReceipt, setShowMathReceipt] = useState(false);
 
   const kpis = useMemo(() => {
     const tokens = portfolio?.tokens ?? [];
@@ -363,19 +447,20 @@ export function ExitSummaryPanel({
   if (isLoading && !portfolio) {
     return (
       <section
-        className="rounded-xl border border-border bg-surface p-5 sm:p-6"
+        className="space-y-4 rounded-xl border border-border bg-surface p-5 sm:p-6"
         data-testid="hero-skeleton"
         aria-busy="true"
       >
+        <ScanPipelineTracker isScanning={true} />
         <div className="flex items-center justify-between">
           <div className="h-4 w-44 animate-pulse rounded bg-surface-2" />
           <div className="h-7 w-28 animate-pulse rounded bg-surface-2" />
         </div>
-        <div className="mt-5 grid gap-4 md:grid-cols-2">
+        <div className="grid gap-4 md:grid-cols-2">
           <div className="h-28 animate-pulse rounded-lg border border-border bg-surface-2/60 p-4" />
           <div className="h-28 animate-pulse rounded-lg border border-border bg-surface-2/60 p-4" />
         </div>
-        <div className="mt-4 h-3 w-full animate-pulse rounded-full bg-surface-2" />
+        <div className="h-3 w-full animate-pulse rounded-full bg-surface-2" />
       </section>
     );
   }
@@ -405,7 +490,7 @@ export function ExitSummaryPanel({
     : '$0 (0% Liquidity Haircut)';
 
   const isSimulatedDemo = portfolio.dataSource === 'demo_fallback';
-  const sharePath = `/?wallet=${encodeURIComponent(portfolio.walletAddress)}`;
+  const sharePath = buildWalletPath(portfolio.walletAddress);
   const ogDownloadUrl = `/api/og?wallet=${encodeURIComponent(portfolio.walletAddress)}&download=1`;
   const shareTweetText = `Treefrog Exit Report: ${formatUsd(paperUsd)} Paper Value -> ${formatUsd(realUsd)} Real Exit Value (${hasHaircut ? `-${haircutPct.toFixed(1)}% Liquidity Haircut` : '0% Liquidity Haircut'})`;
   const originForShare =
@@ -432,6 +517,28 @@ export function ExitSummaryPanel({
         description: 'Clipboard permission denied.',
       });
     }
+  };
+
+  const handleExportAudit = (format: 'csv' | 'json') => {
+    if (typeof window === 'undefined' || !portfolio) return;
+    const content =
+      format === 'csv' ? buildAuditCsv(portfolio) : buildAuditJson(portfolio);
+    const mime =
+      format === 'csv' ? 'text/csv;charset=utf-8' : 'application/json;charset=utf-8';
+    const blob = new Blob([content], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `treefrog-audit-${portfolio.walletAddress.slice(0, 6)}.${format}`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    toast({
+      variant: 'success',
+      title: `Audit ${format.toUpperCase()} downloaded`,
+      description: 'Includes token balances, spot price sources, routes, and haircut math.',
+    });
   };
 
   return (
@@ -537,6 +644,31 @@ export function ExitSummaryPanel({
             </a>
           </div>
 
+          <div
+            data-testid="export-audit-controls"
+            className="inline-flex items-center overflow-hidden rounded-md border border-border bg-surface-2"
+          >
+            <button
+              type="button"
+              data-testid="export-audit-csv"
+              onClick={() => handleExportAudit('csv')}
+              aria-label="Export audit report as CSV"
+              className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium text-fg-muted transition hover:bg-surface hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+            >
+              <FileSpreadsheet className="h-3 w-3" aria-hidden="true" />
+              <span>CSV</span>
+            </button>
+            <button
+              type="button"
+              data-testid="export-audit-json"
+              onClick={() => handleExportAudit('json')}
+              aria-label="Export audit report as JSON"
+              className="inline-flex items-center gap-1 border-l border-border px-2 py-1 text-xs font-medium text-fg-muted transition hover:bg-surface hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+            >
+              <span>JSON</span>
+            </button>
+          </div>
+
           {onRefresh ? (
             <button
               type="button"
@@ -629,24 +761,126 @@ export function ExitSummaryPanel({
             ) : null}
           </div>
 
-          <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-            <span
-              data-testid="haircut-badge"
-              className={`num inline-flex items-center gap-1 rounded border px-2.5 py-0.5 text-xs font-semibold ${
-                hasHaircut
-                  ? 'border-loss/45 bg-loss/15 text-loss'
-                  : 'border-gain/40 bg-gain/10 text-gain'
-              }`}
+          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span
+                data-testid="haircut-badge"
+                className={`num inline-flex items-center gap-1 rounded border px-2.5 py-0.5 text-xs font-semibold ${
+                  hasHaircut
+                    ? 'border-loss/45 bg-loss/15 text-loss'
+                    : 'border-gain/40 bg-gain/10 text-gain'
+                }`}
+              >
+                {hasHaircut ? (
+                  <ArrowDownRight className="h-3.5 w-3.5" aria-hidden="true" />
+                ) : null}
+                {haircutBadgeText}
+              </span>
+              <InfoTip term="LIQUIDITY_HAIRCUT" />
+            </div>
+
+            <button
+              type="button"
+              data-testid="toggle-math-receipt"
+              aria-expanded={showMathReceipt}
+              onClick={() => setShowMathReceipt((prev) => !prev)}
+              className="inline-flex items-center gap-1 rounded border border-border bg-surface-2 px-2 py-0.5 text-[11px] font-medium text-fg-muted transition hover:border-accent/50 hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
             >
-              {hasHaircut ? (
-                <ArrowDownRight className="h-3.5 w-3.5" aria-hidden="true" />
-              ) : null}
-              {haircutBadgeText}
-            </span>
-            <InfoTip term="LIQUIDITY_HAIRCUT" />
+              <Calculator className="h-3 w-3" aria-hidden="true" />
+              <span>
+                {showMathReceipt ? 'Hide Math Receipt' : 'How is this calculated?'}
+              </span>
+            </button>
           </div>
         </div>
       </div>
+
+      {/* Collapsible Portfolio Math Receipt */}
+      {showMathReceipt ? (
+        <div
+          data-testid="portfolio-math-receipt"
+          className="mt-4 rounded-lg border border-accent/35 bg-bg p-4 text-xs"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-2.5">
+            <span className="font-display font-semibold text-fg">
+              Portfolio Math Receipt ({portfolio.tokens.length} position
+              {portfolio.tokens.length === 1 ? '' : 's'})
+            </span>
+            <span className="num text-[11px] text-fg-muted">
+              Σ Paper ({formatUsd(paperUsd)}) − Σ Exit ({formatUsd(realUsd)}) ={' '}
+              <strong className="text-loss">-{formatUsd(lossUsd)}</strong> (
+              {haircutPct.toFixed(1)}%)
+            </span>
+          </div>
+
+          {portfolio.tokens.length === 0 ? (
+            <p className="mt-2.5 text-fg-muted">
+              No token balances to itemize.
+            </p>
+          ) : (
+            <div className="mt-2.5 overflow-x-auto">
+              <table className="w-full border-collapse text-left text-[11px]">
+                <thead>
+                  <tr className="border-b border-border text-fg-subtle">
+                    <th className="py-1.5 pr-3 font-medium">Token</th>
+                    <th className="py-1.5 pr-3 font-medium">
+                      Balance × Spot Price
+                    </th>
+                    <th className="py-1.5 pr-3 font-medium">Source</th>
+                    <th className="py-1.5 pr-3 text-right font-medium">Paper</th>
+                    <th className="py-1.5 pr-3 text-right font-medium">
+                      Exit Quote
+                    </th>
+                    <th className="py-1.5 text-right font-medium">Loss</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border/60">
+                  {portfolio.tokens.slice(0, 6).map((token) => (
+                    <tr
+                      key={token.mint}
+                      className={
+                        onFocusToken
+                          ? 'cursor-pointer transition hover:bg-surface-2/60'
+                          : ''
+                      }
+                      onClick={() => onFocusToken?.(token.mint, 'trace')}
+                    >
+                      <td className="py-1.5 pr-3 font-semibold text-fg">
+                        {token.symbol}
+                      </td>
+                      <td className="num py-1.5 pr-3 text-fg-muted">
+                        {formatTokenAmount(token.uiBalance)} ×{' '}
+                        {formatSpotPrice(token.spotPriceUsd)}
+                      </td>
+                      <td className="py-1.5 pr-3 text-fg-subtle">
+                        {formatPriceSourceLabel(token.priceSource)}
+                      </td>
+                      <td className="num py-1.5 pr-3 text-right text-fg">
+                        {formatUsd(token.paperValueUsd)}
+                      </td>
+                      <td className="num py-1.5 pr-3 text-right text-gain">
+                        {isTokenTrapped(token)
+                          ? '$0'
+                          : formatUsd(token.realExitValueUsd)}
+                      </td>
+                      <td className="num py-1.5 text-right text-loss">
+                        {token.lossUsd > 0.01
+                          ? `-${formatUsd(token.lossUsd)}`
+                          : '$0'}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {portfolio.tokens.length > 6 ? (
+                <p className="mt-2 text-[11px] text-fg-subtle">
+                  Showing top 6 of {portfolio.tokens.length} positions. Click Trace on any row below for full itemization.
+                </p>
+              ) : null}
+            </div>
+          )}
+        </div>
+      ) : null}
 
       {/* Haircut Comparison Bar */}
       <div className="mt-4 rounded-lg border border-border bg-bg p-4">
@@ -705,6 +939,9 @@ export function ExitSummaryPanel({
           </div>
         </div>
       </div>
+
+      {/* Portfolio Value-Loss Flow & Actionable Insights */}
+      <PortfolioValueFlow portfolio={portfolio} onFocusToken={onFocusToken} />
 
       {/* 3-KPI strip */}
       <div className="mt-4 grid grid-cols-3 gap-3">
@@ -795,6 +1032,13 @@ export function ExitSummaryPanel({
           </span>
         </div>
       ) : null}
+
+      <ScanPipelineTracker
+        isScanning={isLoading}
+        scanTrace={portfolio.scanTrace}
+        cacheHit={portfolio.cacheHit}
+        dataSource={portfolio.dataSource}
+      />
     </section>
   );
 }
@@ -802,6 +1046,10 @@ export function ExitSummaryPanel({
 export interface WowHeroCardsProps extends TopBarProps {
   portfolio: PortfolioExitValueResponse | null;
   onRefresh?: () => void;
+  onFocusToken?: (
+    mint: string,
+    action: 'smart-split' | 'trace' | 'drain',
+  ) => void;
 }
 
 export function WowHeroCards({
@@ -813,6 +1061,9 @@ export function WowHeroCards({
   portfolio,
   isLoading,
   onRefresh,
+  recentWallets,
+  onClearRecentWallets,
+  onFocusToken,
 }: WowHeroCardsProps) {
   return (
     <div className="space-y-6">
@@ -823,11 +1074,14 @@ export function WowHeroCards({
         onSelectDemo={onSelectDemo}
         activeAddress={activeAddress}
         isLoading={isLoading}
+        recentWallets={recentWallets}
+        onClearRecentWallets={onClearRecentWallets}
       />
       <ExitSummaryPanel
         portfolio={portfolio}
         isLoading={isLoading}
         onRefresh={onRefresh}
+        onFocusToken={onFocusToken}
       />
     </div>
   );

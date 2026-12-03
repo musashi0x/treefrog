@@ -1,14 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  AlertCircle,
-  Flame,
-  Info,
-  Radar,
-  RefreshCw,
-  X,
-} from 'lucide-react';
+import { AlertCircle, Info, RefreshCw } from 'lucide-react';
 import {
   type ApiErrorResponse,
   DEMO_WALLET_PRESETS,
@@ -18,16 +11,27 @@ import {
   type PortfolioExitValueResponse,
   type TokenExitBreakdown,
 } from '@/lib/types';
-import { formatUsd, WowHeroCards } from '@/components/WowHeroCards';
+import { parseWalletQueryParam } from '@/lib/wallet-url';
+import { ExitSummaryPanel, TopBar } from '@/components/WowHeroCards';
 import { TokenExitTable } from '@/components/TokenExitTable';
 import {
   type DrawerMode,
   SmartSplitDrawer,
 } from '@/components/SmartSplitDrawer';
+import { useToast } from '@/components/ui/Toaster';
 
 const INITIAL_DEMO_PRESET = DEMO_WALLET_PRESETS[0];
 
+function replaceWalletUrl(address: string) {
+  if (typeof window === 'undefined') return;
+  const nextUrl = new URL(window.location.href);
+  nextUrl.searchParams.set('wallet', address);
+  window.history.replaceState(null, '', `${nextUrl.pathname}${nextUrl.search}${nextUrl.hash}`);
+}
+
 export default function HomePage() {
+  const { toast } = useToast();
+
   const [walletInput, setWalletInput] = useState<string>(
     INITIAL_DEMO_PRESET.address,
   );
@@ -49,9 +53,11 @@ export default function HomePage() {
   >(null);
   const [drainInspection, setDrainInspection] =
     useState<DrainRadarResponse | null>(null);
-  const [drainError, setDrainError] = useState<string | null>(null);
 
   const scanAbortRef = useRef<AbortController | null>(null);
+  const scanWalletRef = useRef<(address: string, forceRefresh?: boolean) => Promise<void>>(
+    async () => {},
+  );
 
   const scanWallet = useCallback(async (address: string, forceRefresh = false) => {
     const trimmed = address.trim();
@@ -66,7 +72,6 @@ export default function HomePage() {
     setScanError(null);
     setDrawerToken(null);
     setDrainInspection(null);
-    setDrainError(null);
 
     try {
       const response = await fetch('/api/portfolio/exit-value', {
@@ -92,6 +97,7 @@ export default function HomePage() {
       const data = (await response.json()) as PortfolioExitValueResponse;
       if (controller.signal.aborted) return;
       setPortfolio(data);
+      replaceWalletUrl(trimmed);
     } catch (err: unknown) {
       if (controller.signal.aborted) return;
       const message =
@@ -99,14 +105,45 @@ export default function HomePage() {
           ? err.message
           : 'Network error while scanning portfolio.';
       setScanError(message);
+      toast({
+        variant: 'error',
+        title: 'Portfolio scan failed',
+        description: message,
+        action: {
+          label: 'Retry',
+          onClick: () => void scanWalletRef.current(trimmed, true),
+        },
+      });
     } finally {
       if (!controller.signal.aborted) {
         setIsScanning(false);
       }
     }
-  }, []);
+  }, [toast]);
 
   useEffect(() => {
+    scanWalletRef.current = scanWallet;
+  }, [scanWallet]);
+
+  useEffect(() => {
+    const resolved = parseWalletQueryParam(
+      typeof window !== 'undefined' ? window.location.search : '',
+      INITIAL_DEMO_PRESET.address,
+    );
+
+    if (resolved.isFromUrl) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setWalletInput(resolved.address);
+      setActiveAddress(resolved.address);
+    } else if (resolved.isInvalid) {
+      toast({
+        variant: 'warn',
+        title: 'Invalid wallet URL parameter',
+        description:
+          'The wallet address in the URL was invalid. Showing the default demo wallet instead.',
+      });
+    }
+
     const controller = new AbortController();
     scanAbortRef.current = controller;
 
@@ -115,7 +152,7 @@ export default function HomePage() {
       headers: { 'Content-Type': 'application/json' },
       signal: controller.signal,
       body: JSON.stringify({
-        walletAddress: INITIAL_DEMO_PRESET.address,
+        walletAddress: resolved.address,
         forceRefresh: false,
       }),
     })
@@ -135,6 +172,7 @@ export default function HomePage() {
         if (controller.signal.aborted) return;
         setPortfolio(data);
         setIsScanning(false);
+        replaceWalletUrl(resolved.address);
       })
       .catch((err: unknown) => {
         if (controller.signal.aborted) return;
@@ -144,12 +182,21 @@ export default function HomePage() {
             : 'Network error while scanning portfolio.';
         setScanError(message);
         setIsScanning(false);
+        toast({
+          variant: 'error',
+          title: 'Portfolio scan failed',
+          description: message,
+          action: {
+            label: 'Retry',
+            onClick: () => void scanWallet(resolved.address, true),
+          },
+        });
       });
 
     return () => {
       controller.abort();
     };
-  }, []);
+  }, [scanWallet, toast]);
 
   const handleSelectDemo = useCallback(
     (preset: DemoWalletPreset) => {
@@ -161,7 +208,6 @@ export default function HomePage() {
   const handleInspectDrain = useCallback(
     async (token: TokenExitBreakdown, pool: PoolDrainSummary) => {
       setInspectingPoolAddress(pool.poolAddress);
-      setDrainError(null);
       try {
         const params = new URLSearchParams({
           dex: pool.dex,
@@ -182,50 +228,63 @@ export default function HomePage() {
         const data = (await res.json()) as DrainRadarResponse;
         setDrainInspection(data);
       } catch (err: unknown) {
-        setDrainError(
-          err instanceof Error ? err.message : 'Unable to fetch drain radar.',
-        );
+        const message =
+          err instanceof Error ? err.message : 'Unable to fetch drain radar.';
+        toast({
+          variant: 'error',
+          title: 'Drain Radar inspection failed',
+          description: message,
+        });
       } finally {
         setInspectingPoolAddress(null);
       }
     },
-    [],
+    [toast],
   );
 
   return (
-    <main className="min-h-screen w-full overflow-x-hidden bg-slate-950 text-slate-100">
-      <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8">
-        {/* Tiers 1 & 2 */}
-        <WowHeroCards
-          walletInput={walletInput}
-          onWalletInputChange={setWalletInput}
-          onScan={(addr) => void scanWallet(addr)}
-          onSelectDemo={handleSelectDemo}
-          activeAddress={activeAddress}
+    <main className="min-h-screen w-full overflow-x-clip bg-bg text-fg">
+      {/* Slim Sticky Top Bar */}
+      <TopBar
+        walletInput={walletInput}
+        onWalletInputChange={setWalletInput}
+        onScan={(addr) => void scanWallet(addr)}
+        onSelectDemo={handleSelectDemo}
+        activeAddress={activeAddress}
+        isLoading={isScanning}
+      />
+
+      <div className="mx-auto flex w-full max-w-6xl flex-col gap-5 px-4 py-6 sm:px-6 lg:px-8">
+        {/* Exit Summary Panel */}
+        <ExitSummaryPanel
           portfolio={portfolio}
           isLoading={isScanning}
+          onRefresh={() => void scanWallet(activeAddress, true)}
         />
 
-        {/* API Error Banner with Retry */}
+        {/* Slim Inline Scan Error Row */}
         {scanError ? (
           <div
             role="alert"
             data-testid="scan-error-banner"
-            className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-500/45 bg-rose-950/45 p-4 text-sm text-rose-100"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-loss/45 bg-loss/10 px-4 py-3 text-sm text-fg"
           >
             <div className="flex items-start gap-2.5">
-              <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-rose-400" />
+              <AlertCircle
+                className="mt-0.5 h-4 w-4 shrink-0 text-loss"
+                aria-hidden="true"
+              />
               <div>
-                <p className="font-semibold">Portfolio scan failed</p>
-                <p className="text-xs text-rose-200/90">{scanError}</p>
+                <p className="font-semibold text-loss">Portfolio scan failed</p>
+                <p className="text-xs text-fg-muted">{scanError}</p>
               </div>
             </div>
             <button
               type="button"
               onClick={() => void scanWallet(activeAddress, true)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-rose-400/50 bg-rose-500/20 px-3.5 py-2 text-xs font-semibold text-rose-100 transition hover:bg-rose-500/30"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-loss/50 bg-loss/15 px-3 py-1.5 text-xs font-semibold text-loss transition hover:bg-loss/25"
             >
-              <RefreshCw className="h-3.5 w-3.5" />
+              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
               Retry Scan
             </button>
           </div>
@@ -236,16 +295,19 @@ export default function HomePage() {
           <div
             role="status"
             data-testid="truncation-banner"
-            className="flex items-start gap-3 rounded-2xl border border-amber-500/40 bg-amber-950/35 p-4 text-xs text-amber-100 sm:text-sm"
+            className="flex items-start gap-2.5 rounded-xl border border-warn/40 bg-warn/10 px-4 py-3 text-xs text-fg sm:text-sm"
           >
-            <Info className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
-            <p>
+            <Info
+              className="mt-0.5 h-4 w-4 shrink-0 text-warn"
+              aria-hidden="true"
+            />
+            <p className="text-fg-muted">
               This wallet holds{' '}
-              <strong className="font-mono">
+              <strong className="num text-fg">
                 {portfolio.totalFungibleTokensFound}
               </strong>{' '}
               fungible tokens. Only the top{' '}
-              <strong className="font-mono">
+              <strong className="num text-fg">
                 {portfolio.analyzedTokenCount}
               </strong>{' '}
               fungible tokens were analyzed to stay within live quote rate limits.
@@ -253,107 +315,7 @@ export default function HomePage() {
           </div>
         ) : null}
 
-        {/* Degraded Cache Notice */}
-        {portfolio?.degradedCache ? (
-          <div
-            role="status"
-            className="flex items-center gap-2 rounded-xl border border-slate-800 bg-slate-900/70 px-4 py-2.5 text-xs text-slate-400"
-          >
-            <Info className="h-3.5 w-3.5 text-slate-400" />
-            <span>
-              Running in live-fetch fallback mode (shared Redis cache unavailable).
-            </span>
-          </div>
-        ) : null}
-
-        {/* Live Drain Radar Inspection Panel */}
-        {drainError ? (
-          <div
-            role="alert"
-            className="flex items-center justify-between gap-3 rounded-xl border border-rose-500/40 bg-rose-950/40 px-4 py-3 text-xs text-rose-200"
-          >
-            <span>{drainError}</span>
-            <button
-              type="button"
-              onClick={() => setDrainError(null)}
-              aria-label="Dismiss drain radar error"
-              className="rounded p-1 hover:bg-rose-900/50"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        ) : null}
-
-        {drainInspection ? (
-          <section
-            data-testid="drain-radar-detail"
-            className="rounded-2xl border border-slate-700/90 bg-slate-900/90 p-4 text-xs sm:p-5"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                {drainInspection.isDrained ? (
-                  <Flame className="h-4 w-4 text-rose-400" />
-                ) : (
-                  <Radar className="h-4 w-4 text-emerald-400" />
-                )}
-                <h3 className="text-sm font-semibold text-white">
-                  Drain Radar: {drainInspection.dex} ({drainInspection.status})
-                </h3>
-                {drainInspection.isDrained ? (
-                  <span className="rounded-full border border-rose-500/50 bg-rose-500/20 px-2 py-0.5 text-[11px] font-semibold text-rose-200">
-                    Rút thanh khoản gần đây
-                  </span>
-                ) : null}
-              </div>
-              <button
-                type="button"
-                onClick={() => setDrainInspection(null)}
-                aria-label="Close drain radar detail"
-                className="rounded-lg border border-slate-700 bg-slate-800 p-1 text-slate-300 hover:text-white"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            </div>
-            <div className="mt-3 grid gap-2 text-slate-300 sm:grid-cols-4">
-              <div>
-                Reserve:{' '}
-                <strong className="font-mono text-white">
-                  {formatUsd(drainInspection.reserveInUsd)}
-                </strong>
-              </div>
-              <div>
-                24h Volume:{' '}
-                <strong className="font-mono text-white">
-                  {formatUsd(drainInspection.volume24hUsd)}
-                </strong>
-              </div>
-              <div>
-                Recent Removals:{' '}
-                <strong className="font-mono text-rose-300">
-                  {drainInspection.recentRemoveCount} (
-                  {formatUsd(drainInspection.recentRemoveTotalUsd)})
-                </strong>
-              </div>
-              <div>
-                Method:{' '}
-                <strong className="font-mono text-slate-200">
-                  {drainInspection.detectionMethod}
-                </strong>
-              </div>
-            </div>
-          </section>
-        ) : null}
-
-        {/* Tier 4: Smart Split / Exit Now Drawer */}
-        {drawerToken ? (
-          <SmartSplitDrawer
-            token={drawerToken}
-            mode={drawerMode}
-            onClose={() => setDrawerToken(null)}
-          />
-        ) : null}
-
-        {/* Tier 3: Token Breakdown & Drain Radar Table */}
+        {/* Token Breakdown & Inline Drain Radar Table */}
         <TokenExitTable
           tokens={portfolio?.tokens ?? []}
           isLoading={isScanning}
@@ -367,8 +329,21 @@ export default function HomePage() {
           }}
           onInspectDrain={(token, pool) => void handleInspectDrain(token, pool)}
           inspectingPoolAddress={inspectingPoolAddress}
+          drainInspection={drainInspection}
+          onCloseDrain={() => setDrainInspection(null)}
         />
       </div>
+
+      {/* Modal Slide-Over Smart Split / Exit Now Sheet */}
+      <SmartSplitDrawer
+        token={drawerToken}
+        mode={drawerMode}
+        open={drawerToken !== null}
+        onOpenChange={(open) => {
+          if (!open) setDrawerToken(null);
+        }}
+        onClose={() => setDrawerToken(null)}
+      />
     </main>
   );
 }

@@ -8,6 +8,7 @@ import {
   computeSplitChunkRawAmount,
   isTrappedExit,
   sortTokensByLossDesc,
+  toPoolDrainSummary,
   valuateTokenExit,
 } from './exit-math';
 import { SOL_MINT, USDC_MINT, type TokenExitBreakdown } from './types';
@@ -273,5 +274,45 @@ describe('exit-math Smart Split formulas', () => {
       expect(opt.savingsUsdVsSingle).toBe(0);
     }
     expect(trapped.options[1].intervalMinutes).toBe(60);
+  });
+
+  it('sets PoolDrainSummary.summaryLabel to "Recently Drained" when drained', () => {
+    const drained = toPoolDrainSummary({
+      poolAddress: 'PoolDrain1111111111111111111111111111111111',
+      dex: 'PumpSwap',
+      status: 'Liquidity Drained',
+      isDrained: true,
+      drainSeverity: 'CRITICAL',
+      detectionMethod: 'liquidity_events',
+      reserveInUsd: 1200,
+      reserveUsd: 1200,
+      volume24hUsd: 4000,
+      recentRemoveCount: 2,
+      recentRemoveTotalUsd: 50000,
+      events: [],
+      cacheHit: false,
+      checkedAt: '2026-12-03T00:00:00.000Z',
+    });
+
+    expect(drained.summaryLabel).toBe('Recently Drained');
+
+    const healthy = toPoolDrainSummary({
+      poolAddress: 'PoolHealthy11111111111111111111111111111111',
+      dex: 'Raydium',
+      status: 'Healthy',
+      isDrained: false,
+      drainSeverity: 'NONE',
+      detectionMethod: 'none',
+      reserveInUsd: 250000,
+      reserveUsd: 250000,
+      volume24hUsd: 120000,
+      recentRemoveCount: 0,
+      recentRemoveTotalUsd: 0,
+      events: [],
+      cacheHit: false,
+      checkedAt: '2026-12-03T00:00:00.000Z',
+    });
+
+    expect(healthy.summaryLabel).toBeUndefined();
   });
 });

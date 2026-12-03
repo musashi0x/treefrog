@@ -1,7 +1,21 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
+import { Inter, JetBrains_Mono } from 'next/font/google';
+import { AppProviders } from '@/components/AppProviders';
 import { WalletProviders } from '@/components/WalletProviders';
 import './globals.css';
+
+const inter = Inter({
+  subsets: ['latin'],
+  variable: '--font-inter',
+  display: 'swap',
+});
+
+const jetbrainsMono = JetBrains_Mono({
+  subsets: ['latin'],
+  variable: '--font-jetbrains-mono',
+  display: 'swap',
+});
 
 export const metadata: Metadata = {
   title: 'Exit Value — Solana Real Exit Valuation & Drain Radar',
@@ -15,9 +29,11 @@ export default function RootLayout({
   children: ReactNode;
 }>) {
   return (
-    <html lang="en" className="dark">
-      <body className="min-h-screen bg-slate-950 text-slate-100 antialiased selection:bg-emerald-500/30 selection:text-emerald-200">
-        <WalletProviders>{children}</WalletProviders>
+    <html lang="en" className={`dark ${inter.variable} ${jetbrainsMono.variable}`}>
+      <body className="min-h-screen bg-bg font-sans text-fg antialiased selection:bg-accent/25 selection:text-fg">
+        <WalletProviders>
+          <AppProviders>{children}</AppProviders>
+        </WalletProviders>
       </body>
     </html>
   );

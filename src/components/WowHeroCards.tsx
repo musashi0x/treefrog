@@ -3,19 +3,30 @@
 import {
   type FormEvent,
   useEffect,
+  useMemo,
+  useRef,
   useState,
+  useSyncExternalStore,
 } from 'react';
 import { useWallet } from '@solana/wallet-adapter-react';
 import { WalletMultiButton } from '@solana/wallet-adapter-react-ui';
 import {
-  AlertTriangle,
+  Activity,
   ArrowDownRight,
+  ArrowRight,
   CheckCircle2,
+  Clock,
+  Database,
+  Info,
+  RefreshCw,
   Search,
   ShieldAlert,
-  Sparkles,
   Wallet,
 } from 'lucide-react';
+import { Address } from '@/components/ui/Address';
+import { CountUp } from '@/components/ui/CountUp';
+import { InfoTip } from '@/components/ui/InfoTip';
+import { TERMS } from '@/lib/copy';
 import {
   DEMO_WALLET_PRESETS,
   type DemoWalletPreset,
@@ -89,39 +100,89 @@ export function isTokenTrapped(token: TokenExitBreakdown): boolean {
   );
 }
 
-export interface WowHeroCardsProps {
+export function formatRelativeTime(isoTimestamp: string, nowMs = Date.now()): string {
+  const parsed = Date.parse(isoTimestamp);
+  if (!Number.isFinite(parsed)) {
+    return 'just now';
+  }
+  const diffSec = Math.max(0, Math.floor((nowMs - parsed) / 1000));
+  if (diffSec < 5) return 'just now';
+  if (diffSec < 60) return `${diffSec}s ago`;
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin}m ago`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `${diffHr}h ago`;
+  const diffDay = Math.floor(diffHr / 24);
+  return `${diffDay}d ago`;
+}
+
+const emptySubscribe = () => () => {};
+
+export function useRelativeTime(isoTimestamp?: string): string {
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+
+  useEffect(() => {
+    if (!isoTimestamp) return;
+    const id = setInterval(() => {
+      setNowMs(Date.now());
+    }, 10_000);
+    return () => clearInterval(id);
+  }, [isoTimestamp]);
+
+  if (!isoTimestamp) return '';
+  return formatRelativeTime(isoTimestamp, nowMs);
+}
+
+export interface TopBarProps {
   walletInput: string;
   onWalletInputChange: (value: string) => void;
   onScan: (walletAddress: string) => void;
   onSelectDemo: (preset: DemoWalletPreset) => void;
   activeAddress?: string;
-  portfolio: PortfolioExitValueResponse | null;
   isLoading: boolean;
 }
 
-export function WowHeroCards({
+export function TopBar({
   walletInput,
   onWalletInputChange,
   onScan,
   onSelectDemo,
   activeAddress,
-  portfolio,
   isLoading,
-}: WowHeroCardsProps) {
+}: TopBarProps) {
   const { publicKey, connected, connecting } = useWallet();
-  const [mounted, setMounted] = useState(false);
+  const mounted = useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false,
+  );
   const [inputHint, setInputHint] = useState<string | null>(null);
+  const headerRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setMounted(true);
+    const el = headerRef.current;
+    if (!el || typeof document === 'undefined') return;
+
+    const updateHeight = () => {
+      const h = el.getBoundingClientRect().height;
+      if (h > 0) {
+        document.documentElement.style.setProperty('--topbar-h', `${Math.round(h)}px`);
+      }
+    };
+
+    updateHeight();
+
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(updateHeight);
+    observer.observe(el);
+    return () => observer.disconnect();
   }, []);
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const trimmed = walletInput.trim();
     if (!trimmed) {
-      setInputHint('Enter or paste a Solana wallet address, or pick a demo wallet below.');
+      setInputHint('Enter or paste a Solana wallet address, or select a demo wallet below.');
       return;
     }
     setInputHint(null);
@@ -136,14 +197,188 @@ export function WowHeroCards({
     onScan(address);
   };
 
-  const paperUsd = portfolio?.totalPaperValueUsd ?? 0;
-  const realUsd = portfolio?.totalRealExitValueUsd ?? 0;
-  const lossUsd =
-    portfolio && Number.isFinite(portfolio.totalLossUsd)
-      ? Math.max(0, portfolio.totalLossUsd)
-      : Math.max(0, paperUsd - realUsd);
+  return (
+    <header
+      ref={headerRef}
+      className="sticky top-0 z-40 w-full border-b border-border bg-bg/92 backdrop-blur-md"
+    >
+      <div className="mx-auto flex w-full max-w-6xl flex-col gap-2.5 px-4 py-3 sm:px-6 lg:px-8">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          {/* Product mark */}
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-accent/40 bg-accent/10 text-accent">
+              <Activity className="h-4 w-4" aria-hidden="true" />
+            </div>
+            <div className="flex items-center gap-2">
+              <h1 className="text-base font-bold tracking-tight text-fg sm:text-lg">
+                Exit Value
+              </h1>
+              <span className="hidden rounded border border-border bg-surface-2 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-fg-muted sm:inline-block">
+                Solana Liquidity Radar
+              </span>
+            </div>
+          </div>
+
+          {/* Search bar (desktop inline, mobile full-width row below) */}
+          <form
+            onSubmit={handleSubmit}
+            className="order-3 flex w-full items-center gap-2 md:order-2 md:max-w-xl md:flex-1"
+          >
+            <div className="relative flex-1">
+              <Search
+                className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-fg-subtle"
+                aria-hidden="true"
+              />
+              <input
+                type="text"
+                value={walletInput}
+                onChange={(e) => {
+                  setInputHint(null);
+                  onWalletInputChange(e.target.value);
+                }}
+                aria-label="Solana wallet address"
+                placeholder="Paste any Solana wallet address (read-only)..."
+                className="h-9 w-full rounded-lg border border-border bg-surface pr-3 pl-8 font-mono text-xs text-fg placeholder-fg-subtle transition focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25 sm:text-sm"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={isLoading}
+              className="inline-flex h-9 shrink-0 items-center justify-center rounded-lg bg-accent px-4 text-xs font-semibold text-accent-fg transition hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 disabled:cursor-not-allowed disabled:opacity-60 sm:text-sm"
+            >
+              {isLoading ? 'Scanning...' : 'Scan Exit Value'}
+            </button>
+          </form>
+
+          {/* Wallet controls */}
+          <div className="order-2 flex items-center gap-2 md:order-3">
+            {mounted && connected && publicKey ? (
+              <button
+                type="button"
+                onClick={handleScanConnected}
+                disabled={isLoading}
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-accent/40 bg-accent/10 px-2.5 text-xs font-semibold text-accent transition hover:bg-accent/20 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <Wallet className="h-3.5 w-3.5" aria-hidden="true" />
+                Scan Connected
+              </button>
+            ) : null}
+
+            <div className="shrink-0" data-testid="connect-wallet-slot">
+              {mounted ? (
+                <WalletMultiButton>
+                  {!connected && !connecting ? 'Connect Wallet' : undefined}
+                </WalletMultiButton>
+              ) : (
+                <button
+                  type="button"
+                  disabled
+                  className="inline-flex h-9 items-center justify-center rounded-lg bg-accent px-3.5 text-xs font-semibold text-accent-fg opacity-90"
+                >
+                  Connect Wallet
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* Demo Wallet chips + validation hint */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="mr-1 text-[11px] font-medium uppercase tracking-wider text-fg-subtle">
+              Demo Wallets:
+            </span>
+            {DEMO_WALLET_PRESETS.map((preset) => {
+              const isActive = activeAddress === preset.address;
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => {
+                    setInputHint(null);
+                    onWalletInputChange(preset.address);
+                    onSelectDemo(preset);
+                  }}
+                  disabled={isLoading}
+                  title={preset.description}
+                  aria-pressed={isActive}
+                  className={`inline-flex items-center rounded-md border px-2.5 py-1 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 disabled:cursor-not-allowed disabled:opacity-60 ${
+                    isActive
+                      ? 'border-accent bg-accent/15 text-accent'
+                      : 'border-border bg-surface text-fg-muted hover:border-fg-subtle hover:text-fg'
+                  }`}
+                >
+                  {preset.label}
+                </button>
+              );
+            })}
+          </div>
+
+          {inputHint ? (
+            <p className="text-xs text-warn" role="alert">
+              {inputHint}
+            </p>
+          ) : null}
+        </div>
+      </div>
+    </header>
+  );
+}
+
+export interface ExitSummaryPanelProps {
+  portfolio: PortfolioExitValueResponse | null;
+  isLoading: boolean;
+  onRefresh?: () => void;
+}
+
+export function ExitSummaryPanel({
+  portfolio,
+  isLoading,
+  onRefresh,
+}: ExitSummaryPanelProps) {
+  const relativeScanned = useRelativeTime(portfolio?.scannedAt);
+
+  const kpis = useMemo(() => {
+    const tokens = portfolio?.tokens ?? [];
+    const trappedCount = tokens.filter((t) => isTokenTrapped(t)).length;
+    const drainedCount = tokens.filter((t) => t.primaryPool?.isDrained).length;
+    return {
+      scannedCount: portfolio?.analyzedTokenCount ?? tokens.length,
+      trappedCount,
+      drainedCount,
+    };
+  }, [portfolio]);
+
+  if (isLoading && !portfolio) {
+    return (
+      <section
+        className="rounded-xl border border-border bg-surface p-5 sm:p-6"
+        data-testid="hero-skeleton"
+        aria-busy="true"
+      >
+        <div className="flex items-center justify-between">
+          <div className="h-4 w-44 animate-pulse rounded bg-surface-2" />
+          <div className="h-7 w-28 animate-pulse rounded bg-surface-2" />
+        </div>
+        <div className="mt-5 grid gap-4 md:grid-cols-2">
+          <div className="h-28 animate-pulse rounded-lg border border-border bg-surface-2/60 p-4" />
+          <div className="h-28 animate-pulse rounded-lg border border-border bg-surface-2/60 p-4" />
+        </div>
+        <div className="mt-4 h-3 w-full animate-pulse rounded-full bg-surface-2" />
+      </section>
+    );
+  }
+
+  if (!portfolio) {
+    return null;
+  }
+
+  const paperUsd = portfolio.totalPaperValueUsd;
+  const realUsd = portfolio.totalRealExitValueUsd;
+  const lossUsd = Number.isFinite(portfolio.totalLossUsd)
+    ? Math.max(0, portfolio.totalLossUsd)
+    : Math.max(0, paperUsd - realUsd);
   const haircutPct =
-    portfolio &&
     paperUsd > 0 &&
     Number.isFinite(portfolio.liquidityHaircutPct) &&
     portfolio.liquidityHaircutPct > 0
@@ -159,302 +394,326 @@ export function WowHeroCards({
     : '$0 (0% Liquidity Haircut)';
 
   return (
-    <section className="space-y-6">
-      {/* Tier 1: Top Navigation & Instant Read-Only Wallet Bar */}
-      <header className="rounded-2xl border border-slate-800/90 bg-slate-900/80 p-4 shadow-xl shadow-black/30 backdrop-blur sm:p-6">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-emerald-500/20 to-orange-500/20 ring-1 ring-emerald-500/30">
-              <Sparkles className="h-5 w-5 text-emerald-400" />
+    <section
+      aria-label="Portfolio Exit Summary"
+      className="rounded-xl border border-border bg-surface p-5 sm:p-6"
+    >
+      {/* Panel header: wallet address + freshness + refresh */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <span className="text-xs font-semibold uppercase tracking-wider text-fg-muted">
+            Portfolio Exit Summary
+          </span>
+          <Address
+            address={portfolio.walletAddress}
+            type="account"
+            label="Wallet"
+            className="rounded border border-border bg-bg px-2 py-0.5"
+          />
+        </div>
+
+        <div
+          className="flex flex-wrap items-center gap-2 text-xs"
+          data-testid="scan-freshness"
+        >
+          <span className="inline-flex items-center gap-1 text-fg-muted">
+            <Clock className="h-3.5 w-3.5 text-fg-subtle" aria-hidden="true" />
+            <span>Scanned {relativeScanned || 'just now'}</span>
+          </span>
+
+          <span
+            className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[11px] font-medium ${
+              portfolio.cacheHit
+                ? 'border-border bg-surface-2 text-fg-muted'
+                : 'border-accent/40 bg-accent/10 text-accent'
+            }`}
+          >
+            <Database className="h-3 w-3" aria-hidden="true" />
+            {portfolio.cacheHit ? 'Cached' : 'Live'}
+          </span>
+
+          {portfolio.degradedCache ? (
+            <span className="inline-flex items-center gap-1 rounded border border-warn/40 bg-warn/10 px-2 py-0.5 text-[11px] font-medium text-warn">
+              Degraded cache
+            </span>
+          ) : null}
+
+          {onRefresh ? (
+            <button
+              type="button"
+              onClick={onRefresh}
+              disabled={isLoading}
+              aria-label="Refresh portfolio scan"
+              className="inline-flex items-center gap-1 rounded-md border border-border bg-surface-2 px-2.5 py-1 text-xs font-medium text-fg transition hover:border-accent/60 hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <RefreshCw
+                className={`h-3 w-3 ${isLoading ? 'animate-spin' : ''}`}
+                aria-hidden="true"
+              />
+              Refresh
+            </button>
+          ) : null}
+        </div>
+      </div>
+
+      {/* Wide Paper -> Real Exit comparison */}
+      <div className="mt-5 grid items-stretch gap-4 lg:grid-cols-[1fr_auto_1fr]">
+        {/* Paper Value */}
+        <div className="flex flex-col justify-between rounded-lg border border-border bg-bg p-4 sm:p-5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5">
+              <span className="text-xs font-semibold uppercase tracking-wider text-fg-muted">
+                {TERMS.PAPER_VALUE}
+              </span>
+              <InfoTip term="PAPER_VALUE" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-lg font-bold tracking-tight text-white sm:text-xl">
-                  Exit Value
-                </h1>
-                <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-300">
-                  Solana Liquidity Radar
-                </span>
-              </div>
-              <p className="text-xs text-slate-400 sm:text-sm">
-                See what your tokens actually sell for right now — before slippage or drained pools hit.
-              </p>
-            </div>
+            <span className="num text-xs text-fg-subtle">
+              {kpis.scannedCount} token{kpis.scannedCount === 1 ? '' : 's'}
+            </span>
           </div>
 
-          <div className="flex items-center gap-2.5">
-            {mounted && connected && publicKey ? (
-              <button
-                type="button"
-                onClick={handleScanConnected}
-                disabled={isLoading}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-3 py-2 text-xs font-semibold text-emerald-300 transition hover:bg-emerald-500/25 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                <Wallet className="h-3.5 w-3.5" />
-                Scan Connected
-              </button>
-            ) : null}
+          <div className="num mt-3 text-3xl font-bold tracking-tight text-fg sm:text-4xl">
+            <CountUp value={paperUsd} format={formatUsd} />
+          </div>
 
-            <div className="shrink-0" data-testid="connect-wallet-slot">
-              {mounted ? (
-                <WalletMultiButton>
-                  {!connected && !connecting ? 'Connect Wallet' : undefined}
-                </WalletMultiButton>
-              ) : (
-                <button
-                  type="button"
-                  disabled
-                  className="inline-flex h-10 items-center justify-center rounded-xl bg-emerald-500 px-4 text-sm font-semibold text-emerald-950 opacity-90"
-                >
-                  Connect Wallet
-                </button>
-              )}
-            </div>
+          <p className="mt-2 text-xs text-fg-muted">
+            Spot Price × Balance — standard wallet valuation ignoring pool exit depth.
+          </p>
+        </div>
+
+        {/* Arrow divider */}
+        <div className="hidden items-center justify-center lg:flex" aria-hidden="true">
+          <div className="flex h-8 w-8 items-center justify-center rounded-full border border-border bg-surface-2 text-fg-subtle">
+            <ArrowRight className="h-4 w-4" />
           </div>
         </div>
 
-        {/* Instant Read-Only Wallet Input */}
-        <form onSubmit={handleSubmit} className="mt-5">
-          <div className="flex flex-col gap-2.5 sm:flex-row">
-            <div className="relative flex-1">
-              <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
-              <input
-                type="text"
-                value={walletInput}
-                onChange={(e) => {
-                  setInputHint(null);
-                  onWalletInputChange(e.target.value);
-                }}
-                aria-label="Solana wallet address"
-                placeholder="Paste any Solana wallet address (read-only, no signature required)..."
-                className="h-12 w-full rounded-xl border border-slate-700/80 bg-slate-950/90 pr-4 pl-10 font-mono text-sm text-slate-100 placeholder-slate-500 transition focus:border-emerald-500/70 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
-              />
-            </div>
-            <button
-              type="submit"
-              disabled={isLoading}
-              className="inline-flex h-12 shrink-0 items-center justify-center gap-2 rounded-xl bg-emerald-500 px-6 text-sm font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {isLoading ? 'Scanning...' : 'Scan Exit Value'}
-            </button>
-          </div>
-          {inputHint ? (
-            <p className="mt-2 text-xs text-amber-400" role="alert">
-              {inputHint}
-            </p>
-          ) : null}
-        </form>
-
-        {/* 3 Demo Wallet Quick-Select Buttons */}
-        <div className="mt-4 flex flex-wrap items-center gap-2">
-          <span className="text-xs font-medium uppercase tracking-wider text-slate-400">
-            Demo Wallets:
-          </span>
-          {DEMO_WALLET_PRESETS.map((preset) => {
-            const isActive = activeAddress === preset.address;
-            return (
-              <button
-                key={preset.id}
-                type="button"
-                onClick={() => {
-                  setInputHint(null);
-                  onWalletInputChange(preset.address);
-                  onSelectDemo(preset);
-                }}
-                disabled={isLoading}
-                title={preset.description}
-                className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition disabled:cursor-not-allowed disabled:opacity-60 ${
-                  isActive
-                    ? 'border-emerald-400/60 bg-emerald-500/20 text-emerald-200'
-                    : 'border-slate-700/80 bg-slate-800/70 text-slate-200 hover:border-slate-600 hover:bg-slate-800'
+        {/* Real Exit Value */}
+        <div
+          data-testid="real-exit-card"
+          className={`flex flex-col justify-between rounded-lg border p-4 transition sm:p-5 ${
+            hasHaircut
+              ? 'border-loss/45 bg-loss/5'
+              : 'border-gain/45 bg-gain/5'
+          }`}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5">
+              <span
+                className={`text-xs font-semibold uppercase tracking-wider ${
+                  hasHaircut ? 'text-loss' : 'text-gain'
                 }`}
               >
-                <span>{preset.label}</span>
-              </button>
-            );
-          })}
-        </div>
-      </header>
-
-      {/* Tier 2: Hero "Khoảnh khắc Wow" Contrasting Cards & Haircut Bar */}
-      {isLoading && !portfolio ? (
-        <div
-          className="grid gap-4 md:grid-cols-2"
-          data-testid="hero-skeleton"
-          aria-busy="true"
-        >
-          <div className="h-48 animate-pulse rounded-2xl border border-slate-800 bg-slate-900/70 p-6">
-            <div className="h-4 w-36 rounded bg-slate-800" />
-            <div className="mt-4 h-10 w-48 rounded bg-slate-800" />
-            <div className="mt-6 h-3 w-64 rounded bg-slate-800/80" />
-          </div>
-          <div className="h-48 animate-pulse rounded-2xl border border-slate-800 bg-slate-900/70 p-6">
-            <div className="h-4 w-40 rounded bg-slate-800" />
-            <div className="mt-4 h-10 w-48 rounded bg-slate-800" />
-            <div className="mt-6 h-6 w-56 rounded-full bg-slate-800/80" />
-          </div>
-        </div>
-      ) : portfolio ? (
-        <div className="space-y-4">
-          <div className="grid gap-4 md:grid-cols-2">
-            {/* Left Card: Paper Value (Trên giấy) */}
-            <div className="relative overflow-hidden rounded-2xl border border-slate-800 bg-slate-900/85 p-6 shadow-lg">
-              <div className="flex items-center justify-between gap-2">
-                <div>
-                  <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-                    Paper Value
-                  </span>
-                  <span className="ml-2 rounded-md bg-slate-800 px-2 py-0.5 text-xs font-medium text-slate-300">
-                    Trên giấy
-                  </span>
-                </div>
-                <span className="text-xs text-slate-500">
-                  {portfolio.analyzedTokenCount} token
-                  {portfolio.analyzedTokenCount === 1 ? '' : 's'} scanned
-                </span>
-              </div>
-
-              <div className="mt-4 font-mono text-3xl font-bold tracking-tight text-slate-100 sm:text-4xl">
-                {formatUsd(paperUsd)}
-              </div>
-
-              <p className="mt-3 text-xs text-slate-400 sm:text-sm">
-                Spot Price × Balance — how standard wallets and trackers value your bag without exit depth.
-              </p>
+                {TERMS.REAL_EXIT_VALUE}
+              </span>
+              <InfoTip term="REAL_EXIT_VALUE" />
             </div>
+            {hasHaircut ? (
+              <ShieldAlert className="h-4 w-4 text-loss" aria-hidden="true" />
+            ) : (
+              <CheckCircle2 className="h-4 w-4 text-gain" aria-hidden="true" />
+            )}
+          </div>
 
-            {/* Right Card: Real Exit Value (Bán được thật) */}
-            <div
-              data-testid="real-exit-card"
-              className={`relative overflow-hidden rounded-2xl border p-6 shadow-lg transition ${
-                hasHaircut
-                  ? 'border-orange-500/45 bg-gradient-to-br from-rose-950/65 via-orange-950/35 to-slate-900/95'
-                  : 'border-emerald-500/45 bg-gradient-to-br from-emerald-950/50 via-slate-900/90 to-slate-900'
+          <div className="mt-3 flex flex-wrap items-baseline gap-2.5">
+            <span
+              className={`num text-3xl font-bold tracking-tight sm:text-4xl ${
+                hasHaircut ? 'text-fg' : 'text-gain'
               }`}
             >
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <span
-                    className={`text-xs font-semibold uppercase tracking-wider ${
-                      hasHaircut ? 'text-orange-300' : 'text-emerald-300'
-                    }`}
-                  >
-                    Real Exit Value
-                  </span>
-                  <span
-                    className={`rounded-md px-2 py-0.5 text-xs font-medium ${
-                      hasHaircut
-                        ? 'bg-orange-500/20 text-orange-200'
-                        : 'bg-emerald-500/20 text-emerald-200'
-                    }`}
-                  >
-                    Bán được thật
-                  </span>
-                </div>
-                {hasHaircut ? (
-                  <ShieldAlert className="h-5 w-5 text-orange-400" />
-                ) : (
-                  <CheckCircle2 className="h-5 w-5 text-emerald-400" />
-                )}
-              </div>
-
-              <div className="mt-4 flex flex-wrap items-baseline gap-3">
-                <span
-                  className={`font-mono text-3xl font-bold tracking-tight sm:text-4xl ${
-                    hasHaircut ? 'text-orange-200' : 'text-emerald-300'
-                  }`}
-                >
-                  {formatUsd(realUsd)}
-                </span>
-                {paperUsd > 0 && realUsd > 0 ? (
-                  <span className="rounded-md border border-emerald-500/35 bg-emerald-500/15 px-2 py-0.5 font-mono text-xs font-semibold text-emerald-300">
-                    {recoverablePct.toFixed(1)}% executable
-                  </span>
-                ) : null}
-              </div>
-
-              {/* Liquidity Haircut Badge */}
-              <div className="mt-3 flex flex-wrap items-center gap-2">
-                <span
-                  data-testid="haircut-badge"
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-mono text-xs font-semibold ${
-                    hasHaircut
-                      ? 'border-rose-500/50 bg-rose-500/20 text-rose-200'
-                      : 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
-                  }`}
-                >
-                  {hasHaircut ? (
-                    <ArrowDownRight className="h-3.5 w-3.5 text-rose-300" />
-                  ) : null}
-                  {haircutBadgeText}
-                </span>
-                <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-300">
-                  {hasHaircut ? (
-                    <AlertTriangle className="h-3.5 w-3.5 text-orange-400" />
-                  ) : null}
-                  Hao hụt thanh khoản
-                </span>
-              </div>
-            </div>
+              <CountUp value={realUsd} format={formatUsd} />
+            </span>
+            {paperUsd > 0 && realUsd > 0 ? (
+              <span className="num rounded border border-gain/40 bg-gain/10 px-2 py-0.5 text-xs font-semibold text-gain">
+                {recoverablePct.toFixed(1)}% executable
+              </span>
+            ) : null}
           </div>
 
-          {/* Haircut Visual Comparison Bar */}
-          <div className="rounded-2xl border border-slate-800/90 bg-slate-900/75 p-4 sm:p-5">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-              <span className="font-semibold text-slate-200">
-                Real Exit vs. Hao hụt thanh khoản (Liquidity Haircut)
-              </span>
-              <span className="font-mono text-slate-400">
-                {formatUsd(realUsd)} recoverable / {formatUsd(lossUsd)} lost to slippage &amp; thin pools
-              </span>
-            </div>
-
-            <div
-              className="mt-3 flex h-4 w-full overflow-hidden rounded-full bg-slate-800 ring-1 ring-slate-700/80"
-              role="progressbar"
-              aria-label="Recoverable exit value versus liquidity haircut"
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={Math.round(recoverablePct)}
+          <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+            <span
+              data-testid="haircut-badge"
+              className={`num inline-flex items-center gap-1 rounded border px-2.5 py-0.5 text-xs font-semibold ${
+                hasHaircut
+                  ? 'border-loss/45 bg-loss/15 text-loss'
+                  : 'border-gain/40 bg-gain/10 text-gain'
+              }`}
             >
-              {paperUsd > 0 ? (
-                <>
-                  <div
-                    data-testid="haircut-bar-recoverable"
-                    className="h-full bg-emerald-500 transition-all duration-300"
-                    style={{ width: `${recoverablePct}%` }}
-                  />
-                  <div
-                    data-testid="haircut-bar-loss"
-                    className="h-full bg-gradient-to-r from-orange-500 to-rose-500 transition-all duration-300"
-                    style={{ width: `${haircutPct}%` }}
-                  />
-                </>
-              ) : (
-                <div
-                  data-testid="haircut-bar-empty"
-                  className="h-full w-full bg-slate-700/60"
-                />
-              )}
-            </div>
-
-            <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-              <div className="flex items-center gap-2 text-emerald-300">
-                <span className="inline-block h-2.5 w-2.5 rounded-full bg-emerald-500" />
-                <span>
-                  Bán được thật: <strong className="font-mono">{recoverablePct.toFixed(1)}%</strong>
-                </span>
-              </div>
-              <div className="flex items-center gap-2 text-orange-300">
-                <span className="inline-block h-2.5 w-2.5 rounded-full bg-gradient-to-r from-orange-500 to-rose-500" />
-                <span>
-                  Hao hụt thanh khoản: <strong className="font-mono">{haircutPct.toFixed(1)}%</strong>
-                </span>
-              </div>
-            </div>
+              {hasHaircut ? (
+                <ArrowDownRight className="h-3.5 w-3.5" aria-hidden="true" />
+              ) : null}
+              {haircutBadgeText}
+            </span>
+            <InfoTip term="LIQUIDITY_HAIRCUT" />
           </div>
+        </div>
+      </div>
+
+      {/* Haircut Comparison Bar */}
+      <div className="mt-4 rounded-lg border border-border bg-bg p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span className="font-semibold text-fg">
+            Real Exit vs. Liquidity Haircut
+          </span>
+          <span className="num text-fg-muted">
+            {formatUsd(realUsd)} recoverable / {formatUsd(lossUsd)} lost to slippage &amp; thin pools
+          </span>
+        </div>
+
+        <div
+          className="mt-2.5 flex h-3 w-full overflow-hidden rounded-full bg-surface-2 ring-1 ring-border"
+          role="progressbar"
+          aria-label="Recoverable exit value versus liquidity haircut"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(recoverablePct)}
+        >
+          {paperUsd > 0 ? (
+            <>
+              <div
+                data-testid="haircut-bar-recoverable"
+                className="h-full bg-gain transition-all duration-300"
+                style={{ width: `${recoverablePct}%` }}
+              />
+              <div
+                data-testid="haircut-bar-loss"
+                className="h-full bg-loss transition-all duration-300"
+                style={{ width: `${haircutPct}%` }}
+              />
+            </>
+          ) : (
+            <div
+              data-testid="haircut-bar-empty"
+              className="h-full w-full bg-fg-subtle/30"
+            />
+          )}
+        </div>
+
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex items-center gap-2 text-gain">
+            <span className="inline-block h-2 w-2 rounded-full bg-gain" />
+            <span>
+              {TERMS.REAL_EXIT_VALUE}:{' '}
+              <strong className="num">{recoverablePct.toFixed(1)}%</strong>
+            </span>
+          </div>
+          <div className="flex items-center gap-2 text-loss">
+            <span className="inline-block h-2 w-2 rounded-full bg-loss" />
+            <span>
+              {TERMS.LIQUIDITY_HAIRCUT}:{' '}
+              <strong className="num">{haircutPct.toFixed(1)}%</strong>
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* 3-KPI strip */}
+      <div className="mt-4 grid grid-cols-3 gap-3">
+        <div className="rounded-lg border border-border bg-bg px-3 py-2.5">
+          <p className="text-[11px] font-medium uppercase tracking-wider text-fg-subtle">
+            Tokens Scanned
+          </p>
+          <p className="num mt-0.5 text-lg font-semibold text-fg" data-testid="kpi-scanned-count">
+            {kpis.scannedCount}
+          </p>
+        </div>
+        <div className="rounded-lg border border-border bg-bg px-3 py-2.5">
+          <div className="flex items-center gap-1">
+            <p className="text-[11px] font-medium uppercase tracking-wider text-fg-subtle">
+              Trapped Tokens
+            </p>
+            <InfoTip term="TRAPPED" />
+          </div>
+          <p
+            className={`num mt-0.5 text-lg font-semibold ${
+              kpis.trappedCount > 0 ? 'text-loss' : 'text-fg'
+            }`}
+            data-testid="kpi-trapped-count"
+          >
+            {kpis.trappedCount}
+          </p>
+        </div>
+        <div className="rounded-lg border border-border bg-bg px-3 py-2.5">
+          <div className="flex items-center gap-1">
+            <p className="text-[11px] font-medium uppercase tracking-wider text-fg-subtle">
+              Drained Pools
+            </p>
+            <InfoTip term="RECENTLY_DRAINED" />
+          </div>
+          <p
+            className={`num mt-0.5 text-lg font-semibold ${
+              kpis.drainedCount > 0 ? 'text-loss' : 'text-fg'
+            }`}
+            data-testid="kpi-drained-count"
+          >
+            {kpis.drainedCount}
+          </p>
+        </div>
+      </div>
+
+      {/* Compact inline notices */}
+      {portfolio.truncated ? (
+        <div
+          role="status"
+          data-testid="truncation-banner"
+          className="mt-3 flex items-start gap-2 rounded-lg border border-warn/40 bg-warn/10 px-3 py-2 text-xs text-warn"
+        >
+          <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <p>
+            This wallet holds{' '}
+            <strong className="num">{portfolio.totalFungibleTokensFound}</strong>{' '}
+            fungible tokens. Only the top{' '}
+            <strong className="num">{portfolio.analyzedTokenCount}</strong> were
+            analyzed to stay within live quote rate limits.
+          </p>
+        </div>
+      ) : null}
+
+      {portfolio.degradedCache ? (
+        <div
+          role="status"
+          className="mt-2 flex items-center gap-2 rounded-lg border border-border bg-surface-2 px-3 py-2 text-xs text-fg-muted"
+        >
+          <Info className="h-3.5 w-3.5 shrink-0 text-fg-subtle" aria-hidden="true" />
+          <span>
+            Running in live-fetch fallback mode (shared Redis cache unavailable).
+          </span>
         </div>
       ) : null}
     </section>
+  );
+}
+
+export interface WowHeroCardsProps extends TopBarProps {
+  portfolio: PortfolioExitValueResponse | null;
+  onRefresh?: () => void;
+}
+
+export function WowHeroCards({
+  walletInput,
+  onWalletInputChange,
+  onScan,
+  onSelectDemo,
+  activeAddress,
+  portfolio,
+  isLoading,
+  onRefresh,
+}: WowHeroCardsProps) {
+  return (
+    <div className="space-y-6">
+      <TopBar
+        walletInput={walletInput}
+        onWalletInputChange={onWalletInputChange}
+        onScan={onScan}
+        onSelectDemo={onSelectDemo}
+        activeAddress={activeAddress}
+        isLoading={isLoading}
+      />
+      <ExitSummaryPanel
+        portfolio={portfolio}
+        isLoading={isLoading}
+        onRefresh={onRefresh}
+      />
+    </div>
   );
 }

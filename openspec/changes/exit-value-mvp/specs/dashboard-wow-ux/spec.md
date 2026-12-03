@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Defines the 4-tier "Khoảnh khắc Wow" dashboard layout, contrasting Paper vs. Real Exit valuation displays, Drain Radar table, Smart Split panel, Vietnamese UX terminology, color semantics, and complete UI states.
+Defines the 4-tier "Wow Moment" dashboard layout, contrasting Paper vs. Real Exit valuation displays, Drain Radar table, Smart Split panel, localized UX terminology, color semantics, and complete UI states.
 
 ## ADDED Requirements
 
@@ -22,11 +22,11 @@ The dashboard SHALL provide a prominent read-only Solana wallet address input, a
 - **THEN** the connected public key can be scanned directly and used to sign `Exit Now` or `Smart Split` transactions
 
 ### Requirement: Tier 2 dual contrasting Hero Cards and Haircut bar
-At the top of the scan results, the dashboard SHALL display side-by-side contrasting Hero Cards for `Paper Value` (`Trên giấy`) and `Real Exit Value` (`Bán được thật`), paired with a difference badge formatted as `-$X (-Y% Liquidity Haircut)` and a Haircut comparison bar visualizing recoverable exit proceeds versus liquidity loss.
+At the top of the scan results, the dashboard SHALL display side-by-side contrasting Hero Cards for `Paper Value` and `Real Exit Value`, paired with a difference badge formatted as `-$X (-Y% Liquidity Haircut)` and a Haircut comparison bar visualizing recoverable exit proceeds versus liquidity loss.
 
 #### Scenario: Portfolio exhibits positive liquidity haircut
 - **WHEN** `POST /api/portfolio/exit-value` returns `Paper Value` greater than `Real Exit Value` (for example `$12,400` vs. `$4,100`)
-- **THEN** the left card shows `Paper Value` (`Trên giấy`) with the spot-price calculation caption, the right card shows `Real Exit Value` (`Bán được thật`) in alert red/orange styling, and the badge displays `-$8,300 (-66.9% Liquidity Haircut)` alongside the Haircut bar
+- **THEN** the left card shows `Paper Value` with the spot-price calculation caption, the right card shows `Real Exit Value` in alert red/orange styling, and the badge displays `-$8,300 (-66.9% Liquidity Haircut)` alongside the Haircut bar
 
 #### Scenario: Zero-haircut or zero-paper-value portfolio
 - **WHEN** a portfolio contains only `USDC` or has `Paper Value === 0`
@@ -41,11 +41,11 @@ Below the Hero Cards, the dashboard SHALL render a 5-column Token Breakdown & Dr
 
 #### Scenario: Recent pool drain detected
 - **WHEN** `GET /api/pools/[poolAddress]/drain-radar` indicates recent large liquidity removals on a token's primary pool
-- **THEN** column 3 displays a red `Liquidity Drained` alert indicator and `Rút thanh khoản gần đây` warning label
+- **THEN** column 3 displays a red `Liquidity Drained` alert indicator and `Recently Drained` warning label
 
 #### Scenario: Trapped or no-route token displayed transparently
 - **WHEN** a token has `NO_ROUTE` or `priceImpactPct > 0.95`
-- **THEN** the row remains visible in the table with `Liquidity Status` explicitly badged `Trapped / No Route` (`Kẹt thanh khoản`) and `$0 Real Exit`, and swap execution actions prevent invalid routing
+- **THEN** the row remains visible in the table with `Liquidity Status` explicitly badged `Trapped / No Route` and `$0 Real Exit`, and swap execution actions prevent invalid routing
 
 ### Requirement: Tier 4 Smart Split Exit comparison and signing panel
 Clicking `Smart Split` on a token row SHALL open the Tier 4 `Smart Split Exit` panel displaying the 3-option comparison from `POST /api/exit/smart-split`—1x (100% immediate), 4x (25% per order), and 10x (10% per order)—with expected USD output, `%` price impact, recommended interval, USD saved versus 1x, and step-by-step non-custodial signing controls.

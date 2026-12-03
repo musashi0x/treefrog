@@ -34,9 +34,9 @@ The application follows a stateless Next.js App Router BFF pattern backed by Ups
 |                    CLIENT (Next.js App Router + React)                      |
 |  - Wallet Address Input / Demo Wallets / Solana Wallet Adapter (Phantom,    |
 |    Solflare)                                                                |
-|  - WowHeroCards ("Trên giấy" vs "Bán được thật" + "Hao hụt thanh khoản")    |
-|  - TokenExitTable (Drain Radar + "Rút thanh khoản gần đây" / "Kẹt thanh     |
-|    khoản") + SmartSplitDrawer (1x / 4x / 10x + client-side signing)         |
+|  - WowHeroCards (Paper Value vs. Real Exit Value + Liquidity Haircut)        |
+|  - TokenExitTable (Drain Radar + Recently Drained / Trapped / No Route)     |
+|    + SmartSplitDrawer (1x / 4x / 10x + client-side signing)                 |
 +--------------------------------------+--------------------------------------+
                                        | HTTPS (JSON)
                                        v
@@ -79,7 +79,7 @@ Section 1.5 of the UX document referenced `pools/[poolAddress]/drain/route.ts` w
 src/
 ├── app/
 │   ├── layout.tsx                                     # Root layout + Solana WalletProvider
-│   ├── page.tsx                                       # 4-tier "Khoảnh khắc Wow" dashboard
+│   ├── page.tsx                                       # 4-tier "Wow Moment" dashboard
 │   └── api/
 │       ├── portfolio/
 │       │   └── exit-value/
@@ -131,7 +131,7 @@ export interface PoolDrainSummary {
   drainSeverity: 'NONE' | 'WARNING' | 'CRITICAL';
   recentRemoveUsd: number;
   detectionMethod: 'liquidity_events' | 'reserve_heuristic' | 'none';
-  summaryLabel?: string; // e.g. "Rút thanh khoản gần đây"
+  summaryLabel?: string; // e.g. "Recently Drained" (localized in MVP)
 }
 
 export interface TokenExitBreakdown {
@@ -151,7 +151,7 @@ export interface TokenExitBreakdown {
   priceImpactPct: number; // 0..1 (e.g., 0.584 = 58.4%)
   routeFound: boolean;
   status: TokenLiquidityStatus; // 'ILLIQUID_TRAPPED' if NO_ROUTE or priceImpactPct > 0.95
-  statusLabel: string; // e.g. "Trapped / No Route", "$0 Real Exit", "Kẹt thanh khoản"
+  statusLabel: string; // e.g. "Trapped / No Route", "$0 Real Exit"
   primaryPool?: PoolDrainSummary;
 }
 
@@ -289,7 +289,7 @@ All 4 route handlers return structured JSON errors (`400 Bad Request` for invali
    - **Other SPL & Token-2022 tokens:** Request a Jupiter Swap V2 quote selling 100% of `rawBalance` to `USDC` (falling back to `SOL` and converting via CoinGecko `SOL` USD price if no `USDC` route exists).
    - **Trapped / Illiquid Rule:** If Jupiter returns `NO_ROUTE` (`routeFound === false`) OR `priceImpactPct > 0.95` (95%):
      - Force `realExitValueUsd = 0`.
-     - Set `status = 'ILLIQUID_TRAPPED'`, `statusLabel = 'Trapped / No Route'` (UI also surfaces Vietnamese label `Kẹt thanh khoản` and `$0 Real Exit`).
+     - Set `status = 'ILLIQUID_TRAPPED'`, `statusLabel = 'Trapped / No Route'` (UI also surfaces `$0 Real Exit`).
      - MUST remain visible in `TokenExitTable` (never filtered out).
 
 4. **Liquidity Haircut (%):**
@@ -314,7 +314,7 @@ All 4 route handlers return structured JSON errors (`400 Bad Request` for invali
 
 ### 5. Drain Radar: PumpSwap, Meteora DAMM v2 & Fallback Heuristic (`src/lib/coingecko.ts`)
 
-- **Primary Detection (`liquidity_events`):** When a token's top pool is on **PumpSwap** or **Meteora DAMM v2**, call CoinGecko `/onchain/networks/solana/pools/{pool_address}/liquidity_events`. Filter recent `remove` events within a sliding lookback window (e.g., last 24h) and flag `isDrained = true` (`Rút thanh khoản gần đây` / `Liquidity Drained`) when cumulative removals are large relative to current pool `reserve_in_usd` (e.g., `recentRemoveTotalUsd >= 0.20 * reserveInUsd` or single major removal `>= $5,000` when `reserveInUsd < $50,000`).
+- **Primary Detection (`liquidity_events`):** When a token's top pool is on **PumpSwap** or **Meteora DAMM v2**, call CoinGecko `/onchain/networks/solana/pools/{pool_address}/liquidity_events`. Filter recent `remove` events within a sliding lookback window (e.g., last 24h) and flag `isDrained = true` (`Recently Drained` / `Liquidity Drained`) when cumulative removals are large relative to current pool `reserve_in_usd` (e.g., `recentRemoveTotalUsd >= 0.20 * reserveInUsd` or single major removal `>= $5,000` when `reserveInUsd < $50,000`).
 - **Fallback Heuristic (`reserve_in_usd`):** For other Solana DEXes (Raydium, Orca, etc.) or if `liquidity_events` returns empty/unsupported:
   - Maintain a longer-lived baseline snapshot key in Redis (`exit:pool-baseline:v1:<poolAddress>`, e.g., 24h TTL) on first observation.
   - On subsequent scans, compute reserve drop $\Delta = (\text{baseline} - \text{current}) / \text{baseline}$. Flag `WARNING` if $\Delta \ge 0.25$ and `CRITICAL` (`isDrained = true`) if $\Delta \ge 0.45$, or flag thin-pool warning when `reserve_in_usd` is critically low relative to the holder's position (`paperValueUsd > reserveInUsd * 0.25`).
@@ -337,8 +337,8 @@ All 4 route handlers return structured JSON errors (`400 Bad Request` for invali
 - **Graceful Fallback:** Every Redis read/write is wrapped in a `try/catch` with a short operation timeout (`~800ms`). If Upstash Redis is down or unconfigured, `redis.ts` returns `null` / `degradedCache = true` and the route handler completes cleanly using live upstream calls.
 - **Demo Wallets Warm-Cache Design:** `src/lib/demo-wallets.ts` defines the 3 curated presets:
   1. `"Heavy Meme Bag"` — high paper value with heavy slippage haircut.
-  2. `"Drained Liquidity Pool"` — wallet holding tokens in a recently drained PumpSwap/Meteora pool (`Liquidity Drained` / `Rút thanh khoản gần đây`).
-  3. `"Long-Tail Portfolio"` — mixed bag including `USDC`/`SOL` plus trapped `NO_ROUTE` tokens (`Kẹt thanh khoản` / `$0 Real Exit`).
+  2. `"Drained Liquidity Pool"` — wallet holding tokens in a recently drained PumpSwap/Meteora pool (`Liquidity Drained` / `Recently Drained`).
+  3. `"Long-Tail Portfolio"` — mixed bag including `USDC`/`SOL` plus trapped `NO_ROUTE` tokens (`Trapped / No Route` / `$0 Real Exit`).
   A `bun` warm-cache script / internal warmup helper pre-populates `exit:portfolio:v1:<walletAddress>` and pool keys prior to live demo runs so clicking any preset renders in `< 500ms`.
 
 ---
@@ -348,8 +348,8 @@ All 4 route handlers return structured JSON errors (`400 Bad Request` for invali
 - **Wallet Integration:** Root layout wraps the app in `@solana/wallet-adapter-react` (`ConnectionProvider`, `WalletProvider` with `PhantomWalletAdapter` and `SolflareWalletAdapter`, `WalletModalProvider`).
 - **4-Tier Dashboard Layout (`src/app/page.tsx` & `src/components/`):**
   - **Tier 1 (`WowHeroCards.tsx` top bar):** Instant read-only wallet input, top-right Connect Wallet button, and the 3 Demo Wallet buttons (`"Heavy Meme Bag"`, `"Drained Liquidity Pool"`, `"Long-Tail Portfolio"`).
-  - **Tier 2 (`WowHeroCards.tsx` hero):** Side-by-side cards — Left: **Paper Value (`Trên giấy`)**; Right: **Real Exit Value (`Bán được thật`)** in warning red/orange with **`-$X (-Y% Liquidity Haircut)`** (`Hao hụt thanh khoản`) and visual Haircut progress bar.
-  - **Tier 3 (`TokenExitTable.tsx`):** 5-column table sorted by USD loss descending (`Token & Balance`, `Paper vs. Exit`, `Pool & Drain Status`, `Trạng thái thanh khoản`, `Hành động`), explicitly rendering **`Trapped / No Route`**, **`$0 Real Exit`**, **`Kẹt thanh khoản`**, and **`Liquidity Drained`** / **`Rút thanh khoản gần đây`** badges plus **`Smart Split`** and **`Exit Now`** actions.
+  - **Tier 2 (`WowHeroCards.tsx` hero):** Side-by-side cards — Left: **Paper Value**; Right: **Real Exit Value** in warning red/orange with **`-$X (-Y% Liquidity Haircut)`** and visual Haircut progress bar.
+  - **Tier 3 (`TokenExitTable.tsx`):** 5-column table sorted by USD loss descending (`Token & Balance`, `Paper vs. Exit`, `Pool & Drain Status`, `Liquidity Status`, `Actions`), explicitly rendering **`Trapped / No Route`**, **`$0 Real Exit`**, and **`Liquidity Drained`** / **`Recently Drained`** badges plus **`Smart Split`** and **`Exit Now`** actions.
   - **Tier 4 (`SmartSplitDrawer.tsx`):** Compares `1x (100%)`, `4x (25%)`, and `10x (10%)` with interval minutes and green USD savings callout. Selecting a strategy guides the user through explicit pre-sign confirmation modal details and triggers `POST /api/exit/swap-tx` per tranche, deserializing `VersionedTransaction` in the browser for Phantom/Solflare signature.
 - **Required UI States:** Skeleton loader while scanning, empty-wallet notice, `>25` token truncation banner, `ILLIQUID / TRAPPED` row states, and explicit transaction preview before wallet signature prompt.
 

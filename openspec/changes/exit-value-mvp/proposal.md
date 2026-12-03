@@ -2,7 +2,7 @@
 
 ## Why
 
-Solana wallets and portfolio trackers display "Paper Value" (`Balance × Spot Price`), hiding how thinly traded long-tail tokens collapse under price impact, pool liquidity drains, or missing swap routes when a holder actually tries to exit. Exit Value solves this for the 2-week Solana x CoinGecko hackathon MVP (submission deadline `2026-12-15`) by comparing **Paper Value** (`Trên giấy`) against executable **Real Exit Value** (`Bán được thật`) in under 3 seconds, surfacing recent liquidity removals, and simulating non-custodial Smart Split exits.
+Solana wallets and portfolio trackers display "Paper Value" (`Balance × Spot Price`), hiding how thinly traded long-tail tokens collapse under price impact, pool liquidity drains, or missing swap routes when a holder actually tries to exit. Exit Value solves this for the 2-week Solana x CoinGecko hackathon MVP (submission deadline `2026-12-15`) by comparing **Paper Value** against executable **Real Exit Value** in under 3 seconds, surfacing recent liquidity removals, and simulating non-custodial Smart Split exits.
 
 ## What Changes
 
@@ -13,7 +13,7 @@ Solana wallets and portfolio trackers display "Paper Value" (`Balance × Spot Pr
   3. `POST /api/exit/smart-split` (`src/app/api/exit/smart-split/route.ts`)
   4. `POST /api/exit/swap-tx` (`src/app/api/exit/swap-tx/route.ts`)
 - Integrate Helius DAS (`getAssetsByOwner`), CoinGecko Onchain API (batched spot prices, token pools, and `liquidity_events`), Jupiter Swap V2 API (quotes and unsigned swap transactions), and Upstash Redis caching/coalescing.
-- Deliver a 4-tier "Khoảnh khắc Wow" dashboard with 3 warm-cached Demo Wallets (`"Heavy Meme Bag"`, `"Drained Liquidity Pool"`, `"Long-Tail Portfolio"`) and Vietnamese core UX terminology (`Trên giấy`, `Bán được thật`, `Hao hụt thanh khoản`, `Rút thanh khoản gần đây`, `Kẹt thanh khoản`).
+- Deliver a 4-tier "Wow Moment" dashboard with 3 warm-cached Demo Wallets (`"Heavy Meme Bag"`, `"Drained Liquidity Pool"`, `"Long-Tail Portfolio"`) and localized core UX terminology (Paper Value, Real Exit Value, Liquidity Haircut, Recently Drained, Trapped / No Route).
 
 ### Scope, Non-Goals, and Key Assumptions
 
@@ -38,7 +38,7 @@ Solana wallets and portfolio trackers display "Paper Value" (`Balance × Spot Pr
 - `drain-radar`: Pool-level liquidity drain detection via CoinGecko `liquidity_events` for PumpSwap and Meteora DAMM v2 pools, plus `reserve_in_usd` delta fallback heuristics for other Solana DEXes, powering `GET /api/pools/[poolAddress]/drain-radar`.
 - `smart-split-exit`: Smart Split simulation across 1x (100%), 4x (25%), and 10x (10%) exit tranches with recommended execution intervals (clamped to `[5, 60]` minutes, `Volume_24h <= 0 -> 60`), USD savings estimation, and non-custodial unsigned transaction generation via `POST /api/exit/swap-tx` for Phantom/Solflare client signing.
 - `cache-and-demo-resilience`: Upstash Redis TTL caching (`60s` Spot & Pools, `120s` Liquidity Events, `30s` Portfolio Scan), single-flight request coalescing locks, graceful cache-bypass fallback, and pre-warmed cache readiness for the 3 Demo Wallets (`"Heavy Meme Bag"`, `"Drained Liquidity Pool"`, `"Long-Tail Portfolio"`).
-- `dashboard-wow-ux`: 4-tier "Khoảnh khắc Wow" Next.js dashboard featuring instant address input & non-custodial Wallet Adapter connection, 3 Demo Wallet quick-select triggers, contrasting Paper vs. Real Exit Hero Cards with Haircut bar, Token Breakdown & Drain Radar table sorted by USD loss descending, Smart Split comparison drawer, required Vietnamese UX copy, and skeleton/empty/trapped/signing confirmation states.
+- `dashboard-wow-ux`: 4-tier "Wow Moment" Next.js dashboard featuring instant address input & non-custodial Wallet Adapter connection, 3 Demo Wallet quick-select triggers, contrasting Paper vs. Real Exit Hero Cards with Haircut bar, Token Breakdown & Drain Radar table sorted by USD loss descending, Smart Split comparison drawer, required localized UX copy, and skeleton/empty/trapped/signing confirmation states.
 
 ### Modified Capabilities
 

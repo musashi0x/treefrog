@@ -128,7 +128,7 @@ describe('WowHeroCards', () => {
     expect(onSelectDemo).toHaveBeenCalledWith(DEMO_WALLET_PRESETS[1]);
   });
 
-  it('renders Tier 2 contrasting Hero Cards with Vietnamese labels and -$X (-Y% Liquidity Haircut) badge', () => {
+  it('renders Tier 2 contrasting Hero Cards with English labels and -$X (-Y% Liquidity Haircut) badge', () => {
     renderWithWallet(
       <WowHeroCards
         walletInput={DEMO_WALLET_PRESETS[0].address}
@@ -141,20 +141,18 @@ describe('WowHeroCards', () => {
     );
 
     expect(screen.getByText('Paper Value')).toBeTruthy();
-    expect(screen.getByText('Trên giấy')).toBeTruthy();
     expect(screen.getByText('$12,400')).toBeTruthy();
 
     expect(screen.getByText('Real Exit Value')).toBeTruthy();
-    expect(screen.getByText('Bán được thật')).toBeTruthy();
     expect(screen.getByText('$4,100')).toBeTruthy();
 
     expect(screen.getByTestId('haircut-badge').textContent).toContain(
       '-$8,300 (-66.9% Liquidity Haircut)',
     );
-    expect(screen.getByText('Hao hụt thanh khoản')).toBeTruthy();
+    expect(screen.getByText('Real Exit vs. Liquidity Haircut')).toBeTruthy();
 
     const realCard = screen.getByTestId('real-exit-card');
-    expect(realCard.className).toContain('border-orange-500');
+    expect(realCard.className).toContain('border-loss');
   });
 
   it('renders $0 (0% Liquidity Haircut) safely when Paper Value === 0 without NaN', () => {
@@ -178,8 +176,72 @@ describe('WowHeroCards', () => {
     expect(badgeText).toBe('$0 (0% Liquidity Haircut)');
     expect(badgeText).not.toContain('NaN');
     expect(screen.getByTestId('real-exit-card').className).toContain(
-      'border-emerald-500',
+      'border-gain',
     );
+  });
+
+  it('renders KPI counts, scan freshness indicator, and refresh callback', () => {
+    const onRefresh = mock(() => {});
+    const scannedAt = new Date(Date.now() - 20_000).toISOString();
+
+    renderWithWallet(
+      <WowHeroCards
+        walletInput={DEMO_WALLET_PRESETS[0].address}
+        onWalletInputChange={() => {}}
+        onScan={() => {}}
+        onSelectDemo={() => {}}
+        onRefresh={onRefresh}
+        portfolio={makePortfolio({
+          scannedAt,
+          cacheHit: true,
+          analyzedTokenCount: 3,
+          tokens: [
+            {
+              mint: 'MintA11111111111111111111111111111111111111',
+              symbol: 'TRAP',
+              name: 'Trapped',
+              tokenProgram: 'spl-token',
+              decimals: 6,
+              rawBalance: '100',
+              uiBalance: 1,
+              spotPriceUsd: 1,
+              paperValueUsd: 1,
+              realExitValueUsd: 0,
+              lossUsd: 1,
+              haircutPct: 100,
+              priceImpactPct: 1,
+              routeFound: false,
+              status: 'ILLIQUID_TRAPPED',
+              statusLabel: 'Trapped / No Route',
+              primaryPool: {
+                poolAddress: 'PoolA11111111111111111111111111111111111111',
+                dex: 'PumpSwap',
+                reserveInUsd: 100,
+                volume24hUsd: 0,
+                isDrained: true,
+                drainSeverity: 'CRITICAL',
+                recentRemoveUsd: 1000,
+                detectionMethod: 'liquidity_events',
+              },
+            },
+          ],
+        })}
+        isLoading={false}
+      />,
+    );
+
+    expect(screen.getByTestId('kpi-scanned-count').textContent).toBe('3');
+    expect(screen.getByTestId('kpi-trapped-count').textContent).toBe('1');
+    expect(screen.getByTestId('kpi-drained-count').textContent).toBe('1');
+
+    const freshness = screen.getByTestId('scan-freshness');
+    expect(freshness.textContent).toContain('Cached');
+    expect(freshness.textContent).toMatch(/Scanned (20s|19s|21s) ago/);
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Refresh portfolio scan' }),
+    );
+    expect(onRefresh).toHaveBeenCalledTimes(1);
   });
 
   it('renders skeleton placeholders while loading initial portfolio', () => {

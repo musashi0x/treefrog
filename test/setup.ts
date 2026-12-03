@@ -120,6 +120,8 @@ if (typeof globalThis.document === 'undefined') {
     getComputedStyle: happyWindow.getComputedStyle.bind(happyWindow),
     requestAnimationFrame: happyWindow.requestAnimationFrame.bind(happyWindow),
     cancelAnimationFrame: happyWindow.cancelAnimationFrame.bind(happyWindow),
+    DOMRect: happyWindow.DOMRect,
+    PointerEvent: happyWindow.PointerEvent ?? happyWindow.MouseEvent,
   };
 
   for (const [key, value] of Object.entries(domGlobals)) {
@@ -127,7 +129,70 @@ if (typeof globalThis.document === 'undefined') {
       registerProperty(key, value);
     }
   }
+
+  if (typeof globalThis.window.matchMedia !== 'function') {
+    const matchMediaShim = (query: string) => ({
+      matches: false,
+      media: query,
+      onchange: null,
+      addListener: () => {},
+      removeListener: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      dispatchEvent: () => false,
+    });
+    registerProperty('matchMedia', matchMediaShim);
+    try {
+      Object.defineProperty(globalThis.window, 'matchMedia', {
+        value: matchMediaShim,
+        configurable: true,
+        writable: true,
+      });
+    } catch {
+      // Ignore if non-configurable
+    }
+  }
+
+  const proto = happyWindow.HTMLElement?.prototype as unknown as
+    | {
+        hasPointerCapture?: (id: number) => boolean;
+        releasePointerCapture?: (id: number) => void;
+        scrollIntoView?: () => void;
+      }
+    | undefined;
+  if (proto) {
+    if (typeof proto.hasPointerCapture !== 'function') {
+      proto.hasPointerCapture = () => false;
+    }
+    if (typeof proto.releasePointerCapture !== 'function') {
+      proto.releasePointerCapture = () => {};
+    }
+    if (typeof proto.scrollIntoView !== 'function') {
+      proto.scrollIntoView = () => {};
+    }
+  }
+
+  // Force happy-dom event constructors so Radix dismissable-layer CustomEvent / instanceof checks pass
+  const forcedEventGlobals: Record<string, unknown> = {
+    Event: happyWindow.Event,
+    CustomEvent: happyWindow.CustomEvent,
+    KeyboardEvent: happyWindow.KeyboardEvent,
+    FocusEvent: happyWindow.FocusEvent,
+    PointerEvent: happyWindow.PointerEvent ?? happyWindow.MouseEvent,
+  };
+  for (const [key, value] of Object.entries(forcedEventGlobals)) {
+    if (value !== undefined) {
+      Object.defineProperty(globalThis, key, {
+        value,
+        configurable: true,
+        writable: true,
+      });
+    }
+  }
 }
+
+const { MotionGlobalConfig } = await import('motion/react');
+MotionGlobalConfig.skipAnimations = true;
 
 const { cleanup } = await import('@testing-library/react');
 

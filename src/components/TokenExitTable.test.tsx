@@ -294,6 +294,53 @@ describe('TokenExitTable', () => {
     );
   });
 
+  it('exposes accessible Paper vs. Exit sort buttons with aria-pressed and clears col 2 aria-sort when sorting by Token & Balance', () => {
+    render(
+      <TokenExitTable
+        tokens={[LIQUID_USDC, DRAINED_MEME, TRAPPED_TOKEN]}
+        onSelectSmartSplit={() => {}}
+        onSelectExitNow={() => {}}
+      />,
+    );
+
+    const paperBtn = screen.getByRole('button', { name: /^Paper Value$/ });
+    const exitBtn = screen.getByRole('button', { name: /^Real Exit Value$/ });
+    const haircutBtn = screen.getByRole('button', { name: /^Haircut$/ });
+    const impactBtn = screen.getByRole('button', { name: /^Price Impact$/ });
+    const col2Header = haircutBtn.closest('th');
+
+    expect(col2Header).toBeTruthy();
+    expect(paperBtn.closest('th')).toBe(col2Header);
+    expect(exitBtn.closest('th')).toBe(col2Header);
+    expect(impactBtn.closest('th')).toBe(col2Header);
+
+    // Default sort is Haircut descending
+    expect(haircutBtn.getAttribute('aria-pressed')).toBe('true');
+    expect(paperBtn.getAttribute('aria-pressed')).toBe('false');
+    expect(exitBtn.getAttribute('aria-pressed')).toBe('false');
+    expect(impactBtn.getAttribute('aria-pressed')).toBe('false');
+    expect(col2Header?.getAttribute('aria-sort')).toBe('descending');
+
+    // Activate Real Exit Value -> updates aria-pressed
+    fireEvent.click(exitBtn);
+    expect(exitBtn.getAttribute('aria-pressed')).toBe('true');
+    expect(haircutBtn.getAttribute('aria-pressed')).toBe('false');
+    expect(col2Header?.getAttribute('aria-sort')).toBe('descending');
+
+    // Activate Paper Value -> updates aria-pressed
+    fireEvent.click(paperBtn);
+    expect(paperBtn.getAttribute('aria-pressed')).toBe('true');
+    expect(exitBtn.getAttribute('aria-pressed')).toBe('false');
+
+    // Sort by Token & Balance -> clears Col 2 aria-sort to 'none'
+    const symbolBtn = screen.getByRole('button', { name: /Token & Balance/ });
+    const col1Header = symbolBtn.closest('th');
+    fireEvent.click(symbolBtn);
+    expect(col1Header?.getAttribute('aria-sort')).toBe('ascending');
+    expect(col2Header?.getAttribute('aria-sort')).toBe('none');
+    expect(paperBtn.getAttribute('aria-pressed')).toBe('false');
+  });
+
   it('renders mobile stacked cards with trapped/drained badges and action buttons', () => {
     render(
       <TokenExitTable

@@ -327,7 +327,12 @@ function SortIcon({
   dir: SortDirection;
 }) {
   if (!active) {
-    return <ArrowUpDown className="h-3 w-3 text-fg-subtle" aria-hidden="true" />;
+    return (
+      <ArrowUpDown
+        className="h-3 w-3 text-fg-subtle opacity-60 transition-opacity group-hover:opacity-100"
+        aria-hidden="true"
+      />
+    );
   }
   return dir === 'asc' ? (
     <ArrowUp className="h-3 w-3 text-accent" aria-hidden="true" />
@@ -531,8 +536,8 @@ export function TokenExitTable({
           {/* Desktop Table (md+) */}
           <div className="hidden w-full md:block">
             <table className="w-full border-collapse text-left text-sm">
-              <thead className="sticky top-[var(--topbar-h)] z-20 bg-surface-2">
-                <tr className="border-b border-border text-xs font-semibold uppercase tracking-wider text-fg-muted">
+              <thead className="sticky top-[var(--topbar-h)] z-20 bg-surface-2/95 backdrop-blur-sm">
+                <tr className="border-b border-border text-[11px] font-semibold uppercase tracking-wider text-fg-muted">
                   <th
                     scope="col"
                     aria-sort={
@@ -542,12 +547,14 @@ export function TokenExitTable({
                           : 'descending'
                         : 'none'
                     }
-                    className="px-4 py-3 sm:px-6"
+                    className="px-4 py-2.5 align-top sm:px-6"
                   >
                     <button
                       type="button"
                       onClick={() => toggleSort('symbol')}
-                      className="inline-flex items-center gap-1.5 text-left uppercase tracking-wider transition hover:text-fg focus-visible:text-accent focus-visible:outline-none"
+                      className={`group inline-flex cursor-pointer items-center gap-1.5 text-left uppercase tracking-wider transition focus-visible:text-accent focus-visible:outline-none ${
+                        sort.key === 'symbol' ? 'text-accent' : 'hover:text-fg'
+                      }`}
                     >
                       <span>Token &amp; Balance</span>
                       <SortIcon active={sort.key === 'symbol'} dir={sort.dir} />
@@ -557,17 +564,37 @@ export function TokenExitTable({
                   <th
                     scope="col"
                     aria-sort={col2AriaSort}
-                    className="px-4 py-3"
+                    className="px-4 py-2.5 align-top"
                   >
                     <div className="flex flex-col gap-1">
                       <span>Paper vs. Exit</span>
-                      <div className="inline-flex flex-wrap items-center gap-0.5 rounded-md border border-border bg-bg/80 p-0.5 text-[10px] font-medium normal-case tracking-normal">
+                      <div
+                        role="group"
+                        aria-label="Sort by Paper vs. Exit metric"
+                        className="-ml-1.5 inline-flex items-center gap-0.5 whitespace-nowrap text-[11px] font-medium normal-case tracking-normal"
+                      >
                         {(
                           [
-                            { key: 'paperValue', label: 'Paper Value' },
-                            { key: 'realExit', label: 'Real Exit Value' },
-                            { key: 'haircut', label: 'Haircut' },
-                            { key: 'priceImpact', label: 'Price Impact' },
+                            {
+                              key: 'paperValue',
+                              shortLabel: 'Paper',
+                              label: 'Paper Value',
+                            },
+                            {
+                              key: 'realExit',
+                              shortLabel: 'Exit',
+                              label: 'Real Exit Value',
+                            },
+                            {
+                              key: 'haircut',
+                              shortLabel: 'Haircut',
+                              label: 'Haircut',
+                            },
+                            {
+                              key: 'priceImpact',
+                              shortLabel: 'Impact',
+                              label: 'Price Impact',
+                            },
                           ] as const
                         ).map((opt) => {
                           const isActive = sort.key === opt.key;
@@ -577,14 +604,18 @@ export function TokenExitTable({
                               type="button"
                               onClick={() => toggleSort(opt.key)}
                               aria-pressed={isActive}
-                              className={`inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 transition focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent ${
+                              aria-label={opt.label}
+                              title={`Sort by ${opt.label}`}
+                              className={`inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 leading-4 transition focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent ${
                                 isActive
-                                  ? 'bg-accent/15 text-accent'
-                                  : 'text-fg-subtle hover:bg-surface hover:text-fg'
+                                  ? 'bg-accent/15 font-semibold text-accent ring-1 ring-inset ring-accent/30'
+                                  : 'text-fg-muted/75 hover:bg-bg/70 hover:text-fg'
                               }`}
                             >
-                              <span>{opt.label}</span>
-                              <SortIcon active={isActive} dir={sort.dir} />
+                              <span>{opt.shortLabel}</span>
+                              {isActive ? (
+                                <SortIcon active={true} dir={sort.dir} />
+                              ) : null}
                             </button>
                           );
                         })}
@@ -592,15 +623,18 @@ export function TokenExitTable({
                     </div>
                   </th>
 
-                  <th scope="col" className="px-4 py-3">
+                  <th scope="col" className="px-4 py-2.5 align-top">
                     Pool &amp; Drain Status
                   </th>
 
-                  <th scope="col" className="px-4 py-3">
+                  <th scope="col" className="px-4 py-2.5 align-top">
                     Liquidity Status
                   </th>
 
-                  <th scope="col" className="px-4 py-3 text-right sm:px-6">
+                  <th
+                    scope="col"
+                    className="px-4 py-2.5 text-right align-top sm:px-6"
+                  >
                     Actions
                   </th>
                 </tr>

@@ -10,11 +10,23 @@ import {
   CheckCircle2,
   Clock,
   RefreshCw,
+  Scissors,
   ShieldCheck,
-  Sparkles,
   Wallet,
   X,
+  Zap,
 } from 'lucide-react';
+import { Address } from '@/components/ui/Address';
+import { InfoTip } from '@/components/ui/InfoTip';
+import {
+  Sheet,
+  SheetClose,
+  SheetContent,
+  SheetDescription,
+  SheetTitle,
+} from '@/components/ui/Sheet';
+import { useToast } from '@/components/ui/Toaster';
+import { TERMS } from '@/lib/copy';
 import type {
   ApiErrorResponse,
   SmartSplitOption,
@@ -59,6 +71,8 @@ function createInitialTranches(count: 1 | 4 | 10): TrancheExecutionState[] {
 export interface SmartSplitDrawerProps {
   token: TokenExitBreakdown | null;
   mode: DrawerMode;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
   onClose: () => void;
   onTxSuccess?: (signature: string, token: TokenExitBreakdown) => void;
 }
@@ -66,11 +80,14 @@ export interface SmartSplitDrawerProps {
 export function SmartSplitDrawer({
   token,
   mode,
+  open,
+  onOpenChange,
   onClose,
   onTxSuccess,
 }: SmartSplitDrawerProps) {
   const { connection } = useConnection();
   const { publicKey, connected, sendTransaction, signTransaction } = useWallet();
+  const { toast } = useToast();
 
   const [mounted, setMounted] = useState(false);
   const [simulation, setSimulation] = useState<SmartSplitResponse | null>(null);
@@ -87,6 +104,15 @@ export function SmartSplitDrawer({
   const [isSigning, setIsSigning] = useState(false);
   const [txError, setTxError] = useState<string | null>(null);
   const [rejectionNotice, setRejectionNotice] = useState<string | null>(null);
+
+  const isOpen = open ?? token !== null;
+
+  const handleOpenChange = (nextOpen: boolean) => {
+    onOpenChange?.(nextOpen);
+    if (!nextOpen) {
+      onClose();
+    }
+  };
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -113,7 +139,7 @@ export function SmartSplitDrawer({
 
   // Fetch 1x / 4x / 10x Smart Split simulation when in smart-split mode
   useEffect(() => {
-    if (!token || mode !== 'smart-split') {
+    if (!token || mode !== 'smart-split' || !isOpen) {
       return;
     }
 
@@ -164,12 +190,21 @@ export function SmartSplitDrawer({
             : 'Unable to simulate Smart Split options.';
         setSimError(message);
         setIsSimulating(false);
+        toast({
+          variant: 'error',
+          title: 'Smart Split simulation failed',
+          description: message,
+          action: {
+            label: 'Retry',
+            onClick: () => setRetryTick((prev) => prev + 1),
+          },
+        });
       });
 
     return () => {
       controller.abort();
     };
-  }, [token, mode, retryTick]);
+  }, [token, mode, isOpen, retryTick, toast]);
 
   const fallbackExitNowOption: SmartSplitOption | null = useMemo(() => {
     if (!token) return null;
@@ -201,7 +236,20 @@ export function SmartSplitDrawer({
   }, [token, mode, fallbackExitNowOption, simulation, selectedSplits]);
 
   if (!token) {
-    return null;
+    return (
+      <Sheet open={false} onOpenChange={handleOpenChange}>
+        <SheetContent
+          open={false}
+          aria-label="Smart Split Exit Panel"
+          data-testid="smart-split-drawer"
+        >
+          <SheetTitle className="sr-only">Smart Split Exit</SheetTitle>
+          <SheetDescription className="sr-only">
+            Non-custodial exit comparison and signing panel.
+          </SheetDescription>
+        </SheetContent>
+      </Sheet>
+    );
   }
 
   const trapped = isTokenTrapped(token);
@@ -286,6 +334,19 @@ export function SmartSplitDrawer({
         setActiveTrancheIndex(activeTrancheIndex + 1);
       }
 
+      toast({
+        variant: 'success',
+        title:
+          activeOption.splits === 1
+            ? `${token.symbol} exit transaction submitted`
+            : `Tranche ${activeTrancheIndex + 1}/${activeOption.splits} submitted`,
+        description: `${formatTokenAmount(trancheUiAmount)} ${token.symbol} swap sent via wallet.`,
+        link: {
+          label: 'View on Solscan',
+          href: `https://solscan.io/tx/${encodeURIComponent(signature)}`,
+        },
+      });
+
       onTxSuccess?.(signature, token);
     } catch (err: unknown) {
       const message =
@@ -304,8 +365,18 @@ export function SmartSplitDrawer({
           ),
         );
         setPendingConfirmation(false);
+        toast({
+          variant: 'warn',
+          title: 'Signature cancelled',
+          description: notice,
+        });
       } else {
         setTxError(message);
+        toast({
+          variant: 'error',
+          title: 'Swap transaction failed',
+          description: message,
+        });
       }
     } finally {
       setIsSigning(false);
@@ -313,366 +384,402 @@ export function SmartSplitDrawer({
   };
 
   return (
-    <aside
-      aria-label="Smart Split Exit Panel"
-      data-testid="smart-split-drawer"
-      className="rounded-2xl border border-slate-700/90 bg-slate-900/95 p-5 shadow-2xl shadow-black/50 sm:p-6"
-    >
-      {/* Header */}
-      <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-800 pb-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <Sparkles className="h-4 w-4 text-emerald-400" />
-            <h2 className="text-lg font-bold text-white">
-              {mode === 'exit-now'
-                ? `Exit Now — ${token.symbol}`
-                : `Smart Split Exit — ${token.symbol}`}
-            </h2>
-          </div>
-          <p className="mt-1 text-xs text-slate-400">
-            Balance: {formatTokenAmount(token.uiBalance)} {token.symbol} • Paper Value:{' '}
-            <span className="font-mono text-slate-200">
-              {formatUsd(token.paperValueUsd)}
-            </span>
-            {token.primaryPool ? (
-              <>
-                {' '}
-                • {token.primaryPool.dex} Liquidity:{' '}
-                <span className="font-mono text-slate-200">
-                  {formatUsd(token.primaryPool.reserveInUsd)}
-                </span>
-              </>
-            ) : null}
-          </p>
-        </div>
-
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Close Smart Split panel"
-          className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-slate-700 bg-slate-800 text-slate-300 transition hover:border-slate-600 hover:text-white"
-        >
-          <X className="h-4 w-4" />
-        </button>
-      </div>
-
-      {/* Trapped Warning Guard */}
-      {trapped ? (
-        <div className="mt-4 rounded-xl border border-rose-500/40 bg-rose-950/40 p-4 text-sm text-rose-200">
-          <div className="flex items-center gap-2 font-semibold">
-            <AlertTriangle className="h-4 w-4 text-rose-400" />
-            Trapped / No Route (Kẹt thanh khoản) — $0 Real Exit
-          </div>
-          <p className="mt-1 text-xs text-rose-300/90">
-            Jupiter Swap V2 returned no viable exit route or price impact exceeds 95%. Swap execution is blocked to protect you from total loss.
-          </p>
-        </div>
-      ) : null}
-
-      {/* Smart Split 3-Option Comparison */}
-      {mode === 'smart-split' ? (
-        <div className="mt-5">
-          {isSimulating ? (
-            <div
-              data-testid="smart-split-skeleton"
-              aria-busy="true"
-              className="grid gap-3 md:grid-cols-3"
-            >
-              {[0, 1, 2].map((idx) => (
-                <div
-                  key={idx}
-                  className="h-36 animate-pulse rounded-xl border border-slate-800 bg-slate-800/60 p-4"
-                />
-              ))}
+    <Sheet open={isOpen} onOpenChange={handleOpenChange}>
+      <SheetContent
+        open={isOpen}
+        aria-label="Smart Split Exit Panel"
+        data-testid="smart-split-drawer"
+      >
+        {/* Header */}
+        <div className="flex items-start justify-between gap-4 border-b border-border pb-4">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              {mode === 'exit-now' ? (
+                <Zap className="h-4 w-4 text-warn" aria-hidden="true" />
+              ) : (
+                <Scissors className="h-4 w-4 text-accent" aria-hidden="true" />
+              )}
+              <SheetTitle className="text-base font-bold text-fg sm:text-lg">
+                {mode === 'exit-now'
+                  ? `Exit Now — ${token.symbol}`
+                  : `Smart Split Exit — ${token.symbol}`}
+              </SheetTitle>
             </div>
-          ) : simError ? (
-            <div
-              role="alert"
-              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-500/40 bg-rose-950/40 p-4"
-            >
-              <div className="flex items-start gap-2.5">
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
-                <div>
-                  <p className="text-sm font-semibold text-rose-200">
-                    Could not load Smart Split simulation
-                  </p>
-                  <p className="text-xs text-rose-300/90">{simError}</p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setRetryTick((prev) => prev + 1)}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-rose-400/50 bg-rose-500/20 px-3 py-1.5 text-xs font-semibold text-rose-100 transition hover:bg-rose-500/30"
-              >
-                <RefreshCw className="h-3.5 w-3.5" />
-                Retry
-              </button>
-            </div>
-          ) : simulation ? (
-            <div className="grid gap-3 md:grid-cols-3">
-              {simulation.options.map((opt) => {
-                const isSelected = selectedSplits === opt.splits;
-                const isRecommended =
-                  simulation.recommendedSplits === opt.splits;
-                const impactPct = opt.estimatedPriceImpactPct * 100;
-
-                return (
-                  <button
-                    key={opt.splits}
-                    type="button"
-                    data-testid={`split-option-${opt.splits}x`}
-                    onClick={() => handleSelectStrategy(opt.splits)}
-                    className={`flex flex-col justify-between rounded-xl border p-4 text-left transition ${
-                      isSelected
-                        ? 'border-emerald-400/70 bg-emerald-950/30 ring-1 ring-emerald-400/40'
-                        : 'border-slate-800 bg-slate-950/60 hover:border-slate-700'
-                    }`}
-                  >
-                    <div>
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono text-sm font-bold text-white">
-                          {opt.splits}x ({opt.splitPct}%)
-                        </span>
-                        {isRecommended ? (
-                          <span className="rounded-full border border-emerald-500/40 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-300">
-                            Recommended
-                          </span>
-                        ) : null}
-                      </div>
-
-                      <div className="mt-3 font-mono text-2xl font-bold text-emerald-300">
-                        {opt.routeAvailable
-                          ? formatUsd(opt.totalExpectedOutUsd)
-                          : '$0 Real Exit'}
-                      </div>
-
-                      <div className="mt-1.5 flex items-center justify-between text-xs">
-                        <span className="text-slate-400">Price Impact</span>
-                        <span
-                          className={`font-mono font-semibold ${
-                            impactPct >= 20
-                              ? 'text-rose-400'
-                              : impactPct >= 5
-                                ? 'text-orange-300'
-                                : 'text-emerald-400'
-                          }`}
-                        >
-                          {opt.routeAvailable
-                            ? `${impactPct.toFixed(1)}%`
-                            : 'Trapped / No Route'}
-                        </span>
-                      </div>
-
-                      <div className="mt-1 flex items-center justify-between text-xs text-slate-400">
-                        <span>Interval</span>
-                        <span className="inline-flex items-center gap-1 font-mono text-slate-200">
-                          <Clock className="h-3 w-3 text-slate-400" />
-                          {opt.intervalMinutes === 0
-                            ? '0 min (Immediate)'
-                            : `${opt.intervalMinutes} min`}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="mt-3 border-t border-slate-800/80 pt-2.5">
-                      {!opt.routeAvailable ? (
-                        <span className="text-xs font-semibold text-rose-300">
-                          Trapped / No Route
-                        </span>
-                      ) : opt.savingsUsdVsSingle > 0 ? (
-                        <span
-                          data-testid={`savings-${opt.splits}x`}
-                          className="inline-flex items-center rounded-md border border-emerald-500/35 bg-emerald-500/15 px-2 py-0.5 font-mono text-xs font-semibold text-emerald-300"
-                        >
-                          +{formatUsd(opt.savingsUsdVsSingle)} saved vs 1x
-                        </span>
-                      ) : (
-                        <span className="text-xs text-slate-500">
-                          {opt.splits === 1
-                            ? '100% single order baseline'
-                            : 'No additional savings vs 1x'}
-                        </span>
-                      )}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          ) : null}
-        </div>
-      ) : null}
-
-      {/* Step-by-Step Execution & Pre-Sign Confirmation */}
-      {activeOption && activeOption.routeAvailable && !trapped ? (
-        <div className="mt-5 space-y-4 rounded-xl border border-slate-800 bg-slate-950/70 p-4">
-          {/* Tranche Progress */}
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h3 className="text-sm font-semibold text-white">
-                Non-Custodial Execution ({activeOption.splits}x Plan)
-              </h3>
-              <p className="text-xs text-slate-400">
-                {completedCount} of {activeOption.splits} tranche
-                {activeOption.splits === 1 ? '' : 's'} signed &amp; submitted
-              </p>
-            </div>
-            {activeOption.intervalMinutes > 0 && !allCompleted ? (
-              <span className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800/80 px-2.5 py-1 text-xs text-slate-300">
-                <Clock className="h-3.5 w-3.5 text-emerald-400" />
-                Recommended wait: {activeOption.intervalMinutes} min between tranches
+            <SheetDescription className="mt-1 text-xs text-fg-muted">
+              Balance:{' '}
+              <span className="num text-fg">
+                {formatTokenAmount(token.uiBalance)} {token.symbol}
+              </span>{' '}
+              • {TERMS.PAPER_VALUE}:{' '}
+              <span className="num text-fg">
+                {formatUsd(token.paperValueUsd)}
               </span>
+              {token.primaryPool ? (
+                <>
+                  {' '}
+                  • {token.primaryPool.dex} Liquidity:{' '}
+                  <span className="num text-fg">
+                    {formatUsd(token.primaryPool.reserveInUsd)}
+                  </span>
+                </>
+              ) : null}
+            </SheetDescription>
+            <div className="mt-2">
+              <Address address={token.mint} type="token" label={token.symbol} />
+            </div>
+          </div>
+
+          <SheetClose asChild>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close Smart Split panel"
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border bg-surface-2 text-fg-muted transition hover:border-fg-subtle hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </SheetClose>
+        </div>
+
+        {/* Trapped Warning Guard */}
+        {trapped ? (
+          <div className="mt-4 rounded-xl border border-loss/45 bg-loss/10 p-4 text-sm text-loss">
+            <div className="flex items-center gap-2 font-semibold">
+              <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+              {TERMS.TRAPPED} — $0 Real Exit
+            </div>
+            <p className="mt-1 text-xs text-fg-muted">
+              Jupiter Swap V2 returned no viable exit route or price impact exceeds 95%. Swap execution is blocked to protect you from total loss.
+            </p>
+          </div>
+        ) : null}
+
+        {/* Smart Split 3-Option Comparison */}
+        {mode === 'smart-split' ? (
+          <div className="mt-5">
+            <div className="mb-2.5 flex items-center justify-between text-xs text-fg-muted">
+              <span>Compare Exit Strategies</span>
+              <span className="inline-flex items-center gap-1">
+                {TERMS.PRICE_IMPACT}
+                <InfoTip term="PRICE_IMPACT" />
+              </span>
+            </div>
+            {isSimulating ? (
+              <div
+                data-testid="smart-split-skeleton"
+                aria-busy="true"
+                className="grid gap-3 sm:grid-cols-3"
+              >
+                {[0, 1, 2].map((idx) => (
+                  <div
+                    key={idx}
+                    className="h-36 animate-pulse rounded-xl border border-border bg-surface-2/70 p-4"
+                  />
+                ))}
+              </div>
+            ) : simError ? (
+              <div
+                role="alert"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-loss/45 bg-loss/10 p-4"
+              >
+                <div className="flex items-start gap-2.5">
+                  <AlertCircle
+                    className="mt-0.5 h-4 w-4 shrink-0 text-loss"
+                    aria-hidden="true"
+                  />
+                  <div>
+                    <p className="text-sm font-semibold text-fg">
+                      Could not load Smart Split simulation
+                    </p>
+                    <p className="text-xs text-fg-muted">{simError}</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setRetryTick((prev) => prev + 1)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-loss/50 bg-loss/15 px-3 py-1.5 text-xs font-semibold text-loss transition hover:bg-loss/25"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                  Retry
+                </button>
+              </div>
+            ) : simulation ? (
+              <div className="grid gap-3 sm:grid-cols-3">
+                {simulation.options.map((opt) => {
+                  const isSelected = selectedSplits === opt.splits;
+                  const isRecommended =
+                    simulation.recommendedSplits === opt.splits;
+                  const impactPct = opt.estimatedPriceImpactPct * 100;
+
+                  return (
+                    <button
+                      key={opt.splits}
+                      type="button"
+                      data-testid={`split-option-${opt.splits}x`}
+                      onClick={() => handleSelectStrategy(opt.splits)}
+                      className={`flex flex-col justify-between rounded-xl border p-4 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 ${
+                        isSelected
+                          ? 'border-accent bg-accent/10 ring-1 ring-accent/40'
+                          : 'border-border bg-bg hover:border-fg-subtle'
+                      }`}
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="num text-sm font-bold text-fg">
+                            {opt.splits}x ({opt.splitPct}%)
+                          </span>
+                          {isRecommended ? (
+                            <span className="rounded border border-accent/40 bg-accent/15 px-2 py-0.5 text-[10px] font-semibold text-accent">
+                              Recommended
+                            </span>
+                          ) : null}
+                        </div>
+
+                        <div className="num mt-3 text-2xl font-bold text-gain">
+                          {opt.routeAvailable
+                            ? formatUsd(opt.totalExpectedOutUsd)
+                            : '$0 Real Exit'}
+                        </div>
+
+                        <div className="mt-1.5 flex items-center justify-between text-xs">
+                          <span className="text-fg-muted">
+                            {TERMS.PRICE_IMPACT}
+                          </span>
+                          <span
+                            className={`num font-semibold ${
+                              impactPct >= 20
+                                ? 'text-loss'
+                                : impactPct >= 5
+                                  ? 'text-warn'
+                                  : 'text-gain'
+                            }`}
+                          >
+                            {opt.routeAvailable
+                              ? `${impactPct.toFixed(1)}%`
+                              : TERMS.TRAPPED}
+                          </span>
+                        </div>
+
+                        <div className="mt-1 flex items-center justify-between text-xs text-fg-muted">
+                          <span>Interval</span>
+                          <span className="num inline-flex items-center gap-1 text-fg">
+                            <Clock
+                              className="h-3 w-3 text-fg-muted"
+                              aria-hidden="true"
+                            />
+                            {opt.intervalMinutes === 0
+                              ? '0 min (Immediate)'
+                              : `${opt.intervalMinutes} min`}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="mt-3 border-t border-border pt-2.5">
+                        {!opt.routeAvailable ? (
+                          <span className="text-xs font-semibold text-loss">
+                            {TERMS.TRAPPED}
+                          </span>
+                        ) : opt.savingsUsdVsSingle > 0 ? (
+                          <span
+                            data-testid={`savings-${opt.splits}x`}
+                            className="num inline-flex items-center rounded border border-gain/40 bg-gain/15 px-2 py-0.5 text-xs font-semibold text-gain"
+                          >
+                            +{formatUsd(opt.savingsUsdVsSingle)} saved vs 1x
+                          </span>
+                        ) : (
+                          <span className="text-xs text-fg-subtle">
+                            {opt.splits === 1
+                              ? '100% single order baseline'
+                              : 'No additional savings vs 1x'}
+                          </span>
+                        )}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
             ) : null}
           </div>
+        ) : null}
 
-          <div className="flex flex-wrap gap-2">
-            {tranches.map((tranche) => (
-              <div
-                key={tranche.index}
-                data-testid={`tranche-step-${tranche.index + 1}`}
-                className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium ${
-                  tranche.status === 'completed'
-                    ? 'border-emerald-500/45 bg-emerald-500/15 text-emerald-200'
-                    : tranche.index === activeTrancheIndex
-                      ? 'border-orange-400/50 bg-orange-500/15 text-orange-200'
-                      : 'border-slate-800 bg-slate-900 text-slate-400'
-                }`}
-              >
-                {tranche.status === 'completed' ? (
-                  <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
-                ) : null}
-                <span>
-                  Tranche {tranche.index + 1}/{activeOption.splits}
+        {/* Step-by-Step Execution & Pre-Sign Confirmation */}
+        {activeOption && activeOption.routeAvailable && !trapped ? (
+          <div className="mt-5 space-y-4 rounded-xl border border-border bg-bg p-4">
+            {/* Tranche Progress */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-semibold text-fg">
+                  Non-Custodial Execution ({activeOption.splits}x Plan)
+                </h3>
+                <p className="text-xs text-fg-muted">
+                  {completedCount} of {activeOption.splits} tranche
+                  {activeOption.splits === 1 ? '' : 's'} signed &amp; submitted
+                </p>
+              </div>
+              {activeOption.intervalMinutes > 0 && !allCompleted ? (
+                <span className="inline-flex items-center gap-1 rounded-lg border border-border bg-surface-2 px-2.5 py-1 text-xs text-fg-muted">
+                  <Clock className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
+                  Wait ~{activeOption.intervalMinutes} min between tranches
                 </span>
-              </div>
-            ))}
-          </div>
-
-          {/* Non-Destructive Signature Rejection Notice */}
-          {rejectionNotice ? (
-            <div
-              role="status"
-              data-testid="rejection-notice"
-              className="flex items-start gap-2 rounded-xl border border-amber-500/40 bg-amber-950/35 p-3 text-xs text-amber-200"
-            >
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
-              <span>{rejectionNotice}</span>
-            </div>
-          ) : null}
-
-          {/* API or RPC Error */}
-          {txError ? (
-            <div
-              role="alert"
-              className="flex items-start gap-2 rounded-xl border border-rose-500/40 bg-rose-950/40 p-3 text-xs text-rose-200"
-            >
-              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
-              <span>{txError}</span>
-            </div>
-          ) : null}
-
-          {allCompleted ? (
-            <div
-              data-testid="all-tranches-complete"
-              className="flex items-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-950/40 p-3.5 text-sm font-medium text-emerald-200"
-            >
-              <CheckCircle2 className="h-4 w-4 text-emerald-400" />
-              All {activeOption.splits} exit tranche
-              {activeOption.splits === 1 ? '' : 's'} submitted via your Solana wallet!
-            </div>
-          ) : !connected || !publicKey ? (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-slate-900/90 p-3.5">
-              <div className="flex items-center gap-2 text-xs text-slate-300">
-                <Wallet className="h-4 w-4 text-emerald-400" />
-                Connect Phantom or Solflare to review and sign transactions locally.
-              </div>
-              {mounted ? (
-                <WalletMultiButton>Connect Wallet</WalletMultiButton>
               ) : null}
             </div>
-          ) : pendingConfirmation ? (
-            /* Explicit Pre-Sign Confirmation Step */
-            <div
-              data-testid="pre-sign-confirmation"
-              className="rounded-xl border border-emerald-500/40 bg-slate-900/95 p-4"
-            >
-              <div className="flex items-center gap-2 text-sm font-semibold text-white">
-                <ShieldCheck className="h-4 w-4 text-emerald-400" />
-                Pre-Sign Transaction Confirmation (Tranche{' '}
-                {activeTrancheIndex + 1} of {activeOption.splits})
-              </div>
 
-              <dl className="mt-3 grid gap-2 text-xs sm:grid-cols-3">
-                <div className="rounded-lg border border-slate-800 bg-slate-950/80 p-2.5">
-                  <dt className="text-slate-400">Token Amount</dt>
-                  <dd className="mt-0.5 font-mono font-semibold text-white">
-                    {formatTokenAmount(trancheUiAmount)} {token.symbol}
-                  </dd>
-                </div>
-                <div className="rounded-lg border border-slate-800 bg-slate-950/80 p-2.5">
-                  <dt className="text-slate-400">Estimated USD Received</dt>
-                  <dd className="mt-0.5 font-mono font-semibold text-emerald-300">
-                    {formatUsd(activeOption.perChunkExpectedOutUsd)}
-                  </dd>
-                </div>
-                <div className="rounded-lg border border-slate-800 bg-slate-950/80 p-2.5">
-                  <dt className="text-slate-400">Estimated Price Impact</dt>
-                  <dd className="mt-0.5 font-mono font-semibold text-orange-300">
-                    {(activeOption.estimatedPriceImpactPct * 100).toFixed(1)}%
-                  </dd>
-                </div>
-              </dl>
-
-              <p className="mt-3 text-[11px] text-slate-400">
-                Non-custodial: An unsigned Jupiter Swap V2 transaction will be sent to your Phantom/Solflare wallet for your explicit signature.
-              </p>
-
-              <div className="mt-4 flex flex-wrap items-center justify-end gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => setPendingConfirmation(false)}
-                  disabled={isSigning}
-                  className="rounded-lg border border-slate-700 bg-slate-800 px-3.5 py-2 text-xs font-semibold text-slate-200 transition hover:bg-slate-700 disabled:opacity-50"
+            <div className="flex flex-wrap gap-2">
+              {tranches.map((tranche) => (
+                <div
+                  key={tranche.index}
+                  data-testid={`tranche-step-${tranche.index + 1}`}
+                  className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium ${
+                    tranche.status === 'completed'
+                      ? 'border-gain/45 bg-gain/15 text-gain'
+                      : tranche.index === activeTrancheIndex
+                        ? 'border-accent/55 bg-accent/15 text-accent'
+                        : 'border-border bg-surface text-fg-muted'
+                  }`}
                 >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  onClick={handleExecuteActiveTranche}
-                  disabled={isSigning}
-                  className="rounded-lg bg-emerald-500 px-4 py-2 text-xs font-semibold text-slate-950 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  {isSigning
-                    ? 'Awaiting Wallet Signature...'
-                    : 'Confirm & Sign in Wallet'}
-                </button>
-              </div>
+                  {tranche.status === 'completed' ? (
+                    <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  ) : null}
+                  <span>
+                    Tranche {tranche.index + 1}/{activeOption.splits}
+                  </span>
+                </div>
+              ))}
             </div>
-          ) : (
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <p className="text-xs text-slate-300">
-                {activeTrancheIndex > 0 && activeOption.intervalMinutes > 0
-                  ? `Previous tranche completed. Wait ~${activeOption.intervalMinutes} min before executing Tranche ${activeTrancheIndex + 1}, or proceed when ready.`
-                  : `Ready to prepare Tranche ${activeTrancheIndex + 1} of ${activeOption.splits} (${formatTokenAmount(trancheUiAmount)} ${token.symbol}).`}
-              </p>
-              <button
-                type="button"
-                onClick={() => {
-                  setTxError(null);
-                  setRejectionNotice(null);
-                  setPendingConfirmation(true);
-                }}
-                className="rounded-lg bg-emerald-500 px-4 py-2 text-xs font-semibold text-slate-950 transition hover:bg-emerald-400"
+
+            {/* Non-Destructive Signature Rejection Notice */}
+            {rejectionNotice ? (
+              <div
+                role="status"
+                data-testid="rejection-notice"
+                className="flex items-start gap-2 rounded-xl border border-warn/45 bg-warn/10 p-3 text-xs text-warn"
               >
-                {rejectionNotice
-                  ? `Retry Tranche ${activeTrancheIndex + 1}`
-                  : activeOption.splits === 1
-                    ? 'Review & Sign Exit Now'
-                    : `Review & Sign Tranche ${activeTrancheIndex + 1}`}
-              </button>
-            </div>
-          )}
-        </div>
-      ) : null}
-    </aside>
+                <AlertTriangle
+                  className="mt-0.5 h-4 w-4 shrink-0"
+                  aria-hidden="true"
+                />
+                <span>{rejectionNotice}</span>
+              </div>
+            ) : null}
+
+            {/* API or RPC Error */}
+            {txError ? (
+              <div
+                role="alert"
+                className="flex items-start gap-2 rounded-xl border border-loss/45 bg-loss/10 p-3 text-xs text-loss"
+              >
+                <AlertCircle
+                  className="mt-0.5 h-4 w-4 shrink-0"
+                  aria-hidden="true"
+                />
+                <span>{txError}</span>
+              </div>
+            ) : null}
+
+            {allCompleted ? (
+              <div
+                data-testid="all-tranches-complete"
+                className="flex items-center gap-2 rounded-xl border border-gain/45 bg-gain/15 p-3.5 text-sm font-medium text-gain"
+              >
+                <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                All {activeOption.splits} exit tranche
+                {activeOption.splits === 1 ? '' : 's'} submitted via your Solana wallet!
+              </div>
+            ) : !connected || !publicKey ? (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface p-3.5">
+                <div className="flex items-center gap-2 text-xs text-fg-muted">
+                  <Wallet className="h-4 w-4 text-accent" aria-hidden="true" />
+                  Connect Phantom or Solflare to review and sign transactions locally.
+                </div>
+                {mounted ? (
+                  <WalletMultiButton>Connect Wallet</WalletMultiButton>
+                ) : null}
+              </div>
+            ) : pendingConfirmation ? (
+              /* Explicit Pre-Sign Confirmation Step */
+              <div
+                data-testid="pre-sign-confirmation"
+                className="rounded-xl border border-accent/45 bg-surface p-4"
+              >
+                <div className="flex items-center gap-2 text-sm font-semibold text-fg">
+                  <ShieldCheck className="h-4 w-4 text-accent" aria-hidden="true" />
+                  Pre-Sign Transaction Confirmation (Tranche{' '}
+                  {activeTrancheIndex + 1} of {activeOption.splits})
+                </div>
+
+                <dl className="mt-3 grid gap-2 text-xs sm:grid-cols-3">
+                  <div className="rounded-lg border border-border bg-bg p-2.5">
+                    <dt className="text-fg-muted">Token Amount</dt>
+                    <dd className="num mt-0.5 font-semibold text-fg">
+                      {formatTokenAmount(trancheUiAmount)} {token.symbol}
+                    </dd>
+                  </div>
+                  <div className="rounded-lg border border-border bg-bg p-2.5">
+                    <dt className="text-fg-muted">Estimated USD Received</dt>
+                    <dd className="num mt-0.5 font-semibold text-gain">
+                      {formatUsd(activeOption.perChunkExpectedOutUsd)}
+                    </dd>
+                  </div>
+                  <div className="rounded-lg border border-border bg-bg p-2.5">
+                    <dt className="text-fg-muted">Estimated Price Impact</dt>
+                    <dd className="num mt-0.5 font-semibold text-warn">
+                      {(activeOption.estimatedPriceImpactPct * 100).toFixed(1)}%
+                    </dd>
+                  </div>
+                </dl>
+
+                <p className="mt-3 text-[11px] text-fg-muted">
+                  Non-custodial: An unsigned Jupiter Swap V2 transaction will be sent to your Phantom/Solflare wallet for your explicit signature.
+                </p>
+
+                <div className="mt-4 flex flex-wrap items-center justify-end gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setPendingConfirmation(false)}
+                    disabled={isSigning}
+                    className="rounded-lg border border-border bg-surface-2 px-3.5 py-2 text-xs font-semibold text-fg transition hover:border-fg-subtle disabled:opacity-50"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleExecuteActiveTranche}
+                    disabled={isSigning}
+                    className="rounded-lg bg-accent px-4 py-2 text-xs font-semibold text-accent-fg transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    {isSigning
+                      ? 'Awaiting Wallet Signature...'
+                      : 'Confirm & Sign in Wallet'}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <p className="text-xs text-fg-muted">
+                  {activeTrancheIndex > 0 && activeOption.intervalMinutes > 0
+                    ? `Previous tranche completed. Wait ~${activeOption.intervalMinutes} min before executing Tranche ${activeTrancheIndex + 1}, or proceed when ready.`
+                    : `Ready to prepare Tranche ${activeTrancheIndex + 1} of ${activeOption.splits} (${formatTokenAmount(trancheUiAmount)} ${token.symbol}).`}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTxError(null);
+                    setRejectionNotice(null);
+                    setPendingConfirmation(true);
+                  }}
+                  className="rounded-lg bg-accent px-4 py-2 text-xs font-semibold text-accent-fg transition hover:brightness-110"
+                >
+                  {rejectionNotice
+                    ? `Retry Tranche ${activeTrancheIndex + 1}`
+                    : activeOption.splits === 1
+                      ? 'Review & Sign Exit Now'
+                      : `Review & Sign Tranche ${activeTrancheIndex + 1}`}
+                </button>
+              </div>
+            )}
+          </div>
+        ) : null}
+      </SheetContent>
+    </Sheet>
   );
 }

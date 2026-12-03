@@ -27,6 +27,7 @@ import type {
   TokenExitBreakdown,
 } from '@/lib/types';
 import { SmartSplitDrawer } from '@/components/SmartSplitDrawer';
+import { Toaster } from '@/components/ui/Toaster';
 
 const ORIGINAL_FETCH = globalThis.fetch;
 
@@ -381,5 +382,88 @@ describe('SmartSplitDrawer', () => {
       expect(screen.getByTestId('all-tranches-complete')).toBeTruthy();
     });
     expect(sendTransactionMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('closes sheet on Escape and fires toasts on simulation error, rejection, and tx success', async () => {
+    const unsignedBase64 = buildSampleUnsignedTxBase64();
+    let failSmartSplit = true;
+    globalThis.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/api/exit/smart-split')) {
+        if (failSmartSplit) {
+          failSmartSplit = false;
+          return new Response(
+            JSON.stringify({ error: 'Upstream split timeout' }),
+            { status: 502 },
+          );
+        }
+        return new Response(JSON.stringify(SAMPLE_SMART_SPLIT), { status: 200 });
+      }
+      if (url.includes('/api/exit/swap-tx')) {
+        return new Response(
+          JSON.stringify({
+            unsignedTransactionBase64: unsignedBase64,
+            inputMint: SAMPLE_TOKEN.mint,
+            outputMint: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
+            inAmount: '250000000000',
+            outAmount: '1212500000',
+            expectedOutUsd: 1212.5,
+            priceImpactPct: 0.24,
+          } satisfies SwapTxResponse),
+          { status: 200 },
+        );
+      }
+      return new Response('{}', { status: 404 });
+    }) as unknown as typeof fetch;
+
+    const onClose = mock(() => {});
+    const pubkey = Keypair.generate().publicKey;
+    const sendTransactionMock = mock(async () => 'solscan-sig-abc');
+
+    renderWithWallet(
+      <Toaster>
+        <SmartSplitDrawer
+          token={SAMPLE_TOKEN}
+          mode="smart-split"
+          onClose={onClose}
+        />
+      </Toaster>,
+      {
+        connected: true,
+        publicKey: pubkey,
+        sendTransaction: sendTransactionMock,
+      },
+    );
+
+    const errToast = await screen.findByTestId('toast-error');
+    expect(errToast.textContent).toContain('Smart Split simulation failed');
+
+    fireEvent.click(within(errToast).getByText('Retry'));
+    await waitFor(() => {
+      expect(screen.getByTestId('split-option-4x')).toBeTruthy();
+    });
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Review & Sign Tranche 1' }),
+    );
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Confirm & Sign in Wallet' }),
+    );
+
+    const successToast = await screen.findByTestId('toast-success');
+    const solscanLink = within(successToast).getByText(/View on Solscan/).closest('a');
+    expect(solscanLink?.getAttribute('href')).toBe(
+      'https://solscan.io/tx/solscan-sig-abc',
+    );
+
+    const sheet = screen.getByTestId('smart-split-drawer');
+    fireEvent.click(within(successToast).getByLabelText('Dismiss notification'));
+    await waitFor(() => {
+      expect(screen.queryByTestId('toast-success')).toBeNull();
+    });
+    fireEvent.keyDown(sheet, { key: 'Escape', code: 'Escape' });
+    await waitFor(() => {
+      expect(onClose).toHaveBeenCalled();
+    });
   });
 });

@@ -1,26 +1,27 @@
-# Tài Liệu Kiến Trúc & Thiết Kế UI/UX — Exit Value (MVP 2 Tuần)
+# Architecture & UI/UX Design Document — Exit Value (2-Week MVP)
 
-**Dự án:** Exit Value — Công cụ đo giá trị bán thực tế, phát hiện rút thanh khoản và tối ưu thoát lệnh cho token long-tail trên Solana.  
-**Bối cảnh:** Bản thiết kế MVP 2 tuần phục vụ hackathon Solana x CoinGecko (hạn nộp `15/12/2026`).
+**Project:** Exit Value — Real executable exit valuation, liquidity drain detection, and exit-split optimization for long-tail tokens on Solana.  
+**Context:** 2-week MVP architecture and UI/UX specification for the Solana x CoinGecko hackathon (submission deadline `2026-12-15`).
 
 ---
 
-## Phần 1: Bản Architecture (`docs/architecture.md`)
+## Part 1: System Architecture (`docs/architecture.md`)
 
-### 1.1. Nguyên Tắc Thiết Kế Cốt Lõi
-* **Tốc độ phản hồi dưới 3 giây:** Quét danh mục token của ví, tính `Paper Value` và `Real Exit Value` đủ nhanh cho buổi demo trực tiếp.
-* **Chống đứt gãy rate-limit:** Mọi dữ liệu giá spot, thông tin pool và sự kiện thanh khoản đều đi qua lớp cache có thời gian sống (`TTL`) rõ ràng.
-* **Hiển thị minh bạch token kẹt thanh khoản:** Token không có route swap hoặc trượt giá quá lớn phải được hiển thị kèm trạng thái cảnh báo thay vì bị ẩn mất.
-* **Tách bạch đọc dữ liệu và ký giao dịch:** Backend chỉ tổng hợp dữ liệu và trả về `quote` / `transaction` chưa ký; ví người dùng tự ký và gửi giao dịch on-chain.
+### 1.1. Core Design Principles
+* **Sub-3-second response time:** Scan a wallet's token portfolio and compute `Paper Value` vs. `Real Exit Value` fast enough for live demos.
+* **Rate-limit resilience:** All spot prices, pool metadata, and liquidity events pass through a Redis cache layer with explicit TTLs and single-flight coalescing.
+* **Transparent illiquid-token display:** Tokens with no viable swap route or extreme price impact remain visible with explicit warning badges rather than being hidden.
+* **Separation of read aggregation and signing:** The backend aggregates market data and returns quotes or unsigned transactions; the user's wallet signs and submits on-chain transactions non-custodially.
 
-### 1.2. Sơ Đồ Kiến Trúc Hệ Thống
+### 1.2. System Architecture Diagram
 
 ```text
 +-----------------------------------------------------------------------+
 |                       CLIENT (Next.js App Router)                     |
-|  - Wallet Address Input / Solana Wallet Adapter (Phantom, Solflare)   |
-|  - "Khoảnh khắc Wow" Hero: Paper Value vs. Real Exit Value            |
-|  - Token Breakdown Table + Drain Radar + Smart Split Simulator        |
+|  - Sticky Top Bar: Address Search + Demo Chips + Wallet Adapter       |
+|  - Exit Summary Panel: Paper Value -> Real Exit Value + KPIs          |
+|  - Filterable Token Table / Mobile Cards + Inline Drain Radar         |
+|  - Slide-Over Smart Split & Exit Now Sheet + Toast Notifications      |
 +-----------------------------------+-----------------------------------+
                                     | HTTPS (JSON)
                                     v
@@ -46,98 +47,104 @@
                                                        +-------------------+
 ```
 
-### 1.3. Thành Phần & Giới Hạn Vận Hành
+### 1.3. Components & Operational Limits
 
-| Thành phần | Chức năng chính | Chiến lược kiểm soát giới hạn |
+| Component | Primary Responsibility | Rate-Limit & Reliability Strategy |
 | :--- | :--- | :--- |
-| **Next.js Frontend** | Giao diện dashboard, hỗ trợ dán địa chỉ ví xem ngay hoặc kết nối ví để ký lệnh thoát hàng. | Cung cấp sẵn 3 ví mẫu (`Demo Wallets`) đã được warm cache. |
-| **Helius DAS API** | Gọi `getAssetsByOwner` để lấy toàn bộ SPL Token & Token-2022 có số dư `> 0` chỉ trong 1 lần gọi. | Lọc bỏ NFT (`decimals === 0`) và giới hạn tối đa **25 token** mỗi lần quét. |
-| **CoinGecko Onchain API** | Lấy giá spot theo lô (`/onchain/simple/networks/solana/token_price/{addresses}`), danh sách pool (`/tokens/{address}/pools`), và sự kiện rút thanh khoản (`/pools/{pool_address}/liquidity_events` cho PumpSwap & Meteora DAMM v2). | Gom batch tối đa 30 token/lần; fallback sang biến động `reserve_in_usd` với các DEX khác. |
-| **Jupiter Swap V2 API** | Tính đầu ra thực tế (`outAmount`) sau trượt giá và phí route khi bán toàn bộ hoặc từng phần token sang `USDC` / `SOL`; tạo giao dịch swap. | Gọi song song có giới hạn concurrency; gắn nhãn `NO_ROUTE` nếu không có đường thanh khoản. |
-| **Upstash Redis** | Lưu cache dữ liệu để tránh lỗi `429 Too Many Requests` và tăng tốc độ phản hồi khi demo. | Spot & Pools `TTL = 60s`; Liquidity Events `TTL = 120s`; Portfolio scan theo ví `TTL = 30s`. |
+| **Next.js Frontend** | Pro-terminal dashboard supporting instant read-only address inspection, shareable `?wallet=` URLs, and wallet connection for signing exits. | Provides 3 warm-cached `Demo Wallets` (`Heavy Meme Bag`, `Drained Liquidity Pool`, `Long-Tail Portfolio`). |
+| **Helius DAS API** | Calls `getAssetsByOwner` to fetch all SPL Token and Token-2022 balances `> 0` plus native `SOL` in a single request. | Excludes NFTs (`decimals === 0`) and caps analysis at **25 fungible tokens** per scan with truncation metadata. |
+| **CoinGecko Onchain API** | Fetches batched spot prices (`/onchain/simple/networks/solana/token_price/{addresses}`), token pools (`/tokens/{address}/pools`), and drain events (`/pools/{pool_address}/liquidity_events` for PumpSwap & Meteora DAMM v2). | Batches up to 30 mints per price request; falls back to `reserve_in_usd` delta heuristics on other DEXs. |
+| **Jupiter Swap V2 API** | Quotes actual executable output (`outAmount`) after slippage and route fees when exiting into `USDC` / `SOL`, and builds unsigned `VersionedTransaction` payloads. | Enforces bounded concurrency (`4`–`5` in-flight requests); maps missing routes or `> 95%` impact to `ILLIQUID_TRAPPED`. |
+| **Upstash Redis** | Caches upstream responses and coalesces concurrent misses to avoid `429 Too Many Requests` and keep demos sub-3s. | Spot & Pools `TTL = 60s`; Liquidity Events `TTL = 120s`; Portfolio scan `TTL = 30s`; Graceful fallback if unavailable. |
 
-### 1.4. Công Thức & Logic Nghiệp Vụ
+### 1.4. Core Valuation & Split Formulas
 
-1. **Paper Value (Giá trị trên giấy):**
+1. **Paper Value:**
    $$\text{Paper Value}_i = \text{Balance}_i \times \text{Spot Price USD}_i$$
-   Tổng giá trị trên giấy là tổng $\text{Paper Value}_i$ của các token được phân tích trong ví.
+   Portfolio `Paper Value` is the sum of $\text{Paper Value}_i$ across all analyzed tokens.
 
-2. **Real Exit Value (Giá trị bán được thật):**
-   * Gọi Jupiter quote để bán toàn bộ `Balance_i` sang `USDC` (hoặc quy đổi `SOL` sang USD).
-   * Nếu có route hợp lệ: lấy `outAmount` thực tế sau khi đã trừ price impact và phí pool.
-   * Nếu không có route (`No route found`) hoặc trượt giá vượt mức an toàn (`priceImpactPct > 0.95`): đặt $\text{Real Exit Value}_i = \$0$ và gắn trạng thái `ILLIQUID / TRAPPED`.
+2. **Real Exit Value:**
+   * Query Jupiter Swap V2 to sell the full `Balance_i` into `USDC` (or convert `SOL` fallback quotes to USD).
+   * When a valid route exists (`priceImpactPct <= 0.95`): use the executable `outAmount` USD value after price impact and pool fees.
+   * When no route exists (`NO_ROUTE`) or price impact exceeds `0.95`: set $\text{Real Exit Value}_i = \$0$ and classify the token as `ILLIQUID_TRAPPED` (`Trapped / No Route`).
 
-3. **Liquidity Haircut (Mức hao hụt thanh khoản):**
+3. **Liquidity Haircut:**
    $$\text{Liquidity Haircut (\%)} = \frac{\text{Paper Value} - \text{Real Exit Value}}{\text{Paper Value}} \times 100$$
 
-4. **Smart Split Exit (Chia nhỏ lệnh thoát):**
-   * Mô phỏng 3 phương án: **1 lệnh (100%)**, **Chia 4 lệnh (25%)**, **Chia 10 lệnh (10%)**.
-   * Dùng `volume_24h` và `reserve_in_usd` của pool từ CoinGecko để ước tính khoảng cách thời gian giữa các đợt bán nhằm hạn chế tác động giá nối tiếp:
-     $$\text{Interval (phút)} = \text{clamp}\left(\frac{\text{Chunk USD}}{\text{Volume}_{24\text{h}} / 1440} \times 0.5,\ 5,\ 60\right)$$
+4. **Smart Split Exit:**
+   * Simulates 3 execution strategies: **1x (100% immediate)**, **4x (25% per order)**, and **10x (10% per order)**.
+   * Uses the pool's `volume_24h` and `reserve_in_usd` from CoinGecko to recommend a wait interval between tranches:
+     $$\text{Interval (minutes)} = \text{clamp}\left(\frac{\text{Chunk USD}}{\text{Volume}_{24\text{h}} / 1440} \times 0.5,\ 5,\ 60\right)$$
 
-### 1.5. Cấu Trúc Thư Mục Đề Xuất (`src/`)
+### 1.5. Repository Structure (`src/`)
 
 ```text
 src/
 ├── app/
-│   ├── page.tsx                               # Trang chính: Khoảnh khắc Wow + Bảng phân rã token
+│   ├── layout.tsx                               # Inter + JetBrains Mono fonts, Wallet & App providers
+│   ├── globals.css                              # Tailwind v4 @theme pro-terminal tokens
+│   ├── page.tsx                                 # Dashboard wiring & ?wallet= URL sync
 │   └── api/
-│       ├── portfolio/exit-value/route.ts      # Pipeline Helius + CoinGecko + Jupiter
-│       ├── pools/[poolAddress]/drain/route.ts # Kiểm tra sự kiện rút thanh khoản
-│       └── exit/smart-split/route.ts          # Tính toán chia nhỏ lệnh thoát
+│       ├── portfolio/exit-value/route.ts        # Helius + CoinGecko + Jupiter pipeline
+│       ├── pools/[poolAddress]/drain-radar/route.ts # Liquidity drain inspection
+│       ├── exit/smart-split/route.ts            # 1x / 4x / 10x Smart Split simulation
+│       └── exit/swap-tx/route.ts                # Non-custodial unsigned VersionedTransaction
 ├── lib/
-│   ├── helius.ts                              # Lấy danh sách & số dư token qua DAS API
-│   ├── coingecko.ts                           # Batch price, pools, liquidity_events
-│   ├── jupiter.ts                             # Quote, price impact, swap transaction
-│   ├── redis.ts                               # Cache wrapper với Upstash Redis
-│   └── exit-math.ts                           # Tính Haircut, trạng thái Illiquid, Smart Split
+│   ├── copy.ts                                  # Canonical English UX terms & tooltip definitions
+│   ├── helius.ts                                # Helius DAS fungible discovery
+│   ├── coingecko.ts                             # Batched spot pricing, pools, liquidity_events
+│   ├── jupiter.ts                               # Quotes, price impact, unsigned swap tx
+│   ├── redis.ts                                 # Upstash Redis TTL cache & coalescing lock
+│   ├── exit-math.ts                             # Paper/Real Exit, Haircut, Trapped, Smart Split math
+│   └── wallet-url.ts                            # ?wallet= query parameter validation helper
 └── components/
-    ├── WowHeroCards.tsx                       # 2 thẻ số đối lập + thanh Haircut + Demo wallets
-    ├── TokenExitTable.tsx                     # Bảng chi tiết từng token & cảnh báo rút thanh khoản
-    └── SmartSplitDrawer.tsx                   # Panel so sánh chia lệnh & nút ký giao dịch
+    ├── AppProviders.tsx                         # TooltipProvider + Toaster wrapper
+    ├── WalletProviders.tsx                      # Phantom & Solflare Solana Wallet Adapter
+    ├── WowHeroCards.tsx                         # TopBar + ExitSummaryPanel (and WowHeroCards composition)
+    ├── TokenExitTable.tsx                       # Filterable/sortable table, mobile cards, inline Drain Radar
+    ├── SmartSplitDrawer.tsx                     # Slide-over Sheet for Smart Split & Exit Now signing
+    └── ui/                                      # Sheet, InfoTip, Toaster, CountUp, Address primitives
 ```
 
 ---
 
-## Phần 2: Thiết Kế Dashboard & UX Cho "Khoảnh Khắc Wow"
+## Part 2: Dashboard & "Wow Moment" UX Design
 
-### 2.1. Mục Tiêu 10 Giây Đầu Tiên
-Ngay khi người dùng dán địa chỉ ví hoặc bấm chọn một ví mẫu, giao diện phải làm nổi bật **sự chênh lệch thực tế** giữa số tiền hiển thị theo giá spot trên giấy và số tiền có thể rút về thực sự nếu thoát vị thế ngay lập tức — kèm lời giải thích rõ ràng về độ sâu pool, trượt giá, hoặc tình trạng rút thanh khoản.
+### 2.1. The 10-Second Wow Moment
+The moment a user pastes a wallet address, opens a shareable `/?wallet=<address>` link, or clicks a Demo Wallet chip, the dashboard highlights the gap between theoretical **Paper Value** and executable **Real Exit Value** — paired with clear pool depth, price impact, and liquidity drain explanations.
 
-### 2.2. Bố Cục 4 Tầng Trên Màn Hình Chính
+### 2.2. Pro-Terminal Visual Identity & Layout
 
-#### Tầng 1: Thanh Điều Hướng & Nhập Ví Tức Thì
-* **Ô nhập địa chỉ ví** đặt nổi bật để xem ngay ở chế độ đọc (không bắt buộc connect ví trước).
-* **Nút Connect Wallet** ở góc trên bên phải để bật chức năng ký lệnh swap thật.
-* **3 nút Demo Wallets** đặt ngay dưới ô nhập (ví dụ: *"Heavy Meme Bag"*, *"Drained Liquidity Pool"*, *"Long-Tail Portfolio"*) giúp trải nghiệm nhanh không cần tự tìm địa chỉ ví.
+#### Tier 1: Slim Sticky Top Bar (`TopBar`)
+* **Sticky navigation bar** pinned to the top of the viewport with the **Exit Value** mark, read-only Solana **address search**, **Scan Connected** trigger, and **Connect Wallet** (Phantom / Solflare).
+* **Demo Wallet chips** (`"Heavy Meme Bag"`, `"Drained Liquidity Pool"`, `"Long-Tail Portfolio"`) directly beneath the search bar, with active-chip highlighting.
+* **Shareable URL sync:** Scanning updates `?wallet=<address>` via `history.replaceState` without page reloads.
 
-#### Tầng 2: Hero "Khoảnh Khắc Wow" (Hai Thẻ Số Đối Lập)
-Đặt 2 thẻ số lớn cạnh nhau ở phần đầu trang:
-* **Thẻ Trái — Paper Value (Trên giấy):**
-  * Hiển thị con số lớn (ví dụ **`$12,400`**) cùng chú thích: *"Tính theo Spot Price × Số dư (như ví & tracker truyền thống)"*.
-* **Thẻ Phải — Real Exit Value (Bán được thật):**
-  * Hiển thị con số lớn nổi bật với sắc đỏ/cam cảnh báo (ví dụ **`$4,100`**).
-  * **Nhãn chênh lệch:** **`-$8,300 (-66.9% Liquidity Haircut)`** để nhấn mạnh phần giá trị bốc hơi do thanh khoản mỏng.
-  * **Thanh so sánh Haircut:** Trực quan hóa tỷ lệ giá trị thực sự rút được so với phần bị hao hụt do trượt giá và thiếu thanh khoản.
+#### Tier 2: Exit Summary Panel (`ExitSummaryPanel`)
+A single wide pro-terminal panel (`bg-surface`, neutral borders, cyan accent, tabular numbers via Inter + JetBrains Mono):
+* **Paper Value → Real Exit Value comparison** with animated count-up figures (instant under `prefers-reduced-motion`).
+* **Difference badge:** **`-$X (-Y% Liquidity Haircut)`** (or `$0 (0% Liquidity Haircut)` when zero-haircut).
+* **Haircut comparison bar:** Visualizes recoverable proceeds (semantic green) versus liquidity loss (semantic red).
+* **3 KPIs:** Tokens scanned, Trapped count, and Drained pools count.
+* **Scan freshness & utilities:** Relative `Scanned ... ago` timestamp, `Cached` / `Live` / `Degraded cache` indicator, `Refresh` button (`forceRefresh: true`), truncated wallet address with copy-to-clipboard & Solscan link, and accessible `?` jargon tooltips.
 
-#### Tầng 3: Bảng Phân Rã Từng Token (Token Breakdown & Drain Radar)
-Mặc định sắp xếp theo **mức hao hụt USD từ cao xuống thấp**, gồm 5 cột:
-1. **Token & Balance:** Logo, symbol/tên token và số dư hiện có trong ví.
-2. **Paper vs. Exit:** Giá trị trên giấy, giá trị bán thực tế và `% Price Impact` (ví dụ `Impact -58.4%`).
-3. **Pool & Drain Status:** Tên DEX (`PumpSwap`, `Meteora DAMM v2`, `Raydium`...), độ sâu pool (`Liquidity`), và cảnh báo đỏ **`Liquidity Drained`** nếu phát hiện các lệnh `remove` thanh khoản lớn gần đây.
-4. **Trạng thái thanh khoản:** Gắn nhãn rõ ràng **`Trapped / No Route`** hoặc **`$0 Real Exit`** đối với các token mất route hoặc trượt giá cực lớn thay vì giấu đi.
-5. **Hành động:**
-   * **`Smart Split`**: Mở bảng tính chia nhỏ lệnh khi `Price Impact` cao.
-   * **`Exit Now`**: Thực hiện swap 1 lần qua Jupiter.
+#### Tier 3: Filterable Token Table, Mobile Cards & Inline Drain Radar (`TokenExitTable`)
+* **Filter chips:** `All`, `Trapped`, `Drained`, and `Healthy` with live match counts and an empty-filter reset control.
+* **Desktop table (`md+`):** Sticky column header offset below the top bar, sortable by `Symbol`, `Paper Value`, `Real Exit Value`, `Haircut`, and `Price Impact` (`aria-sort`), defaulting to USD haircut descending:
+  1. **Token & Balance:** Avatar, symbol, Token-2022 badge, truncated mint address (copy + Solscan), and balance.
+  2. **Paper vs. Exit:** `Paper Value`, `Real Exit Value`, `Price Impact`, and USD loss.
+  3. **Pool & Drain Status:** DEX name (`PumpSwap`, `Meteora DAMM v2`, `Raydium`), truncated pool address, pool `Liquidity`, **`Liquidity Drained`** + **`Recently Drained`** alerts, and an inline **`Drain Radar`** toggle.
+  4. **Liquidity Status:** **`Trapped / No Route`** and **`$0 Real Exit`** (never hidden), `High Impact`, or `Liquid`.
+  5. **Actions:** **`Smart Split`** and **`Exit Now`**.
+* **Mobile stacked cards (`< md`):** Responsive card layout from the same view model with zero horizontal overflow.
+* **Inline Drain Radar expansion:** Clicking `Drain Radar` expands reserve, 24h volume, recent removals, and detection method directly beneath that row or card.
 
-#### Tầng 4: Panel "Smart Split Exit" (Mô Phỏng & Thực Thi)
-Khi bấm `Smart Split` trên một token có độ sâu pool hạn chế, hiển thị bảng so sánh 3 lựa chọn:
-* **Bán 1 cục (100% ngay):** Giá trị USD dự kiến và `% trượt giá`.
-* **Chia 4 lệnh (25% / lệnh):** Giá trị USD ước tính, khoảng cách thời gian gợi ý giữa các lệnh và **số USD tiết kiệm thêm được**.
-* **Chia 10 lệnh (10% / lệnh):** Dành cho vị thế lớn so với thanh khoản pool.
-* Cho phép người dùng chọn phương án và thực thi từng bước qua ví Solana của mình.
+#### Tier 4: Slide-Over Smart Split & Exit Now Sheet (`SmartSplitDrawer`)
+* **Modal slide-over sheet** (right-side drawer on desktop, bottom sheet on mobile) with focus trap, `Esc`/backdrop dismissal, and focus return.
+* Compares **1x (100%)**, **4x (25%)**, and **10x (10%)** strategies with expected USD proceeds, `Price Impact`, interval minutes, and green **`+$X saved vs 1x`** callouts.
+* Provides step-by-step tranche progress, pre-sign confirmation summary, and non-custodial Phantom/Solflare signing.
 
-### 2.3. Ngôn Ngữ UX & Trạng Thái Giao Diện
-* **Thuật ngữ trực diện, dễ hiểu:** Ưu tiên các cụm từ rõ nghĩa như **`Trên giấy`**, **`Bán được thật`**, **`Hao hụt thanh khoản`**, **`Rút thanh khoản gần đây`**, **`Kẹt thanh khoản`**.
-* **Màu sắc phân tầng rõ ràng:** Dùng tông xanh cho phần giá trị bán được thực tế và phần tiết kiệm thêm từ `Smart Split`; dùng tông đỏ/cam cho `Haircut` cao, `Price Impact` lớn và cảnh báo rút thanh khoản.
-* **Trạng thái đầy đủ:** Có skeleton loading khi quét ví, thông báo rõ ràng khi ví không có token hoặc không có route swap, và xác nhận rõ ràng trước khi ký giao dịch on-chain.
+### 2.3. English UX Terminology, Color Semantics & Feedback States
+* **Consistent English terminology (one term per concept):** `Paper Value`, `Real Exit Value`, `Liquidity Haircut`, `Recently Drained`, `Trapped / No Route`, and `Price Impact`.
+* **Color semantics:** Cyan brand accent for primary actions and focus rings; semantic green for recoverable exit proceeds and split savings; amber for warnings; red for losses, high price impact, and drain alerts.
+* **Complete UI states:** Skeleton loaders, empty-wallet notice, `>25` token truncation banner, non-destructive signature rejection notice, and toast notifications for API errors (with `Retry`) and submitted transactions (with Solscan `tx` link).

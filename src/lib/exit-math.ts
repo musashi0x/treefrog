@@ -1,3 +1,4 @@
+import { TERMS } from './copy';
 import {
   SOL_MINT,
   TRAPPED_PRICE_IMPACT_THRESHOLD,
@@ -401,6 +402,6 @@ export function toPoolDrainSummary(
     drainSeverity: drain.drainSeverity,
     recentRemoveUsd: drain.recentRemoveTotalUsd,
     detectionMethod: drain.detectionMethod,
-    summaryLabel: drain.isDrained ? 'Rút thanh khoản gần đây' : undefined,
+    summaryLabel: drain.isDrained ? TERMS.RECENTLY_DRAINED : undefined,
   };
 }

@@ -1,16 +1,24 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import {
   AlertOctagon,
   AlertTriangle,
+  ArrowDown,
+  ArrowUp,
   ArrowUpDown,
   Flame,
   Radar,
   Scissors,
+  X,
   Zap,
 } from 'lucide-react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { Address } from '@/components/ui/Address';
+import { InfoTip } from '@/components/ui/InfoTip';
+import { TERMS } from '@/lib/copy';
 import {
+  type DrainRadarResponse,
   type PoolDrainSummary,
   type TokenExitBreakdown,
   USDC_MINT,
@@ -21,6 +29,15 @@ import {
   isTokenTrapped,
 } from '@/components/WowHeroCards';
 
+export type TokenFilterKey = 'all' | 'trapped' | 'drained' | 'healthy';
+export type TokenSortKey =
+  | 'symbol'
+  | 'paperValue'
+  | 'realExit'
+  | 'haircut'
+  | 'priceImpact';
+export type SortDirection = 'asc' | 'desc';
+
 export interface TokenExitTableProps {
   tokens: TokenExitBreakdown[];
   isLoading?: boolean;
@@ -28,6 +45,8 @@ export interface TokenExitTableProps {
   onSelectExitNow: (token: TokenExitBreakdown) => void;
   onInspectDrain?: (token: TokenExitBreakdown, pool: PoolDrainSummary) => void;
   inspectingPoolAddress?: string | null;
+  drainInspection?: DrainRadarResponse | null;
+  onCloseDrain?: () => void;
 }
 
 function TokenAvatar({
@@ -48,7 +67,7 @@ function TokenAvatar({
         width={36}
         height={36}
         onError={() => setImgFailed(true)}
-        className="h-9 w-9 shrink-0 rounded-full border border-slate-700/80 bg-slate-800 object-cover"
+        className="h-9 w-9 shrink-0 rounded-full border border-border bg-surface-2 object-cover"
       />
     );
   }
@@ -57,7 +76,7 @@ function TokenAvatar({
   return (
     <div
       aria-hidden="true"
-      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-slate-700 bg-slate-800 font-mono text-xs font-bold text-slate-200"
+      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-border bg-surface-2 font-mono text-xs font-bold text-fg"
     >
       {initials}
     </div>
@@ -80,6 +99,119 @@ function isPoolDrained(pool?: PoolDrainSummary): boolean {
   );
 }
 
+function getSortValue(token: TokenExitBreakdown, key: TokenSortKey): number | string {
+  switch (key) {
+    case 'symbol':
+      return token.symbol.toLowerCase();
+    case 'paperValue':
+      return Number.isFinite(token.paperValueUsd) ? token.paperValueUsd : 0;
+    case 'realExit':
+      return isTokenTrapped(token)
+        ? 0
+        : Number.isFinite(token.realExitValueUsd)
+          ? token.realExitValueUsd
+          : 0;
+    case 'haircut':
+      return getRowHaircutUsd(token);
+    case 'priceImpact':
+      return Number.isFinite(token.priceImpactPct) ? token.priceImpactPct : 0;
+  }
+}
+
+function DrainRadarDetailPanel({
+  drain,
+  onClose,
+  testId,
+}: {
+  drain: DrainRadarResponse;
+  onClose?: () => void;
+  testId?: string;
+}) {
+  return (
+    <div
+      data-testid={testId}
+      className="overflow-hidden rounded-lg border border-border bg-bg p-3.5 text-xs"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {drain.isDrained ? (
+            <Flame className="h-4 w-4 text-loss" aria-hidden="true" />
+          ) : (
+            <Radar className="h-4 w-4 text-accent" aria-hidden="true" />
+          )}
+          <span className="font-semibold text-fg">
+            Drain Radar: {drain.dex} ({drain.status})
+          </span>
+          {drain.isDrained ? (
+            <span className="rounded border border-loss/50 bg-loss/15 px-2 py-0.5 text-[11px] font-semibold text-loss">
+              {TERMS.RECENTLY_DRAINED}
+            </span>
+          ) : null}
+          <Address
+            address={drain.poolAddress}
+            type="account"
+            label={`${drain.dex} pool`}
+          />
+        </div>
+        {onClose ? (
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close drain radar detail"
+            className="rounded border border-border bg-surface-2 p-1 text-fg-muted transition hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+          >
+            <X className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+        ) : null}
+      </div>
+
+      <div className="mt-3 grid gap-2 text-fg-muted sm:grid-cols-4">
+        <div>
+          Reserve:{' '}
+          <strong className="num text-fg">
+            {formatUsd(drain.reserveInUsd)}
+          </strong>
+        </div>
+        <div>
+          24h Volume:{' '}
+          <strong className="num text-fg">
+            {formatUsd(drain.volume24hUsd)}
+          </strong>
+        </div>
+        <div>
+          Recent Removals:{' '}
+          <strong className="num text-loss">
+            {drain.recentRemoveCount} ({formatUsd(drain.recentRemoveTotalUsd)})
+          </strong>
+        </div>
+        <div>
+          Method:{' '}
+          <strong className="font-mono text-fg">
+            {drain.detectionMethod}
+          </strong>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function SortIcon({
+  active,
+  dir,
+}: {
+  active: boolean;
+  dir: SortDirection;
+}) {
+  if (!active) {
+    return <ArrowUpDown className="h-3 w-3 text-fg-subtle" aria-hidden="true" />;
+  }
+  return dir === 'asc' ? (
+    <ArrowUp className="h-3 w-3 text-accent" aria-hidden="true" />
+  ) : (
+    <ArrowDown className="h-3 w-3 text-accent" aria-hidden="true" />
+  );
+}
+
 export function TokenExitTable({
   tokens,
   isLoading = false,
@@ -87,27 +219,84 @@ export function TokenExitTable({
   onSelectExitNow,
   onInspectDrain,
   inspectingPoolAddress = null,
+  drainInspection = null,
+  onCloseDrain,
 }: TokenExitTableProps) {
-  const sortedTokens = useMemo(() => {
-    return [...tokens].sort((a, b) => getRowHaircutUsd(b) - getRowHaircutUsd(a));
+  const prefersReducedMotion = useReducedMotion();
+  const instantMotion =
+    Boolean(prefersReducedMotion) || process.env.NODE_ENV === 'test';
+  const [filter, setFilter] = useState<TokenFilterKey>('all');
+  const [sort, setSort] = useState<{ key: TokenSortKey; dir: SortDirection }>({
+    key: 'haircut',
+    dir: 'desc',
+  });
+
+  const counts = useMemo(() => {
+    let trapped = 0;
+    let drained = 0;
+    let healthy = 0;
+    for (const token of tokens) {
+      const isTrapped = isTokenTrapped(token);
+      const isDrained = isPoolDrained(token.primaryPool);
+      if (isTrapped) trapped += 1;
+      if (isDrained) drained += 1;
+      if (!isTrapped && !isDrained) healthy += 1;
+    }
+    return {
+      all: tokens.length,
+      trapped,
+      drained,
+      healthy,
+    };
   }, [tokens]);
 
-  if (isLoading && sortedTokens.length === 0) {
+  const viewTokens = useMemo(() => {
+    const filtered = tokens.filter((token) => {
+      if (filter === 'all') return true;
+      const isTrapped = isTokenTrapped(token);
+      const isDrained = isPoolDrained(token.primaryPool);
+      if (filter === 'trapped') return isTrapped;
+      if (filter === 'drained') return isDrained;
+      return !isTrapped && !isDrained;
+    });
+
+    return [...filtered].sort((a, b) => {
+      const valA = getSortValue(a, sort.key);
+      const valB = getSortValue(b, sort.key);
+      let cmp = 0;
+      if (typeof valA === 'string' && typeof valB === 'string') {
+        cmp = valA.localeCompare(valB);
+      } else {
+        cmp = Number(valA) - Number(valB);
+      }
+      return sort.dir === 'asc' ? cmp : -cmp;
+    });
+  }, [tokens, filter, sort]);
+
+  const toggleSort = (key: TokenSortKey) => {
+    setSort((prev) =>
+      prev.key === key
+        ? { key, dir: prev.dir === 'desc' ? 'asc' : 'desc' }
+        : { key, dir: key === 'symbol' ? 'asc' : 'desc' },
+    );
+  };
+
+  if (isLoading && tokens.length === 0) {
     return (
       <section
         data-testid="token-table-skeleton"
         aria-busy="true"
-        className="rounded-2xl border border-slate-800 bg-slate-900/75 p-5"
+        className="rounded-xl border border-border bg-surface p-5"
       >
         <div className="mb-4 flex items-center justify-between">
-          <div className="h-5 w-52 animate-pulse rounded bg-slate-800" />
-          <div className="h-4 w-36 animate-pulse rounded bg-slate-800" />
+          <div className="h-5 w-52 animate-pulse rounded bg-surface-2" />
+          <div className="h-4 w-36 animate-pulse rounded bg-surface-2" />
         </div>
         <div className="space-y-3">
           {[0, 1, 2, 3].map((idx) => (
             <div
               key={idx}
-              className="h-16 animate-pulse rounded-xl bg-slate-800/60"
+              className="h-16 animate-pulse rounded-lg bg-surface-2/70"
             />
           ))}
         </div>
@@ -115,63 +304,519 @@ export function TokenExitTable({
     );
   }
 
-  if (sortedTokens.length === 0) {
+  if (tokens.length === 0) {
     return (
       <section
         data-testid="empty-wallet-notice"
-        className="rounded-2xl border border-slate-800 bg-slate-900/80 p-8 text-center"
+        className="rounded-xl border border-border bg-surface p-8 text-center"
       >
-        <p className="text-base font-semibold text-slate-200">
+        <p className="text-base font-semibold text-fg">
           No fungible tokens found in this wallet
         </p>
-        <p className="mt-1.5 text-sm text-slate-400">
+        <p className="mt-1.5 text-sm text-fg-muted">
           This Solana address currently holds zero SPL or Token-2022 balances above 0. Try pasting another wallet or choosing one of the Demo Wallets above.
         </p>
       </section>
     );
   }
 
+  const filterChips: Array<{ key: TokenFilterKey; label: string; count: number }> = [
+    { key: 'all', label: 'All', count: counts.all },
+    { key: 'trapped', label: 'Trapped', count: counts.trapped },
+    { key: 'drained', label: 'Drained', count: counts.drained },
+    { key: 'healthy', label: 'Healthy', count: counts.healthy },
+  ];
+
+  const col2SortKeys: TokenSortKey[] = [
+    'paperValue',
+    'realExit',
+    'haircut',
+    'priceImpact',
+  ];
+  const col2AriaSort: 'ascending' | 'descending' | 'none' = col2SortKeys.includes(
+    sort.key,
+  )
+    ? sort.dir === 'asc'
+      ? 'ascending'
+      : 'descending'
+    : 'none';
+
   return (
-    <section className="rounded-2xl border border-slate-800/90 bg-slate-900/85 shadow-xl shadow-black/25">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 px-4 py-3.5 sm:px-6">
+    <section className="rounded-xl border border-border bg-surface">
+      {/* Header & Filter Chips */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3.5 sm:px-6">
         <div>
-          <h2 className="text-base font-semibold text-white">
+          <h2 className="text-base font-semibold text-fg">
             Token Breakdown &amp; Drain Radar
           </h2>
-          <p className="text-xs text-slate-400">
+          <p className="text-xs text-fg-muted">
             All positions shown transparently, including trapped or no-route tokens.
           </p>
         </div>
-        <span className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700/80 bg-slate-800/70 px-2.5 py-1 text-xs font-medium text-slate-300">
-          <ArrowUpDown className="h-3.5 w-3.5 text-orange-400" />
-          Sorted by USD Haircut (High → Low)
-        </span>
+
+        <div
+          className="flex flex-wrap items-center gap-1.5"
+          role="group"
+          aria-label="Filter tokens"
+        >
+          {filterChips.map((chip) => {
+            const active = filter === chip.key;
+            return (
+              <button
+                key={chip.key}
+                type="button"
+                onClick={() => setFilter(chip.key)}
+                aria-pressed={active}
+                data-testid={`filter-chip-${chip.key}`}
+                className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 ${
+                  active
+                    ? 'border-accent bg-accent/15 text-accent'
+                    : 'border-border bg-bg text-fg-muted hover:border-fg-subtle hover:text-fg'
+                }`}
+              >
+                <span>{chip.label}</span>
+                <span className="num rounded bg-surface-2 px-1.5 py-0.2 text-[10px] text-fg-muted">
+                  {chip.count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
-      <div className="w-full overflow-x-auto">
-        <table className="w-full min-w-[820px] border-collapse text-left text-sm">
-          <thead>
-            <tr className="border-b border-slate-800/80 bg-slate-950/60 text-xs font-semibold uppercase tracking-wider text-slate-400">
-              <th scope="col" className="px-4 py-3 sm:px-6">
-                Token &amp; Balance
-              </th>
-              <th scope="col" className="px-4 py-3">
-                Paper vs. Exit
-              </th>
-              <th scope="col" className="px-4 py-3">
-                Pool &amp; Drain Status
-              </th>
-              <th scope="col" className="px-4 py-3">
-                Liquidity Status
-              </th>
-              <th scope="col" className="px-4 py-3 text-right sm:px-6">
-                Actions
-              </th>
-            </tr>
-          </thead>
+      {/* Empty Filter State */}
+      {viewTokens.length === 0 ? (
+        <div
+          data-testid="filter-empty-state"
+          className="flex flex-col items-center justify-center gap-3 px-6 py-10 text-center"
+        >
+          <p className="text-sm font-medium text-fg">
+            No tokens match this filter
+          </p>
+          <button
+            type="button"
+            onClick={() => setFilter('all')}
+            data-testid="filter-empty-reset"
+            className="rounded-md border border-accent/50 bg-accent/15 px-3 py-1.5 text-xs font-semibold text-accent transition hover:bg-accent/25"
+          >
+            Reset to All
+          </button>
+        </div>
+      ) : (
+        <>
+          {/* Desktop Table (md+) */}
+          <div className="hidden w-full md:block">
+            <table className="w-full border-collapse text-left text-sm">
+              <thead className="sticky top-[var(--topbar-h)] z-20 bg-surface-2">
+                <tr className="border-b border-border text-xs font-semibold uppercase tracking-wider text-fg-muted">
+                  <th
+                    scope="col"
+                    aria-sort={
+                      sort.key === 'symbol'
+                        ? sort.dir === 'asc'
+                          ? 'ascending'
+                          : 'descending'
+                        : 'none'
+                    }
+                    className="px-4 py-3 sm:px-6"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => toggleSort('symbol')}
+                      className="inline-flex items-center gap-1.5 text-left uppercase tracking-wider transition hover:text-fg focus-visible:text-accent focus-visible:outline-none"
+                    >
+                      <span>Token &amp; Balance</span>
+                      <SortIcon active={sort.key === 'symbol'} dir={sort.dir} />
+                    </button>
+                  </th>
 
-          <tbody className="divide-y divide-slate-800/80">
-            {sortedTokens.map((token) => {
+                  <th
+                    scope="col"
+                    aria-sort={col2AriaSort}
+                    className="px-4 py-3"
+                  >
+                    <div className="flex flex-col gap-1">
+                      <span>Paper vs. Exit</span>
+                      <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-medium normal-case tracking-normal">
+                        {(
+                          [
+                            { key: 'paperValue', label: 'Paper Value' },
+                            { key: 'realExit', label: 'Real Exit Value' },
+                            { key: 'haircut', label: 'Haircut' },
+                            { key: 'priceImpact', label: 'Price Impact' },
+                          ] as const
+                        ).map((opt) => {
+                          const isActive = sort.key === opt.key;
+                          return (
+                            <button
+                              key={opt.key}
+                              type="button"
+                              onClick={() => toggleSort(opt.key)}
+                              aria-pressed={isActive}
+                              className={`inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 transition focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent ${
+                                isActive
+                                  ? 'bg-accent/15 text-accent'
+                                  : 'bg-surface text-fg-subtle hover:text-fg'
+                              }`}
+                            >
+                              <span>{opt.label}</span>
+                              <SortIcon active={isActive} dir={sort.dir} />
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </th>
+
+                  <th scope="col" className="px-4 py-3">
+                    Pool &amp; Drain Status
+                  </th>
+
+                  <th scope="col" className="px-4 py-3">
+                    Liquidity Status
+                  </th>
+
+                  <th scope="col" className="px-4 py-3 text-right sm:px-6">
+                    Actions
+                  </th>
+                </tr>
+              </thead>
+
+              <tbody className="divide-y divide-border">
+                {viewTokens.map((token) => {
+                  const trapped = isTokenTrapped(token);
+                  const isUsdc = token.mint === USDC_MINT;
+                  const drained = isPoolDrained(token.primaryPool);
+                  const haircutUsd = getRowHaircutUsd(token);
+                  const impactPct = Number.isFinite(token.priceImpactPct)
+                    ? token.priceImpactPct * 100
+                    : 0;
+                  const displayRealExit = trapped ? 0 : token.realExitValueUsd;
+                  const actionsDisabled = trapped || isUsdc;
+                  const isDrainExpanded = Boolean(
+                    drainInspection &&
+                      token.primaryPool &&
+                      drainInspection.poolAddress ===
+                        token.primaryPool.poolAddress,
+                  );
+
+                  return (
+                    <Fragment key={token.mint}>
+                      <tr
+                        data-testid={`token-row-${token.mint}`}
+                        className={`transition hover:bg-surface-2/60 ${
+                          trapped
+                            ? 'bg-loss/5'
+                            : drained
+                              ? 'bg-warn/5'
+                              : ''
+                        }`}
+                      >
+                        {/* Column 1: Token & Balance */}
+                        <td className="px-4 py-4 align-top sm:px-6">
+                          <div className="flex items-start gap-3">
+                            <TokenAvatar
+                              symbol={token.symbol}
+                              logoUri={token.logoUri}
+                            />
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="font-semibold text-fg">
+                                  {token.symbol}
+                                </span>
+                                {token.tokenProgram === 'token-2022' ? (
+                                  <span className="rounded border border-border bg-surface-2 px-1.5 py-0.5 text-[10px] font-medium text-fg-muted">
+                                    Token-2022
+                                  </span>
+                                ) : null}
+                              </div>
+                              <p className="max-w-[180px] truncate text-xs text-fg-muted">
+                                {token.name}
+                              </p>
+                              <div className="mt-1">
+                                <Address
+                                  address={token.mint}
+                                  type="token"
+                                  label={token.symbol}
+                                />
+                              </div>
+                              <p className="num mt-1 text-xs text-fg">
+                                {formatTokenAmount(token.uiBalance)} {token.symbol}
+                              </p>
+                            </div>
+                          </div>
+                        </td>
+
+                        {/* Column 2: Paper vs. Exit */}
+                        <td className="px-4 py-4 align-top">
+                          <div className="num space-y-1 text-xs">
+                            <div className="flex items-center justify-between gap-3">
+                              <span className="inline-flex items-center gap-1 font-sans text-fg-muted">
+                                {TERMS.PAPER_VALUE}:
+                                <InfoTip term="PAPER_VALUE" />
+                              </span>
+                              <span className="text-fg">
+                                {formatUsd(token.paperValueUsd)}
+                              </span>
+                            </div>
+                            <div className="flex items-center justify-between gap-3">
+                              <span className="inline-flex items-center gap-1 font-sans text-fg-muted">
+                                {TERMS.REAL_EXIT_VALUE}:
+                                <InfoTip term="REAL_EXIT_VALUE" />
+                              </span>
+                              <span
+                                className={`font-semibold ${
+                                  trapped
+                                    ? 'text-loss'
+                                    : impactPct >= 10
+                                      ? 'text-warn'
+                                      : 'text-gain'
+                                }`}
+                              >
+                                {formatUsd(displayRealExit)}
+                              </span>
+                            </div>
+                            <div className="flex items-center justify-between gap-3">
+                              <span className="inline-flex items-center gap-1 font-sans text-fg-muted">
+                                {TERMS.PRICE_IMPACT}:
+                                <InfoTip term="PRICE_IMPACT" />
+                              </span>
+                              {trapped && !token.routeFound ? (
+                                <span className="font-semibold text-loss">
+                                  No Route
+                                </span>
+                              ) : impactPct <= 0.05 ? (
+                                <span className="text-gain">0%</span>
+                              ) : (
+                                <span
+                                  className={`font-semibold ${
+                                    impactPct >= 20
+                                      ? 'text-loss'
+                                      : impactPct >= 5
+                                        ? 'text-warn'
+                                        : 'text-warn'
+                                  }`}
+                                >
+                                  Impact -{impactPct.toFixed(1)}%
+                                </span>
+                              )}
+                            </div>
+                            {haircutUsd > 0.01 ? (
+                              <div className="text-[11px] text-loss">
+                                Loss: -{formatUsd(haircutUsd)}
+                              </div>
+                            ) : null}
+                          </div>
+                        </td>
+
+                        {/* Column 3: Pool & Drain Status */}
+                        <td className="px-4 py-4 align-top">
+                          {token.primaryPool ? (
+                            <div className="space-y-1.5">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="font-medium text-fg">
+                                  {token.primaryPool.dex}
+                                </span>
+                                {onInspectDrain ? (
+                                  <button
+                                    type="button"
+                                    aria-expanded={isDrainExpanded}
+                                    onClick={() => {
+                                      if (isDrainExpanded && onCloseDrain) {
+                                        onCloseDrain();
+                                      } else {
+                                        onInspectDrain(token, token.primaryPool!);
+                                      }
+                                    }}
+                                    disabled={
+                                      inspectingPoolAddress ===
+                                      token.primaryPool.poolAddress
+                                    }
+                                    className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[11px] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 disabled:opacity-50 ${
+                                      isDrainExpanded
+                                        ? 'border-accent bg-accent/15 text-accent'
+                                        : 'border-border bg-surface-2 text-fg-muted hover:border-fg-subtle hover:text-fg'
+                                    }`}
+                                  >
+                                    <Radar
+                                      className="h-3 w-3 text-accent"
+                                      aria-hidden="true"
+                                    />
+                                    {inspectingPoolAddress ===
+                                    token.primaryPool.poolAddress
+                                      ? 'Checking...'
+                                      : 'Drain Radar'}
+                                  </button>
+                                ) : null}
+                              </div>
+
+                              <Address
+                                address={token.primaryPool.poolAddress}
+                                type="account"
+                                label={`${token.symbol} pool`}
+                              />
+
+                              <p className="num text-xs text-fg-muted">
+                                Liquidity: {formatUsd(token.primaryPool.reserveInUsd)}
+                              </p>
+
+                              {drained ? (
+                                <div className="flex flex-col items-start gap-1 pt-0.5">
+                                  <span className="inline-flex items-center gap-1 rounded border border-loss/50 bg-loss/15 px-2 py-0.5 text-xs font-semibold text-loss">
+                                    <Flame className="h-3.5 w-3.5" aria-hidden="true" />
+                                    Liquidity Drained
+                                  </span>
+                                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-loss">
+                                    {TERMS.RECENTLY_DRAINED}
+                                    {token.primaryPool.recentRemoveUsd > 0
+                                      ? ` (-${formatUsd(token.primaryPool.recentRemoveUsd)})`
+                                      : ''}
+                                    <InfoTip term="RECENTLY_DRAINED" />
+                                  </span>
+                                </div>
+                              ) : token.primaryPool.drainSeverity === 'WARNING' ? (
+                                <span className="inline-flex items-center gap-1 rounded border border-warn/45 bg-warn/10 px-2 py-0.5 text-[11px] font-medium text-warn">
+                                  <AlertTriangle className="h-3 w-3" aria-hidden="true" />
+                                  Thin Pool / Drain Risk
+                                </span>
+                              ) : token.primaryPool.status === 'Unknown' ? (
+                                <span className="inline-flex items-center rounded border border-border bg-surface-2 px-2 py-0.5 text-[11px] text-fg-muted">
+                                  Drain Status: Unknown
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center rounded border border-gain/40 bg-gain/10 px-2 py-0.5 text-[11px] text-gain">
+                                  Pool Healthy
+                                </span>
+                              )}
+                            </div>
+                          ) : (
+                            <div className="space-y-1">
+                              <span className="text-xs font-medium text-fg-muted">
+                                No Active Pool
+                              </span>
+                              <p className="text-[11px] text-fg-subtle">
+                                Drain Status: Unknown
+                              </p>
+                            </div>
+                          )}
+                        </td>
+
+                        {/* Column 4: Liquidity Status */}
+                        <td className="px-4 py-4 align-top">
+                          {trapped ? (
+                            <div className="flex flex-col items-start gap-1.5">
+                              <span className="inline-flex items-center gap-1 rounded border border-loss/50 bg-loss/15 px-2 py-0.5 text-xs font-semibold text-loss">
+                                <AlertOctagon className="h-3.5 w-3.5" aria-hidden="true" />
+                                {TERMS.TRAPPED}
+                                <InfoTip term="TRAPPED" />
+                              </span>
+                              <span className="num text-[11px] font-semibold text-loss">
+                                $0 Real Exit
+                              </span>
+                            </div>
+                          ) : token.status === 'HIGH_IMPACT' || impactPct >= 5 ? (
+                            <div className="flex flex-col items-start gap-1">
+                              <span className="inline-flex items-center gap-1 rounded border border-warn/45 bg-warn/10 px-2 py-0.5 text-xs font-semibold text-warn">
+                                <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
+                                High Impact
+                              </span>
+                              <span className="text-[11px] text-fg-muted">
+                                Split recommended
+                              </span>
+                            </div>
+                          ) : (
+                            <span className="inline-flex items-center rounded border border-gain/40 bg-gain/10 px-2 py-0.5 text-xs font-semibold text-gain">
+                              Liquid
+                            </span>
+                          )}
+                        </td>
+
+                        {/* Column 5: Actions */}
+                        <td className="px-4 py-4 text-right align-top sm:px-6">
+                          <div className="flex flex-col items-end gap-2">
+                            <div className="flex flex-wrap justify-end gap-2">
+                              <button
+                                type="button"
+                                onClick={() => onSelectSmartSplit(token)}
+                                disabled={actionsDisabled}
+                                title={
+                                  trapped
+                                    ? 'Blocked: Trapped / No Route'
+                                    : isUsdc
+                                      ? 'Already held in USDC'
+                                      : 'Simulate 1x / 4x / 10x Smart Split Exit'
+                                }
+                                className="inline-flex items-center gap-1.5 rounded-md border border-accent/50 bg-accent/15 px-3 py-1.5 text-xs font-semibold text-accent transition hover:bg-accent/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 disabled:cursor-not-allowed disabled:border-border disabled:bg-surface-2 disabled:text-fg-subtle"
+                              >
+                                <Scissors className="h-3.5 w-3.5" aria-hidden="true" />
+                                Smart Split
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => onSelectExitNow(token)}
+                                disabled={actionsDisabled}
+                                title={
+                                  trapped
+                                    ? 'Blocked: Trapped / No Route'
+                                    : isUsdc
+                                      ? 'Already held in USDC'
+                                      : 'Prepare 1x Exit Now swap transaction'
+                                }
+                                className="inline-flex items-center gap-1.5 rounded-md border border-warn/50 bg-warn/15 px-3 py-1.5 text-xs font-semibold text-warn transition hover:bg-warn/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-warn/60 disabled:cursor-not-allowed disabled:border-border disabled:bg-surface-2 disabled:text-fg-subtle"
+                              >
+                                <Zap className="h-3.5 w-3.5" aria-hidden="true" />
+                                Exit Now
+                              </button>
+                            </div>
+
+                            {trapped ? (
+                              <span className="text-[11px] text-loss">
+                                Swap blocked — no liquid route
+                              </span>
+                            ) : isUsdc ? (
+                              <span className="text-[11px] text-fg-subtle">
+                                Already USDC
+                              </span>
+                            ) : null}
+                          </div>
+                        </td>
+                      </tr>
+
+                      <AnimatePresence>
+                        {isDrainExpanded && drainInspection ? (
+                          <motion.tr
+                            key={`drain-${token.mint}`}
+                            initial={{ opacity: 0 }}
+                            animate={{ opacity: 1 }}
+                            exit={{ opacity: 0 }}
+                            transition={
+                              prefersReducedMotion
+                                ? { duration: 0.01 }
+                                : { duration: 0.15 }
+                            }
+                            className="bg-surface-2/40"
+                          >
+                            <td colSpan={5} className="px-4 py-3 sm:px-6">
+                              <DrainRadarDetailPanel
+                                drain={drainInspection}
+                                onClose={onCloseDrain}
+                                testId="drain-radar-detail"
+                              />
+                            </td>
+                          </motion.tr>
+                        ) : null}
+                      </AnimatePresence>
+                    </Fragment>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          {/* Mobile Stacked Cards (< md) */}
+          <div className="divide-y divide-border md:hidden">
+            {viewTokens.map((token) => {
               const trapped = isTokenTrapped(token);
               const isUsdc = token.mint === USDC_MINT;
               const drained = isPoolDrained(token.primaryPool);
@@ -181,267 +826,197 @@ export function TokenExitTable({
                 : 0;
               const displayRealExit = trapped ? 0 : token.realExitValueUsd;
               const actionsDisabled = trapped || isUsdc;
+              const isDrainExpanded = Boolean(
+                drainInspection &&
+                  token.primaryPool &&
+                  drainInspection.poolAddress ===
+                    token.primaryPool.poolAddress,
+              );
 
               return (
-                <tr
+                <article
                   key={token.mint}
-                  data-testid={`token-row-${token.mint}`}
-                  className={`transition hover:bg-slate-800/35 ${
-                    trapped
-                      ? 'bg-rose-950/15'
-                      : drained
-                        ? 'bg-orange-950/10'
-                        : ''
+                  data-testid={`token-card-${token.mint}`}
+                  className={`space-y-3 p-4 ${
+                    trapped ? 'bg-loss/5' : drained ? 'bg-warn/5' : ''
                   }`}
                 >
-                  {/* Column 1: Token & Balance */}
-                  <td className="px-4 py-4 align-top sm:px-6">
-                    <div className="flex items-start gap-3">
-                      <TokenAvatar
-                        symbol={token.symbol}
-                        logoUri={token.logoUri}
-                      />
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-start gap-2.5 min-w-0">
+                      <TokenAvatar symbol={token.symbol} logoUri={token.logoUri} />
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="font-semibold text-white">
+                          <span className="font-semibold text-fg">
                             {token.symbol}
                           </span>
                           {token.tokenProgram === 'token-2022' ? (
-                            <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-medium text-slate-300">
+                            <span className="rounded border border-border bg-surface-2 px-1.5 py-0.5 text-[10px] font-medium text-fg-muted">
                               Token-2022
                             </span>
                           ) : null}
                         </div>
-                        <p className="max-w-[180px] truncate text-xs text-slate-400">
-                          {token.name}
-                        </p>
-                        <p className="mt-1 font-mono text-xs text-slate-300">
+                        <p className="num text-xs text-fg-muted">
                           {formatTokenAmount(token.uiBalance)} {token.symbol}
                         </p>
+                        <Address
+                          address={token.mint}
+                          type="token"
+                          label={token.symbol}
+                        />
                       </div>
                     </div>
-                  </td>
 
-                  {/* Column 2: Paper vs. Exit */}
-                  <td className="px-4 py-4 align-top">
-                    <div className="space-y-1 font-mono text-xs">
-                      <div className="flex items-center justify-between gap-3">
-                        <span className="font-sans text-slate-400">
-                          Trên giấy:
+                    <div className="shrink-0 text-right">
+                      {trapped ? (
+                        <span className="inline-flex items-center gap-1 rounded border border-loss/50 bg-loss/15 px-2 py-0.5 text-[11px] font-semibold text-loss">
+                          {TERMS.TRAPPED}
                         </span>
-                        <span className="text-slate-200">
-                          {formatUsd(token.paperValueUsd)}
-                        </span>
-                      </div>
-                      <div className="flex items-center justify-between gap-3">
-                        <span className="font-sans text-slate-400">
-                          Bán được thật:
-                        </span>
-                        <span
-                          className={`font-semibold ${
-                            trapped
-                              ? 'text-rose-400'
-                              : impactPct >= 10
-                                ? 'text-orange-300'
-                                : 'text-emerald-400'
-                          }`}
-                        >
-                          {formatUsd(displayRealExit)}
-                        </span>
-                      </div>
-                      <div className="flex items-center justify-between gap-3">
-                        <span className="font-sans text-slate-400">
-                          Price Impact:
-                        </span>
-                        {trapped && !token.routeFound ? (
-                          <span className="font-semibold text-rose-400">
-                            No Route
-                          </span>
-                        ) : impactPct <= 0.05 ? (
-                          <span className="text-emerald-400">0%</span>
-                        ) : (
-                          <span
-                            className={`font-semibold ${
-                              impactPct >= 20
-                                ? 'text-rose-400'
-                                : impactPct >= 5
-                                  ? 'text-orange-400'
-                                  : 'text-amber-300'
-                            }`}
-                          >
-                            Impact -{impactPct.toFixed(1)}%
-                          </span>
-                        )}
-                      </div>
-                      {haircutUsd > 0.01 ? (
-                        <div className="text-[11px] text-rose-300/90">
-                          Loss: -{formatUsd(haircutUsd)}
-                        </div>
-                      ) : null}
-                    </div>
-                  </td>
-
-                  {/* Column 3: Pool & Drain Status */}
-                  <td className="px-4 py-4 align-top">
-                    {token.primaryPool ? (
-                      <div className="space-y-1.5">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="font-medium text-slate-100">
-                            {token.primaryPool.dex}
-                          </span>
-                          {onInspectDrain ? (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                onInspectDrain(token, token.primaryPool!)
-                              }
-                              disabled={
-                                inspectingPoolAddress ===
-                                token.primaryPool.poolAddress
-                              }
-                              className="inline-flex items-center gap-1 rounded border border-slate-700 bg-slate-800/80 px-1.5 py-0.5 text-[11px] text-slate-300 transition hover:border-slate-500 hover:text-white disabled:opacity-50"
-                            >
-                              <Radar className="h-3 w-3 text-emerald-400" />
-                              {inspectingPoolAddress ===
-                              token.primaryPool.poolAddress
-                                ? 'Checking...'
-                                : 'Drain Radar'}
-                            </button>
-                          ) : null}
-                        </div>
-
-                        <p className="font-mono text-xs text-slate-400">
-                          Liquidity: {formatUsd(token.primaryPool.reserveInUsd)}
-                        </p>
-
-                        {drained ? (
-                          <div className="flex flex-col items-start gap-1 pt-0.5">
-                            <span className="inline-flex items-center gap-1 rounded-full border border-rose-500/50 bg-rose-500/20 px-2.5 py-0.5 text-xs font-semibold text-rose-200">
-                              <Flame className="h-3.5 w-3.5 text-rose-400" />
-                              Liquidity Drained
-                            </span>
-                            <span className="text-[11px] font-medium text-rose-300">
-                              Rút thanh khoản gần đây
-                              {token.primaryPool.recentRemoveUsd > 0
-                                ? ` (-${formatUsd(token.primaryPool.recentRemoveUsd)})`
-                                : ''}
-                            </span>
-                          </div>
-                        ) : token.primaryPool.drainSeverity === 'WARNING' ? (
-                          <span className="inline-flex items-center gap-1 rounded-full border border-orange-500/40 bg-orange-500/15 px-2 py-0.5 text-[11px] font-medium text-orange-300">
-                            <AlertTriangle className="h-3 w-3" />
-                            Thin Pool / Drain Risk
-                          </span>
-                        ) : token.primaryPool.status === 'Unknown' ? (
-                          <span className="inline-flex items-center rounded-full border border-slate-700 bg-slate-800/70 px-2 py-0.5 text-[11px] text-slate-400">
-                            Drain Status: Unknown
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] text-emerald-300">
-                            Pool Healthy
-                          </span>
-                        )}
-                      </div>
-                    ) : (
-                      <div className="space-y-1">
-                        <span className="text-xs font-medium text-slate-400">
-                          No Active Pool
-                        </span>
-                        <p className="text-[11px] text-slate-500">
-                          Drain Status: Unknown
-                        </p>
-                      </div>
-                    )}
-                  </td>
-
-                  {/* Column 4: Liquidity Status */}
-                  <td className="px-4 py-4 align-top">
-                    {trapped ? (
-                      <div className="flex flex-col items-start gap-1.5">
-                        <span className="inline-flex items-center gap-1 rounded-full border border-rose-500/55 bg-rose-500/20 px-2.5 py-0.5 text-xs font-semibold text-rose-200">
-                          <AlertOctagon className="h-3.5 w-3.5 text-rose-400" />
-                          Trapped / No Route
-                        </span>
-                        <span className="rounded border border-rose-500/35 bg-rose-950/60 px-2 py-0.5 text-[11px] font-medium text-rose-300">
-                          Kẹt thanh khoản
-                        </span>
-                        <span className="font-mono text-[11px] font-semibold text-rose-300">
-                          $0 Real Exit
-                        </span>
-                      </div>
-                    ) : token.status === 'HIGH_IMPACT' || impactPct >= 5 ? (
-                      <div className="flex flex-col items-start gap-1">
-                        <span className="inline-flex items-center gap-1 rounded-full border border-orange-500/45 bg-orange-500/15 px-2.5 py-0.5 text-xs font-semibold text-orange-200">
-                          <AlertTriangle className="h-3.5 w-3.5 text-orange-400" />
+                      ) : token.status === 'HIGH_IMPACT' || impactPct >= 5 ? (
+                        <span className="inline-flex items-center gap-1 rounded border border-warn/45 bg-warn/10 px-2 py-0.5 text-[11px] font-semibold text-warn">
                           High Impact
                         </span>
-                        <span className="text-[11px] text-slate-400">
-                          Split recommended
+                      ) : (
+                        <span className="inline-flex items-center rounded border border-gain/40 bg-gain/10 px-2 py-0.5 text-[11px] font-semibold text-gain">
+                          Liquid
                         </span>
-                      </div>
-                    ) : (
-                      <span className="inline-flex items-center rounded-full border border-emerald-500/35 bg-emerald-500/15 px-2.5 py-0.5 text-xs font-semibold text-emerald-300">
-                        Liquid
-                      </span>
-                    )}
-                  </td>
+                      )}
+                    </div>
+                  </div>
 
-                  {/* Column 5: Actions */}
-                  <td className="px-4 py-4 text-right align-top sm:px-6">
-                    <div className="flex flex-col items-end gap-2">
-                      <div className="flex flex-wrap justify-end gap-2">
+                  {/* Paper -> Real Exit & Haircut */}
+                  <div className="num grid grid-cols-3 gap-2 rounded-lg border border-border bg-bg p-2.5 text-xs">
+                    <div>
+                      <p className="font-sans text-[10px] uppercase text-fg-subtle">
+                        {TERMS.PAPER_VALUE}
+                      </p>
+                      <p className="font-semibold text-fg">
+                        {formatUsd(token.paperValueUsd)}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="font-sans text-[10px] uppercase text-fg-subtle">
+                        {TERMS.REAL_EXIT_VALUE}
+                      </p>
+                      <p
+                        className={`font-semibold ${
+                          trapped
+                            ? 'text-loss'
+                            : impactPct >= 10
+                              ? 'text-warn'
+                              : 'text-gain'
+                        }`}
+                      >
+                        {formatUsd(displayRealExit)}
+                      </p>
+                    </div>
+                    <div>
+                      <p className="font-sans text-[10px] uppercase text-fg-subtle">
+                        Haircut
+                      </p>
+                      <p
+                        className={`font-semibold ${
+                          haircutUsd > 0.01 ? 'text-loss' : 'text-fg-muted'
+                        }`}
+                      >
+                        {haircutUsd > 0.01 ? `-${formatUsd(haircutUsd)}` : '$0'}
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Pool & Drain indicator */}
+                  {token.primaryPool ? (
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-medium text-fg">
+                          {token.primaryPool.dex}
+                        </span>
+                        <span className="num text-fg-muted">
+                          {formatUsd(token.primaryPool.reserveInUsd)}
+                        </span>
+                        {drained ? (
+                          <span className="inline-flex items-center gap-1 rounded border border-loss/50 bg-loss/15 px-1.5 py-0.5 text-[11px] font-semibold text-loss">
+                            <Flame className="h-3 w-3" aria-hidden="true" />
+                            Liquidity Drained
+                          </span>
+                        ) : null}
+                      </div>
+                      {onInspectDrain ? (
                         <button
                           type="button"
-                          onClick={() => onSelectSmartSplit(token)}
-                          disabled={actionsDisabled}
-                          title={
-                            trapped
-                              ? 'Blocked: Trapped / No Route'
-                              : isUsdc
-                                ? 'Already held in USDC'
-                                : 'Simulate 1x / 4x / 10x Smart Split Exit'
-                          }
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-xs font-semibold text-emerald-200 transition hover:bg-emerald-500/25 disabled:cursor-not-allowed disabled:border-slate-700 disabled:bg-slate-800/60 disabled:text-slate-500"
+                          onClick={() => {
+                            if (isDrainExpanded && onCloseDrain) {
+                              onCloseDrain();
+                            } else {
+                              onInspectDrain(token, token.primaryPool!);
+                            }
+                          }}
+                          className="inline-flex items-center gap-1 rounded border border-border bg-surface-2 px-2 py-1 text-[11px] text-fg-muted"
                         >
-                          <Scissors className="h-3.5 w-3.5" />
-                          Smart Split
+                          <Radar className="h-3 w-3 text-accent" aria-hidden="true" />
+                          Drain Radar
                         </button>
-
-                        <button
-                          type="button"
-                          onClick={() => onSelectExitNow(token)}
-                          disabled={actionsDisabled}
-                          title={
-                            trapped
-                              ? 'Blocked: Trapped / No Route'
-                              : isUsdc
-                                ? 'Already held in USDC'
-                                : 'Prepare 1x Exit Now swap transaction'
-                          }
-                          className="inline-flex items-center gap-1.5 rounded-lg border border-orange-500/40 bg-orange-500/15 px-3 py-1.5 text-xs font-semibold text-orange-200 transition hover:bg-orange-500/25 disabled:cursor-not-allowed disabled:border-slate-700 disabled:bg-slate-800/60 disabled:text-slate-500"
-                        >
-                          <Zap className="h-3.5 w-3.5" />
-                          Exit Now
-                        </button>
-                      </div>
-
-                      {trapped ? (
-                        <span className="text-[11px] text-rose-400/90">
-                          Swap blocked — no liquid route
-                        </span>
-                      ) : isUsdc ? (
-                        <span className="text-[11px] text-slate-400">
-                          Already USDC
-                        </span>
                       ) : null}
                     </div>
-                  </td>
-                </tr>
+                  ) : null}
+
+                  <AnimatePresence initial={false}>
+                    {isDrainExpanded && drainInspection ? (
+                      <motion.div
+                        key={drainInspection.poolAddress}
+                        initial={
+                          instantMotion
+                            ? { opacity: 0 }
+                            : { opacity: 0, height: 0 }
+                        }
+                        animate={
+                          instantMotion
+                            ? { opacity: 1 }
+                            : { opacity: 1, height: 'auto' }
+                        }
+                        exit={
+                          instantMotion
+                            ? { opacity: 0 }
+                            : { opacity: 0, height: 0 }
+                        }
+                        transition={{ duration: instantMotion ? 0.01 : 0.18 }}
+                        className="overflow-hidden"
+                      >
+                        <DrainRadarDetailPanel
+                          drain={drainInspection}
+                          onClose={onCloseDrain}
+                          testId="drain-radar-detail-mobile"
+                        />
+                      </motion.div>
+                    ) : null}
+                  </AnimatePresence>
+
+                  {/* Actions */}
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => onSelectSmartSplit(token)}
+                      disabled={actionsDisabled}
+                      className="inline-flex items-center justify-center gap-1.5 rounded-md border border-accent/50 bg-accent/15 px-3 py-2 text-xs font-semibold text-accent transition hover:bg-accent/25 disabled:cursor-not-allowed disabled:border-border disabled:bg-surface-2 disabled:text-fg-subtle"
+                    >
+                      <Scissors className="h-3.5 w-3.5" aria-hidden="true" />
+                      Smart Split
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onSelectExitNow(token)}
+                      disabled={actionsDisabled}
+                      className="inline-flex items-center justify-center gap-1.5 rounded-md border border-warn/50 bg-warn/15 px-3 py-2 text-xs font-semibold text-warn transition hover:bg-warn/25 disabled:cursor-not-allowed disabled:border-border disabled:bg-surface-2 disabled:text-fg-subtle"
+                    >
+                      <Zap className="h-3.5 w-3.5" aria-hidden="true" />
+                      Exit Now
+                    </button>
+                  </div>
+                </article>
               );
             })}
-          </tbody>
-        </table>
-      </div>
+          </div>
+        </>
+      )}
     </section>
   );
 }

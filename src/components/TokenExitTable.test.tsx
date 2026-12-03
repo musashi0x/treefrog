@@ -1,5 +1,5 @@
 import { describe, expect, it, mock } from 'bun:test';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { type TokenExitBreakdown, USDC_MINT } from '@/lib/types';
 import { TokenExitTable } from '@/components/TokenExitTable';
 
@@ -49,7 +49,7 @@ const DRAINED_MEME: TokenExitBreakdown = {
     drainSeverity: 'CRITICAL',
     recentRemoveUsd: 18500,
     detectionMethod: 'liquidity_events',
-    summaryLabel: 'Rút thanh khoản gần đây',
+    summaryLabel: 'Recently Drained',
   },
 };
 
@@ -113,7 +113,7 @@ describe('TokenExitTable', () => {
     );
   });
 
-  it('displays Liquidity Drained, Rút thanh khoản gần đây, DEX, and pool liquidity', () => {
+  it('displays Liquidity Drained, Recently Drained, DEX, and pool liquidity', () => {
     render(
       <TokenExitTable
         tokens={[DRAINED_MEME]}
@@ -126,11 +126,11 @@ describe('TokenExitTable', () => {
     expect(within(row).getByText('PumpSwap')).toBeTruthy();
     expect(within(row).getByText('Liquidity: $12,000')).toBeTruthy();
     expect(within(row).getByText('Liquidity Drained')).toBeTruthy();
-    expect(within(row).getByText(/Rút thanh khoản gần đây/)).toBeTruthy();
+    expect(within(row).getByText(/Recently Drained/)).toBeTruthy();
     expect(within(row).getByText('Impact -58.4%')).toBeTruthy();
   });
 
-  it('never hides trapped tokens, renders Trapped / No Route + Kẹt thanh khoản + $0 Real Exit, and disables swaps', () => {
+  it('never hides trapped tokens, renders Trapped / No Route + $0 Real Exit, and disables swaps', () => {
     const onSmartSplit = mock(() => {});
     const onExitNow = mock(() => {});
 
@@ -144,7 +144,6 @@ describe('TokenExitTable', () => {
 
     const row = screen.getByTestId(`token-row-${TRAPPED_TOKEN.mint}`);
     expect(within(row).getByText('Trapped / No Route')).toBeTruthy();
-    expect(within(row).getByText('Kẹt thanh khoản')).toBeTruthy();
     expect(within(row).getByText('$0 Real Exit')).toBeTruthy();
 
     const splitBtn = within(row).getByRole('button', {
@@ -212,5 +211,167 @@ describe('TokenExitTable', () => {
     expect(
       screen.getByText('No fungible tokens found in this wallet'),
     ).toBeTruthy();
+  });
+
+  it('filters tokens by chip counts and resets from no-match state', () => {
+    const { rerender } = render(
+      <TokenExitTable
+        tokens={[LIQUID_USDC, DRAINED_MEME, TRAPPED_TOKEN]}
+        onSelectSmartSplit={() => {}}
+        onSelectExitNow={() => {}}
+      />,
+    );
+
+    expect(screen.getByTestId('filter-chip-all').textContent).toContain('3');
+    expect(screen.getByTestId('filter-chip-trapped').textContent).toContain('1');
+    expect(screen.getByTestId('filter-chip-drained').textContent).toContain('1');
+    expect(screen.getByTestId('filter-chip-healthy').textContent).toContain('1');
+
+    fireEvent.click(screen.getByTestId('filter-chip-trapped'));
+    let rows = screen.getAllByTestId(/^token-row-/);
+    expect(rows.length).toBe(1);
+    expect(rows[0].getAttribute('data-testid')).toBe(
+      `token-row-${TRAPPED_TOKEN.mint}`,
+    );
+
+    fireEvent.click(screen.getByTestId('filter-chip-drained'));
+    rows = screen.getAllByTestId(/^token-row-/);
+    expect(rows.length).toBe(1);
+    expect(rows[0].getAttribute('data-testid')).toBe(
+      `token-row-${DRAINED_MEME.mint}`,
+    );
+
+    // No-match state when filtering to drained on a wallet with only healthy tokens
+    rerender(
+      <TokenExitTable
+        tokens={[LIQUID_USDC]}
+        onSelectSmartSplit={() => {}}
+        onSelectExitNow={() => {}}
+      />,
+    );
+    fireEvent.click(screen.getByTestId('filter-chip-drained'));
+    expect(screen.getByTestId('filter-empty-state')).toBeTruthy();
+
+    fireEvent.click(screen.getByTestId('filter-empty-reset'));
+    expect(screen.getByTestId(`token-row-${LIQUID_USDC.mint}`)).toBeTruthy();
+  });
+
+  it('toggles sort direction on Price Impact header and exposes aria-sort', () => {
+    render(
+      <TokenExitTable
+        tokens={[LIQUID_USDC, DRAINED_MEME, TRAPPED_TOKEN]}
+        onSelectSmartSplit={() => {}}
+        onSelectExitNow={() => {}}
+      />,
+    );
+
+    const priceImpactBtn = screen.getByRole('button', {
+      name: /^Price Impact$/,
+    });
+    const colHeader = priceImpactBtn.closest('th');
+    expect(colHeader).toBeTruthy();
+
+    // First click -> descending (0.99 TRAP -> 0.584 MEME -> 0 USDC)
+    fireEvent.click(priceImpactBtn);
+    expect(colHeader?.getAttribute('aria-sort')).toBe('descending');
+    let rows = screen.getAllByTestId(/^token-row-/);
+    expect(rows[0].getAttribute('data-testid')).toBe(
+      `token-row-${TRAPPED_TOKEN.mint}`,
+    );
+    expect(rows[2].getAttribute('data-testid')).toBe(
+      `token-row-${LIQUID_USDC.mint}`,
+    );
+
+    // Second click -> ascending (0 USDC -> 0.584 MEME -> 0.99 TRAP)
+    fireEvent.click(priceImpactBtn);
+    expect(colHeader?.getAttribute('aria-sort')).toBe('ascending');
+    rows = screen.getAllByTestId(/^token-row-/);
+    expect(rows[0].getAttribute('data-testid')).toBe(
+      `token-row-${LIQUID_USDC.mint}`,
+    );
+    expect(rows[2].getAttribute('data-testid')).toBe(
+      `token-row-${TRAPPED_TOKEN.mint}`,
+    );
+  });
+
+  it('renders mobile stacked cards with trapped/drained badges and action buttons', () => {
+    render(
+      <TokenExitTable
+        tokens={[DRAINED_MEME, TRAPPED_TOKEN]}
+        onSelectSmartSplit={() => {}}
+        onSelectExitNow={() => {}}
+      />,
+    );
+
+    const drainedCard = screen.getByTestId(`token-card-${DRAINED_MEME.mint}`);
+    expect(within(drainedCard).getByText('Liquidity Drained')).toBeTruthy();
+    expect(
+      within(drainedCard).getByRole('button', { name: 'Smart Split' }),
+    ).toBeTruthy();
+    expect(
+      within(drainedCard).getByRole('button', { name: 'Exit Now' }),
+    ).toBeTruthy();
+
+    const trappedCard = screen.getByTestId(`token-card-${TRAPPED_TOKEN.mint}`);
+    expect(within(trappedCard).getByText('Trapped / No Route')).toBeTruthy();
+    const trappedSplit = within(trappedCard).getByRole('button', {
+      name: 'Smart Split',
+    }) as HTMLButtonElement;
+    expect(trappedSplit.disabled).toBe(true);
+  });
+
+  it('expands inline Drain Radar detail under matching row and collapses on close', async () => {
+    const onCloseDrain = mock(() => {});
+    const drainDetail = {
+      poolAddress: DRAINED_MEME.primaryPool!.poolAddress,
+      dex: 'PumpSwap',
+      status: 'Liquidity Drained' as const,
+      isDrained: true,
+      drainSeverity: 'CRITICAL' as const,
+      detectionMethod: 'liquidity_events' as const,
+      reserveInUsd: 12000,
+      reserveUsd: 12000,
+      volume24hUsd: 45000,
+      recentRemoveCount: 3,
+      recentRemoveTotalUsd: 18500,
+      events: [],
+      cacheHit: false,
+      checkedAt: '2026-12-03T00:00:00.000Z',
+    };
+
+    const { rerender } = render(
+      <TokenExitTable
+        tokens={[DRAINED_MEME]}
+        onSelectSmartSplit={() => {}}
+        onSelectExitNow={() => {}}
+        drainInspection={drainDetail}
+        onCloseDrain={onCloseDrain}
+      />,
+    );
+
+    const detail = screen.getByTestId('drain-radar-detail');
+    expect(detail.textContent).toContain('$12,000');
+    expect(detail.textContent).toContain('$45,000');
+    expect(detail.textContent).toContain('3 ($18,500)');
+    expect(detail.textContent).toContain('liquidity_events');
+
+    const closeButtons = screen.getAllByRole('button', {
+      name: 'Close drain radar detail',
+    });
+    fireEvent.click(closeButtons[0]);
+    expect(onCloseDrain).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <TokenExitTable
+        tokens={[DRAINED_MEME]}
+        onSelectSmartSplit={() => {}}
+        onSelectExitNow={() => {}}
+        drainInspection={null}
+        onCloseDrain={onCloseDrain}
+      />,
+    );
+    await waitFor(() => {
+      expect(screen.queryByTestId('drain-radar-detail')).toBeNull();
+    });
   });
 });

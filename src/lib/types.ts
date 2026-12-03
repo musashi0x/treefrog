@@ -74,6 +74,43 @@ export type TokenLiquidityStatus =
   | 'HIGH_IMPACT'
   | 'ILLIQUID_TRAPPED';
 
+export type ExitRiskLevel = 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
+export type PriceCollapseSeverity = 'NONE' | 'WARNING' | 'CRITICAL';
+
+export interface CoinGeckoTokenSecurity {
+  gtScore?: number;
+  holderCount?: number;
+  top10HolderPct?: number;
+  mintAuthorityActive?: boolean;
+  freezeAuthorityActive?: boolean;
+  source: 'coingecko_token_info';
+}
+
+export interface ExitRiskFactor {
+  id:
+    | 'gt_score'
+    | 'top_holders'
+    | 'mint_authority'
+    | 'freeze_authority'
+    | 'pool_drain'
+    | 'price_collapse'
+    | 'liquidity_depth';
+  label: string;
+  detail: string;
+  points: number;
+  maxPoints: number;
+  severity: 'ok' | 'warn' | 'danger';
+}
+
+export interface ExitRiskAssessment {
+  score: number;
+  level: ExitRiskLevel;
+  label: string;
+  provider: 'CoinGecko';
+  factors: ExitRiskFactor[];
+  security?: CoinGeckoTokenSecurity;
+}
+
 export type PortfolioDataSource = 'live' | 'demo_fallback';
 export type TokenPriceSource = 'coingecko' | 'helius' | 'none';
 
@@ -109,8 +146,13 @@ export interface PoolDrainSummary {
   recentRemoveUsd: number;
   detectionMethod: DrainDetectionMethod | 'reserve_heuristic';
   summaryLabel?: string;
+  baselineReserveInUsd?: number;
+  reserveDropPct?: number;
   poolCreatedAt?: string;
   priceChange24hPct?: number;
+  isPriceCollapsed?: boolean;
+  priceCollapseSeverity?: PriceCollapseSeverity;
+  priceDrop24hPct?: number;
   txns24hBuys?: number;
   txns24hSells?: number;
   fdvUsd?: number;
@@ -173,6 +215,7 @@ export interface TokenExitBreakdown {
   statusLabel: string;
   primaryPool?: PoolDrainSummary;
   quoteTrace?: TokenQuoteTrace;
+  exitRisk?: ExitRiskAssessment;
 }
 
 export interface PortfolioExitValueResponse {
@@ -219,6 +262,9 @@ export interface DrainRadarResponse {
   dataSource?: PortfolioDataSource;
   poolCreatedAt?: string;
   priceChange24hPct?: number;
+  isPriceCollapsed?: boolean;
+  priceCollapseSeverity?: PriceCollapseSeverity;
+  priceDrop24hPct?: number;
   txns24hBuys?: number;
   txns24hSells?: number;
   fdvUsd?: number;
@@ -234,6 +280,8 @@ export interface SmartSplitRequest {
   poolAddress?: string;
   volume24hUsd: number;
   reserveInUsd?: number;
+  priceChange24hPct?: number;
+  isDrained?: boolean;
 }
 
 export interface SmartSplitOption {
@@ -247,6 +295,20 @@ export interface SmartSplitOption {
   intervalMinutes: number;
   savingsUsdVsSingle: number;
   routeAvailable: boolean;
+  totalWindowMinutes?: number;
+  timeRiskCostUsd?: number;
+  netExpectedOutUsd?: number;
+  netSavingsUsdVsSingle?: number;
+}
+
+export interface SmartSplitTimeRiskSummary {
+  provider: 'CoinGecko';
+  candlesAnalyzed: number;
+  hourlyDriftPct: number;
+  hourlyVolatilityPct: number;
+  isDrainedPool: boolean;
+  verdict: 'EXIT_NOW' | 'SPLIT_4X' | 'SPLIT_10X';
+  reason: string;
 }
 
 export interface SmartSplitResponse {
@@ -256,6 +318,7 @@ export interface SmartSplitResponse {
   recommendedSplits: 1 | 4 | 10;
   options: [SmartSplitOption, SmartSplitOption, SmartSplitOption];
   curve?: ExitCurvePoint[];
+  timeRisk?: SmartSplitTimeRiskSummary;
   cacheHit?: boolean;
 }
 

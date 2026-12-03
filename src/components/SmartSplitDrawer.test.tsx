@@ -536,4 +536,93 @@ describe('SmartSplitDrawer', () => {
     expect(curveChart.textContent).toContain('Exit-Size Price Impact Curve');
     expect(curveChart.textContent).toContain('25% chunk');
   });
+
+  it('renders CoinGecko OHLCV Time-Risk verdict banner and decay warning when EXIT_NOW is recommended', async () => {
+    globalThis.fetch = (async () =>
+      new Response(
+        JSON.stringify({
+          inputMint: SAMPLE_TOKEN.mint,
+          paperValueUsd: 10000,
+          volume24hUsd: 20000,
+          recommendedSplits: 1,
+          timeRisk: {
+            provider: 'CoinGecko',
+            candlesAnalyzed: 15,
+            hourlyDriftPct: -5.29,
+            hourlyVolatilityPct: 3.1,
+            isDrainedPool: false,
+            verdict: 'EXIT_NOW',
+            reason:
+              "Don't split — exit now: expected decay over 9h ($1,900) exceeds slippage saved ($1,000).",
+          },
+          options: [
+            {
+              splits: 1,
+              splitPct: 100,
+              chunkRawAmount: '1000000000000',
+              chunkUsdPaper: 10000,
+              perChunkExpectedOutUsd: 4100,
+              totalExpectedOutUsd: 4100,
+              estimatedPriceImpactPct: 0.59,
+              intervalMinutes: 0,
+              savingsUsdVsSingle: 0,
+              routeAvailable: true,
+              totalWindowMinutes: 0,
+              timeRiskCostUsd: 0,
+              netExpectedOutUsd: 4100,
+              netSavingsUsdVsSingle: 0,
+            },
+            {
+              splits: 4,
+              splitPct: 25,
+              chunkRawAmount: '250000000000',
+              chunkUsdPaper: 2500,
+              perChunkExpectedOutUsd: 1212.5,
+              totalExpectedOutUsd: 4850,
+              estimatedPriceImpactPct: 0.24,
+              intervalMinutes: 60,
+              savingsUsdVsSingle: 750,
+              routeAvailable: true,
+              totalWindowMinutes: 180,
+              timeRiskCostUsd: 920,
+              netExpectedOutUsd: 3930,
+              netSavingsUsdVsSingle: -170,
+            },
+            {
+              splits: 10,
+              splitPct: 10,
+              chunkRawAmount: '100000000000',
+              chunkUsdPaper: 1000,
+              perChunkExpectedOutUsd: 510,
+              totalExpectedOutUsd: 5100,
+              estimatedPriceImpactPct: 0.12,
+              intervalMinutes: 60,
+              savingsUsdVsSingle: 1000,
+              routeAvailable: true,
+              totalWindowMinutes: 540,
+              timeRiskCostUsd: 1900,
+              netExpectedOutUsd: 3200,
+              netSavingsUsdVsSingle: -900,
+            },
+          ],
+        } satisfies SmartSplitResponse),
+        { status: 200 },
+      )) as unknown as typeof fetch;
+
+    renderWithWallet(
+      <SmartSplitDrawer
+        token={SAMPLE_TOKEN}
+        mode="smart-split"
+        onClose={() => {}}
+      />,
+    );
+
+    const verdict = await screen.findByTestId('time-risk-verdict');
+    expect(verdict.textContent).toContain('Exit Now Recommended');
+    expect(verdict.textContent).toContain('Powered by CoinGecko OHLCV');
+    expect(verdict.textContent).toContain("Don't split — exit now");
+    expect(screen.getByTestId('savings-10x').textContent).toContain(
+      'decay > slippage',
+    );
+  });
 });

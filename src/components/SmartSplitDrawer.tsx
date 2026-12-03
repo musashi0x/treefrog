@@ -166,6 +166,8 @@ export function SmartSplitDrawer({
         poolAddress: token.primaryPool?.poolAddress,
         volume24hUsd: token.primaryPool?.volume24hUsd ?? 0,
         reserveInUsd: token.primaryPool?.reserveInUsd,
+        priceChange24hPct: token.primaryPool?.priceChange24hPct,
+        isDrained: token.primaryPool?.isDrained,
       }),
     })
       .then(async (res) => {
@@ -518,12 +520,86 @@ export function SmartSplitDrawer({
                     paperValueUsd={simulation.paperValueUsd}
                   />
                 ) : null}
+
+                {simulation.timeRisk ? (
+                  <div
+                    data-testid="time-risk-verdict"
+                    className={`mb-3 rounded-xl border p-3.5 text-xs ${
+                      simulation.timeRisk.verdict === 'EXIT_NOW'
+                        ? 'border-loss/40 bg-loss/10'
+                        : 'border-accent/35 bg-accent/10'
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        {simulation.timeRisk.verdict === 'EXIT_NOW' ? (
+                          <Zap
+                            className="h-4 w-4 shrink-0 text-loss"
+                            aria-hidden="true"
+                          />
+                        ) : (
+                          <Scissors
+                            className="h-4 w-4 shrink-0 text-accent"
+                            aria-hidden="true"
+                          />
+                        )}
+                        <span className="font-semibold text-fg">
+                          {simulation.timeRisk.verdict === 'EXIT_NOW'
+                            ? 'Exit Now Recommended'
+                            : simulation.timeRisk.verdict === 'SPLIT_4X'
+                              ? 'Split 4x Recommended'
+                              : 'Split 10x Recommended'}
+                        </span>
+                      </div>
+                      <span className="rounded border border-border bg-surface-2 px-1.5 py-0.5 text-[10px] font-medium text-fg-muted">
+                        Powered by CoinGecko OHLCV
+                      </span>
+                    </div>
+                    <p className="mt-1.5 leading-relaxed text-fg">
+                      {simulation.timeRisk.reason}
+                    </p>
+                    <div className="num mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-fg-muted">
+                      <span>
+                        Drift{' '}
+                        <strong
+                          className={
+                            simulation.timeRisk.hourlyDriftPct < 0
+                              ? 'text-loss'
+                              : 'text-gain'
+                          }
+                        >
+                          {simulation.timeRisk.hourlyDriftPct >= 0 ? '+' : ''}
+                          {simulation.timeRisk.hourlyDriftPct.toFixed(1)}%/hr
+                        </strong>
+                      </span>
+                      <span>
+                        Vol{' '}
+                        <strong className="text-fg">
+                          {simulation.timeRisk.hourlyVolatilityPct.toFixed(1)}%/hr
+                        </strong>
+                      </span>
+                      {simulation.timeRisk.isDrainedPool ? (
+                        <span className="font-medium text-loss">
+                          Active LP drain penalty
+                        </span>
+                      ) : null}
+                    </div>
+                  </div>
+                ) : null}
+
                 <div className="grid gap-3 sm:grid-cols-3">
                 {simulation.options.map((opt) => {
                   const isSelected = selectedSplits === opt.splits;
                   const isRecommended =
                     simulation.recommendedSplits === opt.splits;
                   const impactPct = opt.estimatedPriceImpactPct * 100;
+                  const hasTimeRisk =
+                    (opt.timeRiskCostUsd ?? 0) > 0 &&
+                    opt.netExpectedOutUsd !== undefined;
+                  const headlineUsd = hasTimeRisk
+                    ? opt.netExpectedOutUsd!
+                    : opt.totalExpectedOutUsd;
+                  const netSavings = opt.netSavingsUsdVsSingle ?? 0;
 
                   return (
                     <button
@@ -551,9 +627,26 @@ export function SmartSplitDrawer({
 
                         <div className="num mt-3 text-2xl font-bold text-gain">
                           {opt.routeAvailable
-                            ? formatUsd(opt.totalExpectedOutUsd)
+                            ? formatUsd(headlineUsd)
                             : '$0 Real Exit'}
                         </div>
+
+                        {hasTimeRisk && opt.routeAvailable ? (
+                          <div className="mt-1.5 space-y-1 rounded-md border border-border/70 bg-surface px-2 py-1.5 text-[11px]">
+                            <div className="flex items-center justify-between text-fg-muted">
+                              <span>Raw quote</span>
+                              <span className="num text-fg">
+                                {formatUsd(opt.totalExpectedOutUsd)}
+                              </span>
+                            </div>
+                            <div className="flex items-center justify-between text-fg-muted">
+                              <span>Time risk</span>
+                              <span className="num font-semibold text-loss">
+                                -{formatUsd(opt.timeRiskCostUsd!)}
+                              </span>
+                            </div>
+                          </div>
+                        ) : null}
 
                         <div className="mt-1.5 flex items-center justify-between text-xs">
                           <span className="text-fg-muted">
@@ -593,6 +686,26 @@ export function SmartSplitDrawer({
                           <span className="text-xs font-semibold text-loss">
                             {TERMS.TRAPPED}
                           </span>
+                        ) : hasTimeRisk ? (
+                          netSavings > 0 ? (
+                            <span
+                              data-testid={`savings-${opt.splits}x`}
+                              className="num inline-flex items-center rounded border border-gain/40 bg-gain/15 px-2 py-0.5 text-xs font-semibold text-gain"
+                            >
+                              +{formatUsd(netSavings)} net saved vs 1x
+                            </span>
+                          ) : netSavings < 0 ? (
+                            <span
+                              data-testid={`savings-${opt.splits}x`}
+                              className="num inline-flex items-center rounded border border-loss/40 bg-loss/10 px-2 py-0.5 text-[11px] font-semibold text-loss"
+                            >
+                              {formatUsd(netSavings)} net vs 1x (decay &gt; slippage)
+                            </span>
+                          ) : (
+                            <span className="text-xs text-fg-subtle">
+                              No net savings vs 1x
+                            </span>
+                          )
                         ) : opt.savingsUsdVsSingle > 0 ? (
                           <span
                             data-testid={`savings-${opt.splits}x`}

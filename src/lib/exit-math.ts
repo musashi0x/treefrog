@@ -3,14 +3,21 @@ import {
   SOL_MINT,
   TRAPPED_PRICE_IMPACT_THRESHOLD,
   USDC_MINT,
+  type CoinGeckoTokenSecurity,
   type DrainRadarResponse,
   type ExitCurvePoint,
+  type ExitRiskAssessment,
+  type ExitRiskFactor,
+  type ExitRiskLevel,
+  type OhlcvCandle,
   type PoolDrainSummary,
   type PortfolioDataSource,
   type PortfolioExitValueResponse,
   type PortfolioScanTrace,
+  type PriceCollapseSeverity,
   type SmartSplitOption,
   type SmartSplitResponse,
+  type SmartSplitTimeRiskSummary,
   type SwapRouteHop,
   type TokenExitBreakdown,
   type TokenLiquidityStatus,
@@ -41,6 +48,7 @@ export interface TokenExitValuationInput {
   priceSource?: TokenPriceSource;
   quote?: TokenExitQuoteInput;
   primaryPool?: PoolDrainSummary;
+  security?: CoinGeckoTokenSecurity | null;
 }
 
 export interface SmartSplitQuoteSample {
@@ -226,6 +234,17 @@ export function valuateTokenExit(
     realExitValueUsd,
   );
 
+  const exitRisk =
+    input.mint === USDC_MINT || input.mint === SOL_MINT
+      ? undefined
+      : computeExitRiskAssessment({
+          security: input.security ?? undefined,
+          primaryPool: input.primaryPool,
+          status,
+          routeFound,
+          priceImpactPct,
+        });
+
   return {
     mint: input.mint,
     symbol: input.symbol,
@@ -247,6 +266,189 @@ export function valuateTokenExit(
     statusLabel,
     primaryPool: input.primaryPool,
     quoteTrace,
+    ...(exitRisk ? { exitRisk } : {}),
+  };
+}
+
+export function computeExitRiskAssessment(params: {
+  security?: CoinGeckoTokenSecurity;
+  primaryPool?: PoolDrainSummary;
+  status: TokenLiquidityStatus;
+  routeFound: boolean;
+  priceImpactPct: number;
+}): ExitRiskAssessment {
+  const { security, primaryPool, status, routeFound, priceImpactPct } = params;
+  const factors: ExitRiskFactor[] = [];
+
+  if (security?.gtScore !== undefined) {
+    const gt = security.gtScore;
+    const points = gt >= 70 ? 0 : gt >= 45 ? 12 : 25;
+    factors.push({
+      id: 'gt_score',
+      label: 'CoinGecko GT Score',
+      detail: `${gt.toFixed(1)} / 100`,
+      points,
+      maxPoints: 25,
+      severity: points === 0 ? 'ok' : points <= 12 ? 'warn' : 'danger',
+    });
+  }
+
+  if (security?.top10HolderPct !== undefined) {
+    const top10 = security.top10HolderPct;
+    const points = top10 >= 50 ? 25 : top10 >= 25 ? 12 : 0;
+    factors.push({
+      id: 'top_holders',
+      label: 'Top 10 Holders',
+      detail: `${top10.toFixed(1)}% of supply`,
+      points,
+      maxPoints: 25,
+      severity: points === 0 ? 'ok' : points <= 12 ? 'warn' : 'danger',
+    });
+  }
+
+  if (security?.mintAuthorityActive !== undefined) {
+    const points = security.mintAuthorityActive ? 15 : 0;
+    factors.push({
+      id: 'mint_authority',
+      label: 'Mint Authority',
+      detail: security.mintAuthorityActive ? 'Active (can mint)' : 'Renounced',
+      points,
+      maxPoints: 15,
+      severity: points > 0 ? 'danger' : 'ok',
+    });
+  }
+
+  if (security?.freezeAuthorityActive !== undefined) {
+    const points = security.freezeAuthorityActive ? 15 : 0;
+    factors.push({
+      id: 'freeze_authority',
+      label: 'Freeze Authority',
+      detail: security.freezeAuthorityActive
+        ? 'Active (can freeze)'
+        : 'Renounced',
+      points,
+      maxPoints: 15,
+      severity: points > 0 ? 'danger' : 'ok',
+    });
+  }
+
+  if (primaryPool) {
+    const points = primaryPool.isDrained
+      ? primaryPool.drainSeverity === 'CRITICAL'
+        ? 20
+        : 12
+      : 0;
+    const drainDetail = primaryPool.isDrained
+      ? primaryPool.recentRemoveUsd > 0
+        ? `-$${Math.round(primaryPool.recentRemoveUsd).toLocaleString()} removed`
+        : primaryPool.detectionMethod === 'reserve_delta'
+          ? primaryPool.reserveDropPct !== undefined
+            ? `Reserve dropped ${primaryPool.reserveDropPct}% (may include price)`
+            : 'Pool reserve dropped (may include price)'
+          : 'Liquidity drained'
+      : primaryPool.detectionMethod === 'liquidity_events'
+        ? 'No LP withdrawals (24h)'
+        : 'Healthy reserves';
+    factors.push({
+      id: 'pool_drain',
+      label: 'Pool Drain Radar',
+      detail: drainDetail,
+      points,
+      maxPoints: 20,
+      severity: points === 0 ? 'ok' : points <= 12 ? 'warn' : 'danger',
+    });
+
+    if (
+      primaryPool.isPriceCollapsed !== undefined ||
+      primaryPool.priceChange24hPct !== undefined ||
+      primaryPool.priceDrop24hPct !== undefined
+    ) {
+      const collapse =
+        primaryPool.priceCollapseSeverity !== undefined &&
+        primaryPool.priceDrop24hPct !== undefined
+          ? {
+              isPriceCollapsed: Boolean(primaryPool.isPriceCollapsed),
+              priceCollapseSeverity: primaryPool.priceCollapseSeverity,
+              priceDrop24hPct: primaryPool.priceDrop24hPct,
+            }
+          : assessPriceCollapse({
+              priceChange24hPct: primaryPool.priceChange24hPct,
+            });
+      const collapsePoints =
+        collapse.priceCollapseSeverity === 'CRITICAL'
+          ? 20
+          : collapse.priceCollapseSeverity === 'WARNING'
+            ? 12
+            : 0;
+      factors.push({
+        id: 'price_collapse',
+        label: 'Price Collapse (24h)',
+        detail:
+          collapsePoints > 0
+            ? `-${collapse.priceDrop24hPct.toFixed(1)}% price drop (24h)`
+            : 'No severe price drop',
+        points: collapsePoints,
+        maxPoints: 20,
+        severity:
+          collapsePoints === 0 ? 'ok' : collapsePoints <= 12 ? 'warn' : 'danger',
+      });
+    }
+  }
+
+  const trapped = status === 'ILLIQUID_TRAPPED' || !routeFound;
+  const thinReserve =
+    primaryPool !== undefined &&
+    primaryPool.reserveInUsd > 0 &&
+    primaryPool.reserveInUsd < 10_000;
+  const depthPoints = trapped
+    ? 20
+    : thinReserve
+      ? 12
+      : priceImpactPct > 0.1
+        ? 8
+        : 0;
+  const depthDetail = trapped
+    ? 'No viable exit route'
+    : thinReserve
+      ? `$${Math.round(primaryPool.reserveInUsd).toLocaleString()} reserve`
+      : priceImpactPct > 0.1
+        ? `${(priceImpactPct * 100).toFixed(1)}% exit impact`
+        : 'Deep exit liquidity';
+
+  factors.push({
+    id: 'liquidity_depth',
+    label: 'Exit Liquidity',
+    detail: depthDetail,
+    points: depthPoints,
+    maxPoints: 20,
+    severity: depthPoints === 0 ? 'ok' : depthPoints <= 12 ? 'warn' : 'danger',
+  });
+
+  const score = Math.min(
+    100,
+    factors.reduce((sum, factor) => sum + factor.points, 0),
+  );
+
+  let level: ExitRiskLevel = 'LOW';
+  let label = 'Low Risk';
+  if (score >= 65) {
+    level = 'CRITICAL';
+    label = 'Critical Risk';
+  } else if (score >= 40) {
+    level = 'HIGH';
+    label = 'High Risk';
+  } else if (score >= 20) {
+    level = 'MEDIUM';
+    label = 'Moderate Risk';
+  }
+
+  return {
+    score,
+    level,
+    label,
+    provider: 'CoinGecko',
+    factors,
+    ...(security ? { security } : {}),
   };
 }
 
@@ -466,6 +668,94 @@ const SPLIT_PERCENTAGES: Record<1 | 4 | 10, 100 | 25 | 10> = {
   10: 10,
 };
 
+function formatDurationCompact(minutes: number): string {
+  const safeMinutes = Math.max(0, Math.round(minutes));
+  if (safeMinutes < 60) {
+    return `${safeMinutes}m`;
+  }
+  const hours = Math.floor(safeMinutes / 60);
+  const rem = safeMinutes % 60;
+  return rem > 0 ? `${hours}h ${rem}m` : `${hours}h`;
+}
+
+export function computeOhlcvRiskParams(params: {
+  ohlcv24h?: readonly OhlcvCandle[];
+  priceChange24hPct?: number;
+}): {
+  candlesAnalyzed: number;
+  hourlyDrift: number;
+  hourlyVolatility: number;
+  hasSignal: boolean;
+} {
+  const validCandles = (params.ohlcv24h ?? [])
+    .filter(
+      (c) =>
+        Number.isFinite(c.timestamp) &&
+        Number.isFinite(c.close) &&
+        c.close > 0,
+    )
+    .sort((a, b) => a.timestamp - b.timestamp);
+
+  if (validCandles.length >= 2) {
+    const first = validCandles[0];
+    const last = validCandles[validCandles.length - 1];
+    const hours = Math.min(
+      24,
+      Math.max(1, (last.timestamp - first.timestamp) / 3_600_000),
+    );
+    const startPrice = first.open > 0 ? first.open : first.close;
+    const hourlyDrift =
+      startPrice > 0 ? (last.close - startPrice) / startPrice / hours : 0;
+
+    const returns: number[] = [];
+    for (let i = 1; i < validCandles.length; i += 1) {
+      const prev = validCandles[i - 1].close;
+      const curr = validCandles[i].close;
+      if (prev > 0 && curr > 0) {
+        returns.push((curr - prev) / prev);
+      }
+    }
+
+    let hourlyVolatility = 0;
+    if (returns.length >= 2) {
+      const mean =
+        returns.reduce((sum, r) => sum + r, 0) / returns.length;
+      const variance =
+        returns.reduce((sum, r) => sum + (r - mean) ** 2, 0) /
+        (returns.length - 1);
+      hourlyVolatility = Math.min(0.5, Math.sqrt(Math.max(0, variance)));
+    } else if (returns.length === 1) {
+      hourlyVolatility = Math.min(0.5, Math.abs(returns[0]));
+    }
+
+    return {
+      candlesAnalyzed: validCandles.length,
+      hourlyDrift,
+      hourlyVolatility,
+      hasSignal: true,
+    };
+  }
+
+  if (
+    params.priceChange24hPct !== undefined &&
+    Number.isFinite(params.priceChange24hPct)
+  ) {
+    return {
+      candlesAnalyzed: 0,
+      hourlyDrift: params.priceChange24hPct / 100 / 24,
+      hourlyVolatility: 0,
+      hasSignal: true,
+    };
+  }
+
+  return {
+    candlesAnalyzed: 0,
+    hourlyDrift: 0,
+    hourlyVolatility: 0,
+    hasSignal: false,
+  };
+}
+
 export function buildSmartSplitResponse(params: {
   inputMint: string;
   rawBalance: string;
@@ -474,6 +764,9 @@ export function buildSmartSplitResponse(params: {
   volume24hUsd: number;
   quotes: readonly SmartSplitQuoteSample[];
   curveQuotes?: readonly CurveQuoteSample[];
+  ohlcv24h?: readonly OhlcvCandle[];
+  priceChange24hPct?: number;
+  isDrained?: boolean;
 }): SmartSplitResponse {
   let uiBalance = 0;
   try {
@@ -494,6 +787,15 @@ export function buildSmartSplitResponse(params: {
     quoteBySplits.set(sample.splits, sample);
   }
 
+  const riskParams = computeOhlcvRiskParams({
+    ohlcv24h: params.ohlcv24h,
+    priceChange24hPct: params.priceChange24hPct,
+  });
+  const isDrainedPool = Boolean(params.isDrained);
+  const hasTimeRisk = riskParams.hasSignal || isDrainedPool;
+  const adverseDriftPerHour = Math.max(0, -riskParams.hourlyDrift);
+  const drainRatePerHour = isDrainedPool ? 0.06 : 0;
+
   const splitLevels: readonly (1 | 4 | 10)[] = [1, 4, 10];
   const provisional = splitLevels.map((splits) => {
     const sample = quoteBySplits.get(splits);
@@ -504,6 +806,8 @@ export function buildSmartSplitResponse(params: {
       chunkUsdPaper,
       params.volume24hUsd,
     );
+    const totalWindowMinutes =
+      splits === 1 ? 0 : roundTo((splits - 1) * intervalMinutes, 1);
 
     const trapped =
       !sample ||
@@ -529,26 +833,111 @@ export function buildSmartSplitResponse(params: {
       totalExpectedOutUsd,
       estimatedPriceImpactPct,
       intervalMinutes,
+      totalWindowMinutes,
       routeAvailable: !trapped,
     };
   });
 
   const singleExitUsd = provisional[0].totalExpectedOutUsd;
-  const options = provisional.map((opt) => ({
-    ...opt,
-    savingsUsdVsSingle:
+  const options = provisional.map((opt) => {
+    const savingsUsdVsSingle =
       opt.splits === 1 || !opt.routeAvailable
         ? 0
-        : Math.max(0, roundTo(opt.totalExpectedOutUsd - singleExitUsd, 2)),
-  })) as [SmartSplitOption, SmartSplitOption, SmartSplitOption];
+        : Math.max(0, roundTo(opt.totalExpectedOutUsd - singleExitUsd, 2));
 
+    let timeRiskCostUsd = 0;
+    let netExpectedOutUsd = opt.totalExpectedOutUsd;
+    if (opt.splits > 1 && opt.routeAvailable && hasTimeRisk) {
+      let sumTrancheNet = 0;
+      for (let k = 0; k < opt.splits; k += 1) {
+        const tHours = (k * opt.intervalMinutes) / 60;
+        const decayRatio = Math.min(
+          0.9,
+          adverseDriftPerHour * tHours +
+            0.35 * riskParams.hourlyVolatility * Math.sqrt(tHours) +
+            drainRatePerHour * tHours,
+        );
+        sumTrancheNet += opt.perChunkExpectedOutUsd * (1 - decayRatio);
+      }
+      netExpectedOutUsd = Math.max(0, roundTo(sumTrancheNet, 2));
+      timeRiskCostUsd = Math.max(
+        0,
+        roundTo(opt.totalExpectedOutUsd - netExpectedOutUsd, 2),
+      );
+    }
+
+    const netSavingsUsdVsSingle =
+      opt.splits === 1 || !opt.routeAvailable
+        ? 0
+        : roundTo(netExpectedOutUsd - singleExitUsd, 2);
+
+    return {
+      ...opt,
+      savingsUsdVsSingle,
+      ...(hasTimeRisk
+        ? {
+            timeRiskCostUsd,
+            netExpectedOutUsd,
+            netSavingsUsdVsSingle,
+          }
+        : {}),
+    };
+  }) as [SmartSplitOption, SmartSplitOption, SmartSplitOption];
+
+  const [opt1, opt4, opt10] = options;
   let recommendedSplits: 1 | 4 | 10 = 1;
-  const opt4 = options[1];
-  const opt10 = options[2];
-  if (opt10.routeAvailable && opt10.savingsUsdVsSingle > 0 && opt10.totalExpectedOutUsd > opt4.totalExpectedOutUsd) {
-    recommendedSplits = 10;
-  } else if (opt4.routeAvailable && opt4.savingsUsdVsSingle > 0) {
+  let bestNet = opt1.routeAvailable
+    ? (opt1.netExpectedOutUsd ?? opt1.totalExpectedOutUsd)
+    : 0;
+  const opt4Net = opt4.netExpectedOutUsd ?? opt4.totalExpectedOutUsd;
+  const opt10Net = opt10.netExpectedOutUsd ?? opt10.totalExpectedOutUsd;
+
+  if (opt4.routeAvailable && opt4Net > bestNet) {
     recommendedSplits = 4;
+    bestNet = opt4Net;
+  }
+  if (opt10.routeAvailable && opt10Net > bestNet) {
+    recommendedSplits = 10;
+    bestNet = opt10Net;
+  }
+
+  let timeRisk: SmartSplitTimeRiskSummary | undefined;
+  if (hasTimeRisk) {
+    const verdict: SmartSplitTimeRiskSummary['verdict'] =
+      recommendedSplits === 1
+        ? 'EXIT_NOW'
+        : recommendedSplits === 4
+          ? 'SPLIT_4X'
+          : 'SPLIT_10X';
+
+    let reason: string;
+    if (recommendedSplits === 1) {
+      const splitCandidates = [opt4, opt10].filter(
+        (o) => o.routeAvailable && o.savingsUsdVsSingle > 0,
+      );
+      const bestRawSplit = splitCandidates.sort(
+        (a, b) => b.savingsUsdVsSingle - a.savingsUsdVsSingle,
+      )[0];
+      if (bestRawSplit && (bestRawSplit.timeRiskCostUsd ?? 0) > 0) {
+        reason = `Don't split — exit now: expected decay over ${formatDurationCompact(bestRawSplit.totalWindowMinutes ?? 0)} ($${Math.round(bestRawSplit.timeRiskCostUsd ?? 0).toLocaleString()}) exceeds slippage saved ($${Math.round(bestRawSplit.savingsUsdVsSingle).toLocaleString()}).`;
+      } else {
+        reason =
+          'Exit now: single order already minimizes both slippage and waiting risk.';
+      }
+    } else {
+      const chosen = recommendedSplits === 4 ? opt4 : opt10;
+      reason = `Split ${recommendedSplits}x over ${formatDurationCompact(chosen.totalWindowMinutes ?? 0)}: saves +$${Math.round(chosen.savingsUsdVsSingle).toLocaleString()} in slippage vs $${Math.round(chosen.timeRiskCostUsd ?? 0).toLocaleString()} time-risk cost (net +$${Math.round(chosen.netSavingsUsdVsSingle ?? 0).toLocaleString()}).`;
+    }
+
+    timeRisk = {
+      provider: 'CoinGecko',
+      candlesAnalyzed: riskParams.candlesAnalyzed,
+      hourlyDriftPct: roundTo(riskParams.hourlyDrift * 100, 2),
+      hourlyVolatilityPct: roundTo(riskParams.hourlyVolatility * 100, 2),
+      isDrainedPool,
+      verdict,
+      reason,
+    };
   }
 
   let curve: ExitCurvePoint[];
@@ -569,7 +958,6 @@ export function buildSmartSplitResponse(params: {
       });
   } else {
     // Synthesize 3-point curve from 10x (10%), 4x (25%), and 1x (100%) for backward-compatible callers
-    const opt1 = options[0];
     curve = [
       {
         sellPct: 10,
@@ -604,6 +992,50 @@ export function buildSmartSplitResponse(params: {
     recommendedSplits,
     options,
     curve,
+    ...(timeRisk ? { timeRisk } : {}),
+  };
+}
+
+export function assessPriceCollapse(params: {
+  priceChange24hPct?: number;
+  ohlcv24h?: readonly OhlcvCandle[];
+}): {
+  isPriceCollapsed: boolean;
+  priceCollapseSeverity: PriceCollapseSeverity;
+  priceDrop24hPct: number;
+} {
+  const from24h =
+    params.priceChange24hPct !== undefined &&
+    Number.isFinite(params.priceChange24hPct) &&
+    params.priceChange24hPct < 0
+      ? Math.abs(params.priceChange24hPct)
+      : 0;
+
+  let fromOhlcv = 0;
+  if (params.ohlcv24h && params.ohlcv24h.length >= 2) {
+    const sorted = [...params.ohlcv24h].sort(
+      (a, b) => a.timestamp - b.timestamp,
+    );
+    const first = sorted[0];
+    const last = sorted[sorted.length - 1];
+    const firstPrice = first.open > 0 ? first.open : first.close;
+    if (firstPrice > 0 && last.close > 0 && last.close < firstPrice) {
+      fromOhlcv = ((firstPrice - last.close) / firstPrice) * 100;
+    }
+  }
+
+  const priceDrop24hPct = roundTo(Math.max(from24h, fromOhlcv), 1);
+  let priceCollapseSeverity: PriceCollapseSeverity = 'NONE';
+  if (priceDrop24hPct >= 50) {
+    priceCollapseSeverity = 'CRITICAL';
+  } else if (priceDrop24hPct >= 30) {
+    priceCollapseSeverity = 'WARNING';
+  }
+
+  return {
+    isPriceCollapsed: priceCollapseSeverity !== 'NONE',
+    priceCollapseSeverity,
+    priceDrop24hPct,
   };
 }
 
@@ -621,9 +1053,24 @@ export function toPoolDrainSummary(
     recentRemoveUsd: drain.recentRemoveTotalUsd,
     detectionMethod: drain.detectionMethod,
     summaryLabel: drain.isDrained ? TERMS.RECENTLY_DRAINED : undefined,
+    ...(drain.baselineReserveInUsd !== undefined
+      ? { baselineReserveInUsd: drain.baselineReserveInUsd }
+      : {}),
+    ...(drain.reserveDropPct !== undefined
+      ? { reserveDropPct: drain.reserveDropPct }
+      : {}),
     ...(drain.poolCreatedAt ? { poolCreatedAt: drain.poolCreatedAt } : {}),
     ...(drain.priceChange24hPct !== undefined
       ? { priceChange24hPct: drain.priceChange24hPct }
+      : {}),
+    ...(drain.isPriceCollapsed !== undefined
+      ? { isPriceCollapsed: drain.isPriceCollapsed }
+      : {}),
+    ...(drain.priceCollapseSeverity !== undefined
+      ? { priceCollapseSeverity: drain.priceCollapseSeverity }
+      : {}),
+    ...(drain.priceDrop24hPct !== undefined
+      ? { priceDrop24hPct: drain.priceDrop24hPct }
       : {}),
     ...(drain.txns24hBuys !== undefined ? { txns24hBuys: drain.txns24hBuys } : {}),
     ...(drain.txns24hSells !== undefined ? { txns24hSells: drain.txns24hSells } : {}),

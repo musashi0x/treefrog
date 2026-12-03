@@ -7,6 +7,7 @@ import {
   ExternalLink,
   Flame,
   Radar,
+  ShieldAlert,
   ShieldCheck,
   SlidersHorizontal,
   X,
@@ -96,6 +97,13 @@ export function TokenTracePanel({
     if (token.primaryPool?.isDrained) {
       return `Large liquidity removals (-${formatUsdValue(token.primaryPool.recentRemoveUsd)}) drained the ${token.primaryPool.dex} pool, leaving thin reserves for your exit.`;
     }
+    if (token.primaryPool?.isPriceCollapsed) {
+      const dropStr =
+        token.primaryPool.priceDrop24hPct !== undefined
+          ? `${token.primaryPool.priceDrop24hPct.toFixed(1)}%`
+          : 'sharply';
+      return `Token price collapsed (-${dropStr} in 24h) on ${token.primaryPool.dex}, shrinking USD pool depth without abnormal LP withdrawals.`;
+    }
     if (bagToPoolPct !== null && bagToPoolPct >= 10) {
       return `Your position equals ${bagToPoolPct.toFixed(0)}% of the ${token.primaryPool?.dex ?? 'pool'} reserve (${formatUsdValue(poolReserve)}), causing ${(token.priceImpactPct * 100).toFixed(1)}% AMM slippage if sold all at once.`;
     }
@@ -131,6 +139,15 @@ export function TokenTracePanel({
   );
   const poolSeverity =
     matchingDrain?.drainSeverity ?? activePool?.drainSeverity ?? 'NONE';
+  const isPriceCollapsed = Boolean(
+    matchingDrain?.isPriceCollapsed ?? activePool?.isPriceCollapsed,
+  );
+  const priceCollapseSeverity =
+    matchingDrain?.priceCollapseSeverity ??
+    activePool?.priceCollapseSeverity ??
+    'NONE';
+  const priceDrop24hPct =
+    matchingDrain?.priceDrop24hPct ?? activePool?.priceDrop24hPct;
   const removeUsd =
     matchingDrain?.recentRemoveTotalUsd ?? activePool?.recentRemoveUsd ?? 0;
   const removeCount = matchingDrain?.recentRemoveCount ?? 0;
@@ -317,6 +334,61 @@ export function TokenTracePanel({
           </div>
 
           <SwapRouteDiagram token={token} />
+
+          {token.exitRisk ? (
+            <div
+              className="rounded-lg border border-border bg-surface p-3"
+              data-testid="exit-risk-breakdown"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  {token.exitRisk.level === 'LOW' ? (
+                    <ShieldCheck className="h-4 w-4 text-gain" aria-hidden="true" />
+                  ) : (
+                    <ShieldAlert
+                      className={`h-4 w-4 ${
+                        token.exitRisk.level === 'MEDIUM' ? 'text-warn' : 'text-loss'
+                      }`}
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span className="text-xs font-semibold text-fg">
+                    Exit Risk Score: {token.exitRisk.score}/100 ({token.exitRisk.label})
+                  </span>
+                </div>
+                <span className="rounded border border-border bg-surface-2 px-1.5 py-0.5 text-[10px] font-medium text-fg-muted">
+                  Powered by CoinGecko
+                </span>
+              </div>
+
+              <div className="mt-2.5 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                {token.exitRisk.factors.map((factor) => {
+                  const tone =
+                    factor.severity === 'danger'
+                      ? 'border-loss/35 bg-loss/5 text-loss'
+                      : factor.severity === 'warn'
+                        ? 'border-warn/35 bg-warn/5 text-warn'
+                        : 'border-border/80 bg-bg/60 text-gain';
+                  return (
+                    <div
+                      key={factor.id}
+                      className={`rounded-md border px-2.5 py-1.5 text-[11px] ${tone}`}
+                    >
+                      <div className="flex items-center justify-between gap-1 font-semibold">
+                        <span className="text-fg">{factor.label}</span>
+                        <span className="num">
+                          +{factor.points}/{factor.maxPoints}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 text-[10px] text-fg-muted">
+                        {factor.detail}
+                      </p>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ) : null}
         </div>
       ) : null}
 
@@ -370,6 +442,24 @@ export function TokenTracePanel({
                       Pool Healthy
                     </span>
                   )}
+
+                  {isPriceCollapsed ? (
+                    <span
+                      className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold ${
+                        priceCollapseSeverity === 'CRITICAL'
+                          ? 'border-loss/40 bg-loss/15 text-loss'
+                          : 'border-warn/40 bg-warn/15 text-warn'
+                      }`}
+                    >
+                      <AlertTriangle className="h-3 w-3" aria-hidden="true" />
+                      <span className="num">
+                        Price Collapse
+                        {priceDrop24hPct !== undefined && priceDrop24hPct > 0
+                          ? ` (-${priceDrop24hPct.toFixed(1)}%)`
+                          : ''}
+                      </span>
+                    </span>
+                  ) : null}
 
                   <span className="font-semibold text-fg">
                     {activePool.dex}
@@ -536,6 +626,9 @@ export function TokenTracePanel({
                     events={matchingDrain.events}
                     poolAddress={matchingDrain.poolAddress}
                     detectionMethodLabel={activeMethodLabel}
+                    detectionMethod={activeMethod}
+                    isDrained={isPoolDrained}
+                    reserveDropPct={matchingDrain.reserveDropPct}
                   />
                 </div>
               ) : (

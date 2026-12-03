@@ -1,7 +1,7 @@
 import { PublicKey } from '@solana/web3.js';
 import { NextResponse, type NextRequest } from 'next/server';
 import { z } from 'zod';
-import { fetchTokenSpotPrices } from '@/lib/coingecko';
+import { fetchPoolOhlcv24h, fetchTokenSpotPrices } from '@/lib/coingecko';
 import { getDemoSmartSplitFallback } from '@/lib/demo-wallets';
 import { getEnv } from '@/lib/env';
 import {
@@ -87,6 +87,11 @@ const smartSplitRequestSchema = z.object({
     .finite('reserveInUsd must be a finite number.')
     .min(0, 'reserveInUsd cannot be negative.')
     .optional(),
+  priceChange24hPct: z
+    .number()
+    .finite('priceChange24hPct must be a finite number.')
+    .optional(),
+  isDrained: z.boolean().optional(),
 });
 
 function errorResponse(
@@ -168,7 +173,12 @@ export async function POST(request: NextRequest) {
     cacheKey: smartSplitKey(req.inputMint, req.rawBalance),
     ttlSeconds: CACHE_TTLS.smartSplit,
     fetcher: async () => {
-      const spotResult = await fetchTokenSpotPrices([SOL_MINT]);
+      const [spotResult, ohlcvResult] = await Promise.all([
+        fetchTokenSpotPrices([SOL_MINT]),
+        req.poolAddress
+          ? fetchPoolOhlcv24h(req.poolAddress)
+          : Promise.resolve({ candles: [], cacheHit: false, degraded: false }),
+      ]);
       const solPriceUsd = spotResult.prices[SOL_MINT] ?? 0;
 
       const fractionRequests = CURVE_FRACTIONS.map((sellPct) => ({
@@ -231,6 +241,9 @@ export async function POST(request: NextRequest) {
         volume24hUsd: req.volume24hUsd,
         quotes,
         curveQuotes,
+        ohlcv24h: ohlcvResult.candles,
+        priceChange24hPct: req.priceChange24hPct,
+        isDrained: req.isDrained,
       });
     },
   });

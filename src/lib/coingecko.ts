@@ -1,5 +1,5 @@
 import { getEnv } from './env';
-import { roundTo } from './exit-math';
+import { assessPriceCollapse, roundTo } from './exit-math';
 import {
   CACHE_TTLS,
   RedisCacheClient,
@@ -8,10 +8,12 @@ import {
   poolBaselineKey,
   poolOhlcvKey,
   spotPriceKey,
+  tokenInfoKey,
   tokenPoolsKey,
 } from './redis';
 import {
   COINGECKO_PRICE_BATCH_SIZE,
+  type CoinGeckoTokenSecurity,
   type DrainDetectionMethod,
   type DrainRadarResponse,
   type DrainSeverity,
@@ -568,13 +570,20 @@ export async function assessPoolDrain(
   let txns24hSells = params.txns24hSells;
   let fdvUsd = params.fdvUsd;
 
-  const extraPoolFields = () => ({
-    ...(poolCreatedAt ? { poolCreatedAt } : {}),
-    ...(priceChange24hPct !== undefined ? { priceChange24hPct } : {}),
-    ...(txns24hBuys !== undefined ? { txns24hBuys } : {}),
-    ...(txns24hSells !== undefined ? { txns24hSells } : {}),
-    ...(fdvUsd !== undefined ? { fdvUsd } : {}),
-  });
+  const extraPoolFields = () => {
+    const collapse =
+      priceChange24hPct !== undefined
+        ? assessPriceCollapse({ priceChange24hPct })
+        : undefined;
+    return {
+      ...(poolCreatedAt ? { poolCreatedAt } : {}),
+      ...(priceChange24hPct !== undefined ? { priceChange24hPct } : {}),
+      ...(collapse ?? {}),
+      ...(txns24hBuys !== undefined ? { txns24hBuys } : {}),
+      ...(txns24hSells !== undefined ? { txns24hSells } : {}),
+      ...(fdvUsd !== undefined ? { fdvUsd } : {}),
+    };
+  };
 
   const buildUnknown = (
     targetDex: string,
@@ -655,58 +664,56 @@ export async function assessPoolDrain(
       if (response.ok) {
         const payload = (await response.json()) as { data?: RawLiquidityEvent[] };
         const events = parseLiquidityEvents(payload.data ?? [], nowMs());
+        const removeEvents = events.filter((e) => e.type === 'remove');
+        const recentRemoveCount = removeEvents.length;
+        const recentRemoveTotalUsd = roundTo(
+          removeEvents.reduce((sum, e) => sum + e.amountUsd, 0),
+          2,
+        );
+        const maxSingleRemoveUsd = removeEvents.reduce(
+          (max, e) => Math.max(max, e.amountUsd),
+          0,
+        );
 
-        if (events.length > 0) {
-          const removeEvents = events.filter((e) => e.type === 'remove');
-          const recentRemoveCount = removeEvents.length;
-          const recentRemoveTotalUsd = roundTo(
-            removeEvents.reduce((sum, e) => sum + e.amountUsd, 0),
-            2,
-          );
-          const maxSingleRemoveUsd = removeEvents.reduce(
-            (max, e) => Math.max(max, e.amountUsd),
-            0,
-          );
-
-          const isDrained =
-            (safeReserve > 0 && recentRemoveTotalUsd >= 0.2 * safeReserve) ||
+        const isDrained =
+          events.length > 0 &&
+          ((safeReserve > 0 && recentRemoveTotalUsd >= 0.2 * safeReserve) ||
             (safeReserve < 50_000 && maxSingleRemoveUsd >= 5_000) ||
-            (safeReserve === 0 && recentRemoveTotalUsd > 0);
+            (safeReserve === 0 && recentRemoveTotalUsd > 0));
 
-          const drainSeverity: DrainSeverity = !isDrained
-            ? 'NONE'
-            : safeReserve === 0 ||
-                recentRemoveTotalUsd >= 0.45 * safeReserve ||
-                maxSingleRemoveUsd >= 0.35 * Math.max(1, safeReserve)
-              ? 'CRITICAL'
-              : 'WARNING';
+        const drainSeverity: DrainSeverity = !isDrained
+          ? 'NONE'
+          : safeReserve === 0 ||
+              recentRemoveTotalUsd >= 0.45 * safeReserve ||
+              maxSingleRemoveUsd >= 0.35 * Math.max(1, safeReserve)
+            ? 'CRITICAL'
+            : 'WARNING';
 
-          const status: DrainStatus = isDrained ? 'Liquidity Drained' : 'Healthy';
-          const result: DrainRadarResponse = {
-            poolAddress: params.poolAddress,
-            dex,
-            status,
-            isDrained,
-            drainSeverity,
-            detectionMethod: 'liquidity_events',
-            reserveInUsd: roundTo(safeReserve, 2),
-            reserveUsd: roundTo(safeReserve, 2),
-            volume24hUsd: roundTo(safeVolume24h, 2),
-            recentRemoveCount,
-            recentRemoveTotalUsd,
-            events,
-            cacheHit: false,
-            ...extraPoolFields(),
-            checkedAt,
-          };
+        const status: DrainStatus = isDrained ? 'Liquidity Drained' : 'Healthy';
+        const result: DrainRadarResponse = {
+          poolAddress: params.poolAddress,
+          dex,
+          status,
+          isDrained,
+          drainSeverity,
+          detectionMethod: 'liquidity_events',
+          reserveInUsd: roundTo(safeReserve, 2),
+          reserveUsd: roundTo(safeReserve, 2),
+          volume24hUsd: roundTo(safeVolume24h, 2),
+          recentRemoveCount,
+          recentRemoveTotalUsd,
+          events,
+          cacheHit: false,
+          ...extraPoolFields(),
+          checkedAt,
+        };
 
-          await cache.setWithStatus(
-            drainRadarKey(params.poolAddress),
-            result,
-            CACHE_TTLS.drain,
-          );
-          return result;
-        }
+        await cache.setWithStatus(
+          drainRadarKey(params.poolAddress),
+          result,
+          CACHE_TTLS.drain,
+        );
+        return result;
       } else {
         // Upstream error (e.g. 429 or 5xx): try reserve_delta if baseline exists, else Unknown degraded
         const fallback = await evaluateReserveDeltaFallback({
@@ -948,4 +955,143 @@ async function evaluateReserveDeltaFallback(params: {
     cacheHit: false,
     checkedAt,
   };
+}
+
+interface RawTokenInfoPayload {
+  data?: {
+    attributes?: {
+      gt_score?: number | string | null;
+      mint_authority?: string | boolean | null;
+      freeze_authority?: string | boolean | null;
+      holders?: {
+        count?: number | string | null;
+        top_10?: number | string | null;
+        distribution_percentage?: {
+          top_10?: number | string | null;
+        } | null;
+      } | null;
+    };
+  };
+}
+
+function parseAuthorityFlag(val: unknown): boolean | undefined {
+  if (typeof val === 'boolean') {
+    return val;
+  }
+  if (typeof val === 'string') {
+    const normalized = val.trim().toLowerCase();
+    if (!normalized || normalized === 'no' || normalized === 'false' || normalized === 'none' || normalized === 'null') {
+      return false;
+    }
+    return true;
+  }
+  return undefined;
+}
+
+export function parseCoinGeckoTokenInfo(
+  payload: RawTokenInfoPayload,
+): CoinGeckoTokenSecurity | null {
+  const attrs = payload.data?.attributes;
+  if (!attrs) {
+    return null;
+  }
+
+  const gtScore = toOptionalFiniteNumber(attrs.gt_score);
+  const holderCount = toOptionalFiniteNumber(attrs.holders?.count);
+  const top10HolderPct = toOptionalFiniteNumber(
+    attrs.holders?.distribution_percentage?.top_10 ?? attrs.holders?.top_10,
+  );
+  const mintAuthorityActive = parseAuthorityFlag(attrs.mint_authority);
+  const freezeAuthorityActive = parseAuthorityFlag(attrs.freeze_authority);
+
+  if (
+    gtScore === undefined &&
+    holderCount === undefined &&
+    top10HolderPct === undefined &&
+    mintAuthorityActive === undefined &&
+    freezeAuthorityActive === undefined
+  ) {
+    return null;
+  }
+
+  return {
+    ...(gtScore !== undefined ? { gtScore: roundTo(gtScore, 1) } : {}),
+    ...(holderCount !== undefined ? { holderCount: Math.round(holderCount) } : {}),
+    ...(top10HolderPct !== undefined
+      ? { top10HolderPct: roundTo(top10HolderPct, 1) }
+      : {}),
+    ...(mintAuthorityActive !== undefined ? { mintAuthorityActive } : {}),
+    ...(freezeAuthorityActive !== undefined ? { freezeAuthorityActive } : {}),
+    source: 'coingecko_token_info',
+  };
+}
+
+export async function fetchTokenInfo(
+  mint: string,
+  options: CoinGeckoClientOptions = {},
+): Promise<{
+  security: CoinGeckoTokenSecurity | null;
+  cacheHit: boolean;
+  degraded: boolean;
+}> {
+  const env = getEnv(process.env);
+  const apiKey = options.apiKey ?? env.COINGECKO_API_KEY;
+  const baseUrl = (
+    options.baseUrl ??
+    process.env.COINGECKO_API_BASE_URL ??
+    DEFAULT_COINGECKO_BASE_URL
+  ).replace(/\/$/, '');
+  const timeoutMs = options.timeoutMs ?? DEFAULT_COINGECKO_TIMEOUT_MS;
+  const fetchImpl = options.fetchFn ?? fetch;
+  const cache = options.cache ?? getRedisCache();
+
+  const cached = await cache.getWithStatus<{
+    security: CoinGeckoTokenSecurity | null;
+  }>(tokenInfoKey(mint));
+  if (cached.value !== null) {
+    return {
+      security: cached.value.security,
+      cacheHit: true,
+      degraded: cached.degraded,
+    };
+  }
+
+  if (!apiKey) {
+    return { security: null, cacheHit: false, degraded: true };
+  }
+
+  let degraded = cached.degraded;
+  const url = `${baseUrl}/onchain/networks/solana/tokens/${encodeURIComponent(mint)}/info`;
+
+  try {
+    const response = await fetchImpl(url, {
+      method: 'GET',
+      headers: buildHeaders(apiKey, baseUrl),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+
+    if (!response.ok) {
+      return {
+        security: null,
+        cacheHit: false,
+        degraded: response.status !== 404,
+      };
+    }
+
+    const payload = (await response.json()) as RawTokenInfoPayload;
+    const security = parseCoinGeckoTokenInfo(payload);
+
+    const write = await cache.setWithStatus(
+      tokenInfoKey(mint),
+      { security },
+      CACHE_TTLS.tokenInfo,
+    );
+    if (write.degraded) {
+      degraded = true;
+    }
+
+    return { security, cacheHit: false, degraded };
+  } catch {
+    return { security: null, cacheHit: false, degraded: true };
+  }
 }

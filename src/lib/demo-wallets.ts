@@ -464,6 +464,14 @@ function buildPresetTokenInputs(
         primaryPool: toPoolDrainSummary(
           drainMap[DEMO_POOL_ADDRESSES.FROGWIF_PUMPSWAP],
         ),
+        security: {
+          gtScore: 68.5,
+          holderCount: 3840,
+          top10HolderPct: 28.4,
+          mintAuthorityActive: false,
+          freezeAuthorityActive: false,
+          source: 'coingecko_token_info',
+        },
       },
       {
         mint: DEMO_MINT_ADDRESSES.BONKCAT,
@@ -496,6 +504,14 @@ function buildPresetTokenInputs(
         primaryPool: toPoolDrainSummary(
           drainMap[DEMO_POOL_ADDRESSES.BONKCAT_RAYDIUM],
         ),
+        security: {
+          gtScore: 74.2,
+          holderCount: 5120,
+          top10HolderPct: 21.8,
+          mintAuthorityActive: false,
+          freezeAuthorityActive: false,
+          source: 'coingecko_token_info',
+        },
       },
       {
         mint: SOL_MINT,
@@ -558,6 +574,14 @@ function buildPresetTokenInputs(
         primaryPool: toPoolDrainSummary(
           drainMap[DEMO_POOL_ADDRESSES.RUGPEPE_PUMPSWAP],
         ),
+        security: {
+          gtScore: 34.0,
+          holderCount: 640,
+          top10HolderPct: 61.5,
+          mintAuthorityActive: true,
+          freezeAuthorityActive: false,
+          source: 'coingecko_token_info',
+        },
       },
       {
         mint: DEMO_MINT_ADDRESSES.DAMMDOG,
@@ -598,6 +622,14 @@ function buildPresetTokenInputs(
         primaryPool: toPoolDrainSummary(
           drainMap[DEMO_POOL_ADDRESSES.DAMMDOG_METEORA],
         ),
+        security: {
+          gtScore: 49.5,
+          holderCount: 1180,
+          top10HolderPct: 44.2,
+          mintAuthorityActive: false,
+          freezeAuthorityActive: false,
+          source: 'coingecko_token_info',
+        },
       },
       {
         mint: SOL_MINT,
@@ -646,6 +678,14 @@ function buildPresetTokenInputs(
       primaryPool: toPoolDrainSummary(
         drainMap[DEMO_POOL_ADDRESSES.GHOST_PUMPSWAP],
       ),
+      security: {
+        gtScore: 29.0,
+        holderCount: 310,
+        top10HolderPct: 72.8,
+        mintAuthorityActive: true,
+        freezeAuthorityActive: true,
+        source: 'coingecko_token_info',
+      },
     },
     {
       mint: DEMO_MINT_ADDRESSES.MICRO99,
@@ -661,6 +701,14 @@ function buildPresetTokenInputs(
       primaryPool: toPoolDrainSummary(
         drainMap[DEMO_POOL_ADDRESSES.MICRO99_RAYDIUM],
       ),
+      security: {
+        gtScore: 41.2,
+        holderCount: 520,
+        top10HolderPct: 53.6,
+        mintAuthorityActive: false,
+        freezeAuthorityActive: true,
+        source: 'coingecko_token_info',
+      },
     },
     {
       mint: DEMO_MINT_ADDRESSES.TAILX,
@@ -693,6 +741,14 @@ function buildPresetTokenInputs(
       primaryPool: toPoolDrainSummary(
         drainMap[DEMO_POOL_ADDRESSES.TAILX_METEORA],
       ),
+      security: {
+        gtScore: 66.0,
+        holderCount: 2150,
+        top10HolderPct: 26.4,
+        mintAuthorityActive: false,
+        freezeAuthorityActive: false,
+        source: 'coingecko_token_info',
+      },
     },
     {
       mint: SOL_MINT,
@@ -948,6 +1004,10 @@ export function getDemoSmartSplitFallback(
         });
       })();
 
+  const demoPool = req.poolAddress
+    ? getDemoDrainRadarFallback(req.poolAddress)
+    : null;
+
   return buildSmartSplitResponse({
     inputMint: req.inputMint,
     rawBalance: req.rawBalance,
@@ -956,6 +1016,17 @@ export function getDemoSmartSplitFallback(
     volume24hUsd: req.volume24hUsd,
     quotes,
     curveQuotes,
+    ...(demoPool?.ohlcv24h ? { ohlcv24h: demoPool.ohlcv24h } : {}),
+    ...(req.priceChange24hPct !== undefined
+      ? { priceChange24hPct: req.priceChange24hPct }
+      : demoPool?.priceChange24hPct !== undefined
+        ? { priceChange24hPct: demoPool.priceChange24hPct }
+        : {}),
+    ...(req.isDrained !== undefined
+      ? { isDrained: req.isDrained }
+      : demoPool
+        ? { isDrained: demoPool.isDrained }
+        : {}),
   });
 }
 

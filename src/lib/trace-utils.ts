@@ -157,7 +157,7 @@ export function formatDetectionMethodLabel(method?: string): string {
     case 'liquidity_events':
       return 'On-chain LP Removals';
     case 'reserve_delta':
-      return 'Pool Reserve Drop';
+      return 'Pool Reserve Drop (may include price)';
     case 'reserve_heuristic':
       return 'Reserve Depth Heuristic';
     default:

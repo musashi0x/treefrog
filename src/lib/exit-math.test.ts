@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'bun:test';
 import {
   aggregatePortfolioExitValue,
+  assessPriceCollapse,
   buildSmartSplitResponse,
   computeAmmImpactCurvePoints,
+  computeExitRiskAssessment,
   computeFractionRawAmount,
   computeLiquidityHaircutPct,
   computePaperValueUsd,
@@ -378,5 +380,187 @@ describe('exit-math Smart Split formulas', () => {
       dataSource: 'demo_fallback',
     });
     expect(agg.dataSource).toBe('demo_fallback');
+  });
+
+  it('computes CoinGecko Exit Risk score from security, holders, and pool drain signals', () => {
+    const critical = computeExitRiskAssessment({
+      security: {
+        gtScore: 32,
+        top10HolderPct: 68,
+        mintAuthorityActive: true,
+        freezeAuthorityActive: true,
+        source: 'coingecko_token_info',
+      },
+      primaryPool: {
+        poolAddress: 'Pool111111111111111111111111111111111111111',
+        dex: 'PumpSwap',
+        reserveInUsd: 4500,
+        volume24hUsd: 12000,
+        isDrained: true,
+        drainSeverity: 'CRITICAL',
+        recentRemoveUsd: 140000,
+        detectionMethod: 'liquidity_events',
+      },
+      status: 'ILLIQUID_TRAPPED',
+      routeFound: false,
+      priceImpactPct: 1,
+    });
+
+    expect(critical.score).toBe(100);
+    expect(critical.level).toBe('CRITICAL');
+    expect(critical.provider).toBe('CoinGecko');
+    expect(critical.factors.length).toBe(6);
+
+    const low = computeExitRiskAssessment({
+      security: {
+        gtScore: 82,
+        top10HolderPct: 14,
+        mintAuthorityActive: false,
+        freezeAuthorityActive: false,
+        source: 'coingecko_token_info',
+      },
+      primaryPool: {
+        poolAddress: 'Pool222222222222222222222222222222222222222',
+        dex: 'Raydium',
+        reserveInUsd: 500000,
+        volume24hUsd: 250000,
+        isDrained: false,
+        drainSeverity: 'NONE',
+        recentRemoveUsd: 0,
+        detectionMethod: 'reserve_delta',
+      },
+      status: 'LIQUID',
+      routeFound: true,
+      priceImpactPct: 0.01,
+    });
+
+    expect(low.score).toBe(0);
+    expect(low.level).toBe('LOW');
+
+    const usdcToken = valuateTokenExit({
+      mint: USDC_MINT,
+      symbol: 'USDC',
+      name: 'USD Coin',
+      tokenProgram: 'spl-token',
+      decimals: 6,
+      rawBalance: '1000000',
+      uiBalance: 1,
+      spotPriceUsd: 1,
+    });
+    expect(usdcToken.exitRisk).toBeUndefined();
+  });
+
+  it('assesses price collapse from 24h change and OHLCV candles independently of LP drain', () => {
+    expect(assessPriceCollapse({ priceChange24hPct: -62.4 })).toEqual({
+      isPriceCollapsed: true,
+      priceCollapseSeverity: 'CRITICAL',
+      priceDrop24hPct: 62.4,
+    });
+
+    expect(
+      assessPriceCollapse({
+        priceChange24hPct: 2.1,
+        ohlcv24h: [
+          { timestamp: 1000, open: 0.01, high: 0.012, low: 0.008, close: 0.009, volumeUsd: 1000 },
+          { timestamp: 2000, open: 0.009, high: 0.009, low: 0.004, close: 0.0045, volumeUsd: 2000 },
+        ],
+      }),
+    ).toEqual({
+      isPriceCollapsed: true,
+      priceCollapseSeverity: 'CRITICAL',
+      priceDrop24hPct: 55,
+    });
+
+    const riskWithCollapseOnly = computeExitRiskAssessment({
+      primaryPool: {
+        poolAddress: 'Pool333333333333333333333333333333333333333',
+        dex: 'PumpSwap',
+        reserveInUsd: 40000,
+        volume24hUsd: 250000,
+        isDrained: false,
+        drainSeverity: 'NONE',
+        recentRemoveUsd: 0,
+        detectionMethod: 'liquidity_events',
+        isPriceCollapsed: true,
+        priceCollapseSeverity: 'CRITICAL',
+        priceDrop24hPct: 73.8,
+      },
+      status: 'HIGH_IMPACT',
+      routeFound: true,
+      priceImpactPct: 0.24,
+    });
+
+    const drainFactor = riskWithCollapseOnly.factors.find((f) => f.id === 'pool_drain');
+    const collapseFactor = riskWithCollapseOnly.factors.find((f) => f.id === 'price_collapse');
+    expect(drainFactor?.points).toBe(0);
+    expect(drainFactor?.detail).toBe('No LP withdrawals (24h)');
+    expect(collapseFactor?.points).toBe(20);
+    expect(collapseFactor?.detail).toContain('-73.8%');
+  });
+
+  it('recommends Exit Now (1x) when CoinGecko OHLCV decay exceeds slippage saved, and Split 10x on stable tokens', () => {
+    const baseQuotes = [
+      { splits: 1 as const, routeFound: true, perChunkOutUsd: 4935, priceImpactPct: 0.25 },
+      { splits: 4 as const, routeFound: true, perChunkOutUsd: 1320, priceImpactPct: 0.08 },
+      { splits: 10 as const, routeFound: true, perChunkOutUsd: 631.2, priceImpactPct: 0.04 },
+    ];
+
+    // Collapsing -74% over 14h -> 10x raw slippage savings ~$1,377, but waiting decay dominates
+    const crashingOhlcv = Array.from({ length: 15 }, (_, h) => {
+      const close = 0.001 * (1 - (0.74 * h) / 14);
+      return {
+        timestamp: 1_764_700_000_000 + h * 3_600_000,
+        open: close * 1.03,
+        high: close * 1.05,
+        low: close * 0.96,
+        close,
+        volumeUsd: 100_000,
+      };
+    });
+
+    const exitNow = buildSmartSplitResponse({
+      inputMint: 'CrashMint1111111111111111111111111111111111',
+      rawBalance: '1000000000000',
+      decimals: 6,
+      spotPriceUsd: 0.0065,
+      volume24hUsd: 5_000, // thin volume -> 60m intervals (~9h total window)
+      quotes: baseQuotes,
+      ohlcv24h: crashingOhlcv,
+      isDrained: true,
+    });
+
+    expect(exitNow.recommendedSplits).toBe(1);
+    expect(exitNow.timeRisk?.verdict).toBe('EXIT_NOW');
+    expect(exitNow.timeRisk?.provider).toBe('CoinGecko');
+    expect(exitNow.timeRisk?.reason).toContain("Don't split — exit now");
+    expect(exitNow.options[2].timeRiskCostUsd ?? 0).toBeGreaterThan(
+      exitNow.options[2].savingsUsdVsSingle,
+    );
+    expect(exitNow.options[2].netSavingsUsdVsSingle ?? 0).toBeLessThan(0);
+
+    // Flat/stable OHLCV -> Split 10x stays recommended with positive net savings
+    const stableOhlcv = Array.from({ length: 15 }, (_, h) => ({
+      timestamp: 1_764_700_000_000 + h * 3_600_000,
+      open: 0.0065,
+      high: 0.00655,
+      low: 0.00645,
+      close: 0.0065,
+      volumeUsd: 100_000,
+    }));
+
+    const split10 = buildSmartSplitResponse({
+      inputMint: 'StableMint111111111111111111111111111111111',
+      rawBalance: '1000000000',
+      decimals: 6,
+      spotPriceUsd: 0.0065,
+      volume24hUsd: 500_000,
+      quotes: baseQuotes,
+      ohlcv24h: stableOhlcv,
+      isDrained: false,
+    });
+
+    expect(split10.recommendedSplits).toBe(10);
+    expect(split10.timeRisk?.verdict).toBe('SPLIT_10X');
+    expect(split10.options[2].netSavingsUsdVsSingle ?? 0).toBeGreaterThan(0);
   });
 });

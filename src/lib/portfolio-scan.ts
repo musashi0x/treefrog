@@ -1,6 +1,7 @@
 import { PublicKey } from '@solana/web3.js';
 import {
   assessPoolDrain,
+  fetchTokenInfo,
   fetchTokenPools,
   fetchTokenSpotPrices,
 } from '@/lib/coingecko';
@@ -138,31 +139,37 @@ export async function runLivePortfolioScan(
   const routingStart = Date.now();
   let routingDurationMs = 0;
 
-  const [poolSummaries, quotes] = await Promise.all([
-    mapWithConcurrency<DiscoveredFungibleToken, [string, PoolDrainSummary | undefined]>(
-      nonQuoteTokens,
-      POOL_CONCURRENCY,
-      async (token) => {
-        const poolRes = await fetchTokenPools(token.mint);
-        const topPool = poolRes.pools[0];
-        if (!topPool) {
-          return [token.mint, undefined];
-        }
-        const drain = await assessPoolDrain({
-          poolAddress: topPool.poolAddress,
-          dex: topPool.dex,
-          reserveInUsd: topPool.reserveInUsd,
-          volume24hUsd: topPool.volume24hUsd,
-          poolCreatedAt: topPool.poolCreatedAt,
-          priceChange24hPct: topPool.priceChange24hPct,
-          txns24hBuys: topPool.txns24hBuys,
-          txns24hSells: topPool.txns24hSells,
-          fdvUsd: topPool.fdvUsd,
-          forceRefresh,
-        });
-        return [token.mint, toPoolDrainSummary(drain)];
-      },
-    ).then((res) => {
+  const [poolAndSecuritySummaries, quotes] = await Promise.all([
+    mapWithConcurrency<
+      DiscoveredFungibleToken,
+      [
+        string,
+        PoolDrainSummary | undefined,
+        Awaited<ReturnType<typeof fetchTokenInfo>>['security'],
+      ]
+    >(nonQuoteTokens, POOL_CONCURRENCY, async (token) => {
+      const [poolRes, infoRes] = await Promise.all([
+        fetchTokenPools(token.mint),
+        fetchTokenInfo(token.mint),
+      ]);
+      const topPool = poolRes.pools[0];
+      if (!topPool) {
+        return [token.mint, undefined, infoRes.security];
+      }
+      const drain = await assessPoolDrain({
+        poolAddress: topPool.poolAddress,
+        dex: topPool.dex,
+        reserveInUsd: topPool.reserveInUsd,
+        volume24hUsd: topPool.volume24hUsd,
+        poolCreatedAt: topPool.poolCreatedAt,
+        priceChange24hPct: topPool.priceChange24hPct,
+        txns24hBuys: topPool.txns24hBuys,
+        txns24hSells: topPool.txns24hSells,
+        fdvUsd: topPool.fdvUsd,
+        forceRefresh,
+      });
+      return [token.mint, toPoolDrainSummary(drain), infoRes.security];
+    }).then((res) => {
       drainDurationMs = Math.max(1, Date.now() - drainStart);
       return res;
     }),
@@ -178,7 +185,12 @@ export async function runLivePortfolioScan(
     }),
   ]);
 
-  const poolByMint = new Map<string, PoolDrainSummary | undefined>(poolSummaries);
+  const poolByMint = new Map<string, PoolDrainSummary | undefined>(
+    poolAndSecuritySummaries.map(([mint, pool]) => [mint, pool]),
+  );
+  const securityByMint = new Map(
+    poolAndSecuritySummaries.map(([mint, , security]) => [mint, security]),
+  );
   const quoteByMint = new Map(
     quotableTokens.map((token, index) => [token.mint, quotes[index]]),
   );
@@ -232,6 +244,7 @@ export async function runLivePortfolioScan(
           }
         : undefined,
       primaryPool: poolByMint.get(token.mint),
+      security: securityByMint.get(token.mint),
     });
   });
 

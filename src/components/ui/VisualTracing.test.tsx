@@ -1,5 +1,6 @@
 import { describe, expect, it, mock } from 'bun:test';
 import { fireEvent, render, screen, within } from '@testing-library/react';
+import { LiquidityEventTimeline } from '@/components/ui/DrainRadarCharts';
 import { PortfolioValueFlow } from '@/components/ui/PortfolioValueFlow';
 import { ScanPipelineTracker } from '@/components/ui/ScanPipelineTracker';
 import { SwapRouteDiagram } from '@/components/ui/SwapRouteDiagram';
@@ -284,5 +285,20 @@ describe('Visual Tracing Components', () => {
     expect(poolTab.textContent).toContain('Liquidity Drained');
     expect(poolTab.textContent).toContain('-$18,500');
     expect(within(poolTab).getByTestId('drain-event-timeline')).toBeTruthy();
+  });
+
+  it('explains reserve drop without contradicting LP withdrawals when detectionMethod is reserve_delta', () => {
+    const { container } = render(
+      <LiquidityEventTimeline
+        events={[]}
+        detectionMethod="reserve_delta"
+        isDrained={true}
+        reserveDropPct={48.5}
+      />,
+    );
+
+    expect(container.textContent).not.toContain('No abnormal LP withdrawals detected');
+    expect(container.textContent).toContain('No per-tx LP event feed for this DEX');
+    expect(container.textContent).toContain('48.5%');
   });
 });

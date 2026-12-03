@@ -10,6 +10,7 @@ export const CACHE_TTLS = {
   poolBaseline: 86400, // 24 hours
   smartSplit: 30,
   poolOhlcv: 120,
+  tokenInfo: 300,
 } as const;
 
 export const REDIS_OP_TIMEOUT_MS = 800;
@@ -46,6 +47,10 @@ export function smartSplitKey(inputMint: string, rawBalance: string): string {
 
 export function poolOhlcvKey(poolAddress: string): string {
   return `exit:pool-ohlcv:v1:${poolAddress}`;
+}
+
+export function tokenInfoKey(mint: string): string {
+  return `exit:token-info:v1:${mint}`;
 }
 
 export interface RedisSetOptions {

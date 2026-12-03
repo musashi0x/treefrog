@@ -1,8 +1,12 @@
 'use client';
 
 import { useId, useState } from 'react';
-import { Activity, ExternalLink, ShieldCheck } from 'lucide-react';
-import type { LiquidityRemoveEvent, OhlcvCandle } from '@/lib/types';
+import { Activity, AlertTriangle, ExternalLink, ShieldCheck } from 'lucide-react';
+import type {
+  DrainDetectionMethod,
+  LiquidityRemoveEvent,
+  OhlcvCandle,
+} from '@/lib/types';
 
 function formatPriceCompact(price: number): string {
   if (!Number.isFinite(price) || price <= 0) return '$0';
@@ -224,12 +228,23 @@ export function LiquidityEventTimeline({
   events,
   poolAddress,
   detectionMethodLabel,
+  detectionMethod,
+  isDrained,
+  reserveDropPct,
 }: {
   events: LiquidityRemoveEvent[];
   poolAddress?: string;
   detectionMethodLabel?: string;
+  detectionMethod?: DrainDetectionMethod | 'reserve_heuristic';
+  isDrained?: boolean;
+  reserveDropPct?: number;
 }) {
   if (events.length === 0) {
+    const isReserveDropWarning =
+      detectionMethod === 'reserve_delta' && Boolean(isDrained);
+    const isVerifiedNoLpDrain =
+      detectionMethod === 'liquidity_events' && !isDrained;
+
     return (
       <div
         data-testid="drain-event-timeline-empty"
@@ -239,22 +254,60 @@ export function LiquidityEventTimeline({
           <span className="font-medium text-fg-muted">
             Liquidity Events (24h)
           </span>
-          <span className="num rounded-md border border-gain/25 bg-gain/10 px-1.5 py-0.5 text-[10px] font-medium text-gain">
-            0 events
-          </span>
+          {isReserveDropWarning ? (
+            <span className="num rounded-md border border-warn/40 bg-warn/10 px-1.5 py-0.5 text-[10px] font-medium text-warn">
+              Reserve drop
+            </span>
+          ) : (
+            <span className="num rounded-md border border-gain/25 bg-gain/10 px-1.5 py-0.5 text-[10px] font-medium text-gain">
+              0 events
+            </span>
+          )}
         </div>
 
         <div className="flex flex-1 flex-col items-center justify-center gap-1.5 py-3 text-center">
-          <div className="flex h-8 w-8 items-center justify-center rounded-full border border-gain/25 bg-gain/10 text-gain">
-            <ShieldCheck className="h-4 w-4" aria-hidden="true" />
-          </div>
-          <p className="text-xs font-medium text-fg-muted">
-            No recent liquidity add/remove events recorded
-          </p>
-          <p className="text-[11px] text-fg-subtle">
-            No abnormal LP withdrawals detected in the last 24h
-            {detectionMethodLabel ? ` · ${detectionMethodLabel}` : ''}
-          </p>
+          {isReserveDropWarning ? (
+            <>
+              <div className="flex h-8 w-8 items-center justify-center rounded-full border border-warn/35 bg-warn/10 text-warn">
+                <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+              </div>
+              <p className="text-xs font-medium text-fg">
+                No per-tx LP event feed for this DEX
+              </p>
+              <p className="text-[11px] text-fg-subtle">
+                USD pool reserve fell{' '}
+                {reserveDropPct !== undefined
+                  ? `${reserveDropPct.toFixed(1)}% `
+                  : ''}
+                from baseline (may include token price drop)
+              </p>
+            </>
+          ) : isVerifiedNoLpDrain ? (
+            <>
+              <div className="flex h-8 w-8 items-center justify-center rounded-full border border-gain/25 bg-gain/10 text-gain">
+                <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+              </div>
+              <p className="text-xs font-medium text-fg-muted">
+                No LP withdrawals in the last 24h
+              </p>
+              <p className="text-[11px] text-fg-subtle">
+                Verified via CoinGecko on-chain liquidity_events
+              </p>
+            </>
+          ) : (
+            <>
+              <div className="flex h-8 w-8 items-center justify-center rounded-full border border-gain/25 bg-gain/10 text-gain">
+                <ShieldCheck className="h-4 w-4" aria-hidden="true" />
+              </div>
+              <p className="text-xs font-medium text-fg-muted">
+                No recent liquidity add/remove events recorded
+              </p>
+              <p className="text-[11px] text-fg-subtle">
+                No abnormal LP withdrawals detected in the last 24h
+                {detectionMethodLabel ? ` · ${detectionMethodLabel}` : ''}
+              </p>
+            </>
+          )}
           {poolAddress ? (
             <a
               href={`https://solscan.io/account/${encodeURIComponent(poolAddress)}`}

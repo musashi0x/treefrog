@@ -2,8 +2,10 @@ import { describe, expect, it } from 'bun:test';
 import {
   assessPoolDrain,
   fetchPoolOhlcv24h,
+  fetchTokenInfo,
   fetchTokenPools,
   fetchTokenSpotPrices,
+  type FetchLike,
 } from './coingecko';
 import {
   CACHE_TTLS,
@@ -433,5 +435,84 @@ describe('coingecko Drain Radar', () => {
     expect(drain.recentRemoveCount).toBe(1);
     expect(drain.recentRemoveTotalUsd).toBe(142891.33);
     expect(drain.events).toHaveLength(2);
+  });
+
+  it('fetches and caches CoinGecko token security and holder info', async () => {
+    const { cache } = createMemoryRedis();
+    let calls = 0;
+
+    const mockFetch: FetchLike = async () => {
+      calls += 1;
+      return new Response(
+        JSON.stringify({
+          data: {
+            attributes: {
+              gt_score: 38.4,
+              mint_authority: 'yes',
+              freeze_authority: 'no',
+              holders: {
+                count: 412,
+                distribution_percentage: {
+                  top_10: 64.2,
+                },
+              },
+            },
+          },
+        }),
+        { status: 200 },
+      );
+    };
+
+    const first = await fetchTokenInfo('MemeMint11111111111111111111111111111111111', {
+      apiKey: 'cg-key',
+      cache,
+      fetchFn: mockFetch,
+    });
+    expect(first.cacheHit).toBe(false);
+    expect(first.degraded).toBe(false);
+    expect(first.security).toEqual({
+      gtScore: 38.4,
+      holderCount: 412,
+      top10HolderPct: 64.2,
+      mintAuthorityActive: true,
+      freezeAuthorityActive: false,
+      source: 'coingecko_token_info',
+    });
+
+    const second = await fetchTokenInfo('MemeMint11111111111111111111111111111111111', {
+      apiKey: 'cg-key',
+      cache,
+      fetchFn: mockFetch,
+    });
+    expect(second.cacheHit).toBe(true);
+    expect(second.security?.gtScore).toBe(38.4);
+    expect(calls).toBe(1);
+  });
+
+  it('trusts 0-event liquidity_events on PumpSwap and flags price collapse without false LP drain', async () => {
+    const { cache, store } = createMemoryRedis();
+    store.set(poolBaselineKey('PumpPriceDumpPool'), { value: 100_000, ex: 86400 });
+
+    const mockFetch: FetchLike = async () =>
+      new Response(JSON.stringify({ data: [] }), { status: 200 });
+
+    const drain = await assessPoolDrain(
+      {
+        poolAddress: 'PumpPriceDumpPool',
+        dex: 'PumpSwap',
+        reserveInUsd: 35_000, // 65% drop in USD reserve from baseline due to token price dump
+        volume24hUsd: 500_000,
+        priceChange24hPct: -65,
+      },
+      { apiKey: 'cg-key', cache, fetchFn: mockFetch },
+    );
+
+    expect(drain.status).toBe('Healthy');
+    expect(drain.isDrained).toBe(false);
+    expect(drain.detectionMethod).toBe('liquidity_events');
+    expect(drain.recentRemoveCount).toBe(0);
+    expect(drain.isPriceCollapsed).toBe(true);
+    expect(drain.priceCollapseSeverity).toBe('CRITICAL');
+    expect(drain.priceDrop24hPct).toBe(65);
   });
 });

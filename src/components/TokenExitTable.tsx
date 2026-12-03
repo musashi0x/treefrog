@@ -12,6 +12,8 @@ import {
   Radar,
   Scissors,
   Search,
+  ShieldAlert,
+  ShieldCheck,
   X,
   Zap,
 } from 'lucide-react';
@@ -25,10 +27,15 @@ import { MiniImpactSparkline } from '@/components/ui/ExitCurveChart';
 import { InfoTip } from '@/components/ui/InfoTip';
 import { TokenTracePanel } from '@/components/ui/TokenTracePanel';
 import { TERMS } from '@/lib/copy';
-import { formatSpotPrice } from '@/lib/trace-utils';
+import {
+  formatDetectionMethodLabel,
+  formatSpotPrice,
+} from '@/lib/trace-utils';
 import {
   type DrainRadarResponse,
+  type ExitRiskAssessment,
   type PoolDrainSummary,
+  type PriceCollapseSeverity,
   type TokenExitBreakdown,
   USDC_MINT,
 } from '@/lib/types';
@@ -107,6 +114,54 @@ function isPoolDrained(pool?: PoolDrainSummary): boolean {
     pool.isDrained ||
     pool.status === 'Liquidity Drained' ||
     pool.drainSeverity === 'CRITICAL'
+  );
+}
+
+function ExitRiskBadge({ risk }: { risk: ExitRiskAssessment }) {
+  const tone =
+    risk.level === 'CRITICAL'
+      ? 'border-loss/50 bg-loss/15 text-loss'
+      : risk.level === 'HIGH'
+        ? 'border-loss/40 bg-loss/10 text-loss'
+        : risk.level === 'MEDIUM'
+          ? 'border-warn/45 bg-warn/10 text-warn'
+          : 'border-gain/40 bg-gain/10 text-gain';
+
+  const Icon = risk.level === 'LOW' ? ShieldCheck : ShieldAlert;
+
+  return (
+    <span
+      title={`${risk.label} (${risk.score}/100) · Powered by CoinGecko`}
+      className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-semibold ${tone}`}
+    >
+      <Icon className="h-3 w-3 shrink-0" aria-hidden="true" />
+      <span className="num">Risk {risk.score}/100</span>
+      <span className="font-normal opacity-80">· CoinGecko</span>
+    </span>
+  );
+}
+
+function PriceCollapseBadge({
+  severity,
+  dropPct,
+}: {
+  severity?: PriceCollapseSeverity;
+  dropPct?: number;
+}) {
+  const tone =
+    severity === 'CRITICAL'
+      ? 'border-loss/50 bg-loss/15 text-loss'
+      : 'border-warn/45 bg-warn/10 text-warn';
+  return (
+    <span
+      className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-semibold ${tone}`}
+    >
+      <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
+      <span className="num">
+        Price Collapse
+        {dropPct !== undefined && dropPct > 0 ? ` (-${dropPct.toFixed(1)}%)` : ''}
+      </span>
+    </span>
   );
 }
 
@@ -196,8 +251,16 @@ function DrainRadarDetailPanel({
           </span>
           {drain.isDrained ? (
             <span className="rounded border border-loss/50 bg-loss/15 px-2 py-0.5 text-[11px] font-semibold text-loss">
-              {TERMS.RECENTLY_DRAINED}
+              {drain.detectionMethod === 'reserve_delta'
+                ? `Reserve Drop${drain.reserveDropPct !== undefined ? ` (-${drain.reserveDropPct.toFixed(1)}%)` : ''}`
+                : TERMS.RECENTLY_DRAINED}
             </span>
+          ) : null}
+          {drain.isPriceCollapsed ? (
+            <PriceCollapseBadge
+              severity={drain.priceCollapseSeverity}
+              dropPct={drain.priceDrop24hPct}
+            />
           ) : null}
           {drain.dataSource === 'demo_fallback' ? (
             <span className="rounded border border-warn/45 bg-warn/10 px-1.5 py-0.5 text-[10px] font-medium text-warn">
@@ -243,9 +306,12 @@ function DrainRadarDetailPanel({
         </div>
         <div className="rounded-md border border-border bg-surface px-2.5 py-2">
           <span className="text-[11px] text-fg-subtle">Method</span>
-          <strong className="mt-0.5 block font-mono text-fg">
-            {drain.detectionMethod}
+          <strong className="mt-0.5 block text-fg">
+            {formatDetectionMethodLabel(drain.detectionMethod)}
           </strong>
+          <span className="mt-0.5 block font-mono text-[10px] text-fg-subtle">
+            {drain.detectionMethod}
+          </span>
         </div>
       </div>
 
@@ -319,7 +385,14 @@ function DrainRadarDetailPanel({
       {/* On-demand 24h OHLCV sparkline & Liquidity Event Timeline */}
       <div className="mt-2 grid gap-2 lg:grid-cols-2">
         <OhlcvSparkline candles={drain.ohlcv24h ?? []} />
-        <LiquidityEventTimeline events={drain.events} />
+        <LiquidityEventTimeline
+          events={drain.events}
+          poolAddress={drain.poolAddress}
+          detectionMethodLabel={formatDetectionMethodLabel(drain.detectionMethod)}
+          detectionMethod={drain.detectionMethod}
+          isDrained={drain.isDrained}
+          reserveDropPct={drain.reserveDropPct}
+        />
       </div>
     </div>
   );
@@ -929,6 +1002,19 @@ export function TokenExitTable({
                                   Pool Healthy
                                 </span>
                               )}
+                              {token.primaryPool.isPriceCollapsed ? (
+                                <div className="pt-0.5">
+                                  <PriceCollapseBadge
+                                    severity={token.primaryPool.priceCollapseSeverity}
+                                    dropPct={token.primaryPool.priceDrop24hPct}
+                                  />
+                                </div>
+                              ) : null}
+                              {token.exitRisk ? (
+                                <div className="pt-0.5">
+                                  <ExitRiskBadge risk={token.exitRisk} />
+                                </div>
+                              ) : null}
                             </div>
                           ) : (
                             <div className="space-y-1">
@@ -938,6 +1024,11 @@ export function TokenExitTable({
                               <p className="text-[11px] text-fg-subtle">
                                 Drain Status: Unknown
                               </p>
+                              {token.exitRisk ? (
+                                <div className="pt-0.5">
+                                  <ExitRiskBadge risk={token.exitRisk} />
+                                </div>
+                              ) : null}
                             </div>
                           )}
                         </td>
@@ -1246,6 +1337,15 @@ export function TokenExitTable({
                             <Flame className="h-3 w-3" aria-hidden="true" />
                             Liquidity Drained
                           </span>
+                        ) : null}
+                        {token.primaryPool.isPriceCollapsed ? (
+                          <PriceCollapseBadge
+                            severity={token.primaryPool.priceCollapseSeverity}
+                            dropPct={token.primaryPool.priceDrop24hPct}
+                          />
+                        ) : null}
+                        {token.exitRisk ? (
+                          <ExitRiskBadge risk={token.exitRisk} />
                         ) : null}
                       </div>
                       {onInspectDrain ? (

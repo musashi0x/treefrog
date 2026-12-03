@@ -194,4 +194,56 @@ describe('GET /api/pools/[poolAddress]/drain-radar', () => {
     expect(otherData.status).toBe('Unknown');
     expect(otherData.degraded).toBe(true);
   });
+
+  it('flags price collapse from 24h OHLCV candles even when rolling 24h change is positive and LP events are empty', async () => {
+    const { cache } = createMemoryRedis();
+    redisSpy = spyOn(redisModule, 'getRedisCache').mockReturnValue(cache);
+
+    globalThis.fetch = (async (input: string | URL | Request) => {
+      const url = String(input);
+      if (url.includes('/liquidity_events')) {
+        return new Response(JSON.stringify({ data: [] }), { status: 200 });
+      }
+      if (url.includes('/ohlcv/hour')) {
+        return new Response(
+          JSON.stringify({
+            data: {
+              attributes: {
+                ohlcv_list: [
+                  [1764723600, 0.004, 0.0042, 0.0025, 0.0026, 20000],
+                  [1764720000, 0.01, 0.011, 0.004, 0.004, 30000],
+                ],
+              },
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          data: {
+            attributes: {
+              address: VALID_POOL,
+              reserve_in_usd: '40000',
+              volume_usd: { h24: '500000' },
+              price_change_percentage: { h24: '1.9' },
+            },
+            relationships: { dex: { data: { id: 'pumpswap' } } },
+          },
+        }),
+        { status: 200 },
+      );
+    }) as unknown as typeof fetch;
+
+    const [req, ctx] = makeGetRequest(VALID_POOL, '?dex=PumpSwap');
+    const res = await GET(req, ctx);
+    expect(res.status).toBe(200);
+    const data = (await res.json()) as DrainRadarResponse;
+    expect(data.status).toBe('Healthy');
+    expect(data.isDrained).toBe(false);
+    expect(data.detectionMethod).toBe('liquidity_events');
+    expect(data.isPriceCollapsed).toBe(true);
+    expect(data.priceCollapseSeverity).toBe('CRITICAL');
+    expect(data.priceDrop24hPct).toBe(74);
+  });
 });

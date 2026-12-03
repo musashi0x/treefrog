@@ -187,4 +187,79 @@ describe('POST /api/exit/smart-split', () => {
     expect(data.options).toHaveLength(3);
     expect(data.options[2].savingsUsdVsSingle).toBeGreaterThan(0);
   });
+
+  it('uses CoinGecko pool OHLCV to flip recommendedSplits to 1 (EXIT_NOW) when price is crashing', async () => {
+    const poolAddress = 'DTa2dU78o4giffvDbNBavcQcBto9a5roAwiY5d8USDuo';
+    const crashingCandles = Array.from({ length: 10 }, (_, idx) => {
+      const tsSec = 1_764_700_000 + idx * 3600;
+      const close = 0.01 * (1 - (0.75 * idx) / 9);
+      return [tsSec, close * 1.02, close * 1.04, close * 0.95, close, 50000];
+    });
+
+    globalThis.fetch = (async (input: string | URL | Request) => {
+      const url = String(input);
+      if (url.includes('/onchain/simple/networks/solana/token_price/')) {
+        return new Response(
+          JSON.stringify({
+            data: { attributes: { token_prices: { [SOL_MINT]: '150' } } },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes(`/pools/${poolAddress}/ohlcv/hour`)) {
+        return new Response(
+          JSON.stringify({
+            data: { attributes: { ohlcv_list: crashingCandles } },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes('api.jup.ag/swap/v2/order')) {
+        const parsed = new URL(url);
+        const amount = parsed.searchParams.get('amount');
+        if (amount === '1000000000') {
+          return new Response(
+            JSON.stringify({ inAmount: amount, outAmount: '700000000', priceImpactPct: '0.30' }),
+            { status: 200 },
+          );
+        }
+        if (amount === '250000000') {
+          return new Response(
+            JSON.stringify({ inAmount: amount, outAmount: '190000000', priceImpactPct: '0.16' }),
+            { status: 200 },
+          );
+        }
+        if (amount === '100000000') {
+          return new Response(
+            JSON.stringify({ inAmount: amount, outAmount: '90000000', priceImpactPct: '0.10' }),
+            { status: 200 },
+          );
+        }
+        return new Response(
+          JSON.stringify({ inAmount: amount, outAmount: '400000000', priceImpactPct: '0.22' }),
+          { status: 200 },
+        );
+      }
+      return new Response('{}', { status: 404 });
+    }) as unknown as typeof fetch;
+
+    const res = await POST(
+      makeRequest({
+        inputMint: TEST_MINT,
+        decimals: 6,
+        rawBalance: '1000000000',
+        spotPriceUsd: 1,
+        poolAddress,
+        volume24hUsd: 0,
+      }),
+    );
+
+    expect(res.status).toBe(200);
+    const data = (await res.json()) as SmartSplitResponse;
+    expect(data.recommendedSplits).toBe(1);
+    expect(data.timeRisk?.verdict).toBe('EXIT_NOW');
+    expect(data.timeRisk?.provider).toBe('CoinGecko');
+    expect(data.timeRisk?.candlesAnalyzed).toBe(10);
+    expect(data.options[2].timeRiskCostUsd ?? 0).toBeGreaterThan(200);
+  });
 });

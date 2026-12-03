@@ -3,6 +3,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { assessPoolDrain, fetchPoolOhlcv24h } from '@/lib/coingecko';
 import { getDemoDrainRadarFallback } from '@/lib/demo-wallets';
 import { getEnv } from '@/lib/env';
+import { assessPriceCollapse } from '@/lib/exit-math';
 import { CACHE_TTLS, drainRadarKey, getRedisCache } from '@/lib/redis';
 import type { ApiErrorResponse, DrainRadarResponse } from '@/lib/types';
 
@@ -114,9 +115,15 @@ export async function GET(
     }
   }
 
+  const priceCollapse = assessPriceCollapse({
+    priceChange24hPct: assessment.priceChange24hPct,
+    ohlcv24h: ohlcv.candles,
+  });
+
   return NextResponse.json(
     {
       ...assessment,
+      ...priceCollapse,
       dataSource: assessment.dataSource ?? 'live',
       ...(ohlcv.candles.length > 0 ? { ohlcv24h: ohlcv.candles } : {}),
     } satisfies DrainRadarResponse,

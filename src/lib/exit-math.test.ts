@@ -2,6 +2,8 @@ import { describe, expect, it } from 'bun:test';
 import {
   aggregatePortfolioExitValue,
   buildSmartSplitResponse,
+  computeAmmImpactCurvePoints,
+  computeFractionRawAmount,
   computeLiquidityHaircutPct,
   computePaperValueUsd,
   computeSmartSplitIntervalMinutes,
@@ -314,5 +316,67 @@ describe('exit-math Smart Split formulas', () => {
     });
 
     expect(healthy.summaryLabel).toBeUndefined();
+  });
+
+  it('computes BigInt bag fractions and monotonic AMM impact curve sparklines', () => {
+    expect(computeFractionRawAmount('1000000', 10)).toBe('100000');
+    expect(computeFractionRawAmount('1000000', 25)).toBe('250000');
+    expect(computeFractionRawAmount('1000000', 50)).toBe('500000');
+    expect(computeFractionRawAmount('1000000', 75)).toBe('750000');
+    expect(computeFractionRawAmount('1000000', 100)).toBe('1000000');
+    expect(computeFractionRawAmount('0', 50)).toBe('0');
+
+    const curve = computeAmmImpactCurvePoints({
+      paperValueUsd: 5000,
+      realExitValueUsd: 2500,
+      priceImpactPct: 0.5,
+      reserveInUsd: 10000,
+      routeFound: true,
+    });
+    expect(curve).toHaveLength(5);
+    expect(curve[0].sellPct).toBe(10);
+    expect(curve[4].sellPct).toBe(100);
+    expect(curve[0].impactPct).toBeLessThan(curve[4].impactPct);
+    expect(curve[4].impactPct).toBeCloseTo(0.5, 2);
+
+    const trappedCurve = computeAmmImpactCurvePoints({
+      paperValueUsd: 5000,
+      realExitValueUsd: 0,
+      priceImpactPct: 1,
+      routeFound: false,
+    });
+    expect(trappedCurve.every((pt) => pt.impactPct === 1 && pt.proceedsPct === 0)).toBe(true);
+  });
+
+  it('forwards 5-point curveQuotes and dataSource cleanly', () => {
+    const split = buildSmartSplitResponse({
+      inputMint: 'MemeMint11111111111111111111111111111111111',
+      rawBalance: '1000000000',
+      decimals: 6,
+      spotPriceUsd: 1,
+      volume24hUsd: 20000,
+      quotes: [
+        { splits: 1, routeFound: true, perChunkOutUsd: 500, priceImpactPct: 0.5 },
+        { splits: 4, routeFound: true, perChunkOutUsd: 200, priceImpactPct: 0.2 },
+        { splits: 10, routeFound: true, perChunkOutUsd: 90, priceImpactPct: 0.1 },
+      ],
+      curveQuotes: [
+        { sellPct: 10, rawAmount: '100000000', routeFound: true, outUsd: 90, priceImpactPct: 0.1 },
+        { sellPct: 25, rawAmount: '250000000', routeFound: true, outUsd: 200, priceImpactPct: 0.2 },
+        { sellPct: 50, rawAmount: '500000000', routeFound: true, outUsd: 340, priceImpactPct: 0.32 },
+        { sellPct: 75, rawAmount: '750000000', routeFound: true, outUsd: 430, priceImpactPct: 0.42 },
+        { sellPct: 100, rawAmount: '1000000000', routeFound: true, outUsd: 500, priceImpactPct: 0.5 },
+      ],
+    });
+    expect(split.curve).toHaveLength(5);
+    expect(split.curve?.map((c) => c.sellPct)).toEqual([10, 25, 50, 75, 100]);
+
+    const agg = aggregatePortfolioExitValue({
+      walletAddress: 'Wallet1111111111111111111111111111111111111',
+      tokens: [],
+      totalFungibleTokensFound: 0,
+      dataSource: 'demo_fallback',
+    });
+    expect(agg.dataSource).toBe('demo_fallback');
   });
 });

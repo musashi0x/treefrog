@@ -1,6 +1,6 @@
 import { PublicKey } from '@solana/web3.js';
 import { NextResponse, type NextRequest } from 'next/server';
-import { assessPoolDrain } from '@/lib/coingecko';
+import { assessPoolDrain, fetchPoolOhlcv24h } from '@/lib/coingecko';
 import { getDemoDrainRadarFallback } from '@/lib/demo-wallets';
 import { getEnv } from '@/lib/env';
 import { CACHE_TTLS, drainRadarKey, getRedisCache } from '@/lib/redis';
@@ -91,13 +91,16 @@ export async function GET(
     }
   }
 
-  const assessment = await assessPoolDrain({
-    poolAddress,
-    dex,
-    reserveInUsd,
-    volume24hUsd,
-    forceRefresh,
-  });
+  const [assessment, ohlcv] = await Promise.all([
+    assessPoolDrain({
+      poolAddress,
+      dex,
+      reserveInUsd,
+      volume24hUsd,
+      forceRefresh,
+    }),
+    fetchPoolOhlcv24h(poolAddress, { forceRefresh }),
+  ]);
 
   if (assessment.degraded && assessment.status === 'Unknown') {
     const demoFallback = getDemoDrainRadarFallback(poolAddress);
@@ -111,5 +114,12 @@ export async function GET(
     }
   }
 
-  return NextResponse.json(assessment, { status: 200 });
+  return NextResponse.json(
+    {
+      ...assessment,
+      dataSource: assessment.dataSource ?? 'live',
+      ...(ohlcv.candles.length > 0 ? { ohlcv24h: ohlcv.candles } : {}),
+    } satisfies DrainRadarResponse,
+    { status: 200 },
+  );
 }

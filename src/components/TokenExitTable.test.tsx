@@ -334,7 +334,22 @@ describe('TokenExitTable', () => {
       volume24hUsd: 45000,
       recentRemoveCount: 3,
       recentRemoveTotalUsd: 18500,
-      events: [],
+      events: [
+        {
+          txHash: 'demoRem1',
+          timestamp: '2026-12-03T00:00:00.000Z',
+          type: 'remove' as const,
+          amountUsd: 18500,
+        },
+      ],
+      poolCreatedAt: '2026-12-01T00:00:00.000Z',
+      priceChange24hPct: -48.5,
+      txns24hBuys: 20,
+      txns24hSells: 180,
+      ohlcv24h: [
+        { timestamp: 1764720000000, open: 0.01, high: 0.011, low: 0.008, close: 0.009, volumeUsd: 10000 },
+        { timestamp: 1764723600000, open: 0.009, high: 0.009, low: 0.004, close: 0.005, volumeUsd: 15000 },
+      ],
       cacheHit: false,
       checkedAt: '2026-12-03T00:00:00.000Z',
     };
@@ -354,6 +369,10 @@ describe('TokenExitTable', () => {
     expect(detail.textContent).toContain('$45,000');
     expect(detail.textContent).toContain('3 ($18,500)');
     expect(detail.textContent).toContain('liquidity_events');
+    expect(within(detail).getByTestId('drain-pool-signals')).toBeTruthy();
+    expect(within(detail).getByTestId('drain-ohlcv-sparkline')).toBeTruthy();
+    expect(within(detail).getByTestId('drain-event-timeline')).toBeTruthy();
+    expect(screen.getAllByTestId('row-impact-sparkline').length).toBeGreaterThan(0);
 
     const closeButtons = screen.getAllByRole('button', {
       name: 'Close drain radar detail',

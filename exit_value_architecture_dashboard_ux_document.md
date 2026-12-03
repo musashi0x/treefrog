@@ -19,11 +19,12 @@
 +-----------------------------------------------------------------------+
 |                       CLIENT (Next.js App Router)                     |
 |  - Sticky Top Bar: Address Search + Demo Chips + Wallet Adapter       |
-|  - Exit Summary Panel: Paper Value -> Real Exit Value + KPIs          |
-|  - Filterable Token Table / Mobile Cards + Inline Drain Radar         |
-|  - Slide-Over Smart Split & Exit Now Sheet + Toast Notifications      |
+|  - Exit Summary Panel: Paper -> Real Exit, Share Report, Demo/Live    |
+|  - Filterable Token Table / Mobile Cards + Row AMM Impact Sparklines  |
+|  - Inline Drain Radar: Pool Signals, 24h OHLCV Sparkline & Events     |
+|  - Slide-Over Smart Split Sheet: 5-Point Jupiter Exit Curve + Signing |
 +-----------------------------------+-----------------------------------+
-                                    | HTTPS (JSON)
+                                    | HTTPS (JSON / PNG)
                                     v
 +-----------------------------------------------------------------------+
 |                    NEXT.JS ROUTE HANDLERS (Serverless)                |
@@ -31,6 +32,7 @@
 |  - GET  /api/pools/[poolAddress]/drain-radar                          |
 |  - POST /api/exit/smart-split                                         |
 |  - POST /api/exit/swap-tx                                             |
+|  - GET  /api/og?wallet=<address>                                      |
 +--------+--------------------------+--------------------------+--------+
          |                          |                          |
          v                          v                          v
@@ -52,10 +54,10 @@
 | Component | Primary Responsibility | Rate-Limit & Reliability Strategy |
 | :--- | :--- | :--- |
 | **Next.js Frontend** | Pro-terminal dashboard supporting instant read-only address inspection, shareable `?wallet=` URLs, and wallet connection for signing exits. | Provides 3 warm-cached `Demo Wallets` (`Heavy Meme Bag`, `Drained Liquidity Pool`, `Long-Tail Portfolio`). |
-| **Helius DAS API** | Calls `getAssetsByOwner` to fetch all SPL Token and Token-2022 balances `> 0` plus native `SOL` in a single request. | Excludes NFTs (`decimals === 0`) and caps analysis at **25 fungible tokens** per scan with truncation metadata. |
-| **CoinGecko Onchain API** | Fetches batched spot prices (`/onchain/simple/networks/solana/token_price/{addresses}`), token pools (`/tokens/{address}/pools`), and drain events (`/pools/{pool_address}/liquidity_events` for PumpSwap & Meteora DAMM v2). | Batches up to 30 mints per price request; falls back to `reserve_in_usd` delta heuristics on other DEXs. |
-| **Jupiter Swap V2 API** | Quotes actual executable output (`outAmount`) after slippage and route fees when exiting into `USDC` / `SOL`, and builds unsigned `VersionedTransaction` payloads. | Enforces bounded concurrency (`4`–`5` in-flight requests); maps missing routes or `> 95%` impact to `ILLIQUID_TRAPPED`. |
-| **Upstash Redis** | Caches upstream responses and coalesces concurrent misses to avoid `429 Too Many Requests` and keep demos sub-3s. | Spot & Pools `TTL = 60s`; Liquidity Events `TTL = 120s`; Portfolio scan `TTL = 30s`; Graceful fallback if unavailable. |
+| **Helius DAS API** | Calls `getAssetsByOwner` to fetch all SPL Token and Token-2022 balances `> 0` plus native `SOL` in a single request, and provides fallback `price_info` spot pricing when CoinGecko misses a mint. | Excludes NFTs (`decimals === 0`) and caps analysis at **25 fungible tokens** per scan with truncation metadata. |
+| **CoinGecko Onchain API** | Fetches batched spot prices (`/onchain/simple/networks/solana/token_price/{addresses}`), token pools (`/tokens/{address}/pools` including age, 24h price change, and buys/sells), drain events (`/pools/{pool_address}/liquidity_events`), and 24h hourly OHLCV candles (`/pools/{pool_address}/ohlcv/hour`). | Batches up to 30 mints per price request; falls back to `reserve_in_usd` delta heuristics on other DEXs. |
+| **Jupiter Swap V2 API** | Quotes actual executable output (`outAmount`) after slippage and route fees when exiting into `USDC` / `SOL`, quotes 5-point exit curves (`10%`–`100%`), and builds unsigned `VersionedTransaction` payloads. | Enforces bounded concurrency (`4`–`5` in-flight requests); maps missing routes or `> 95%` impact to `ILLIQUID_TRAPPED`. |
+| **Upstash Redis** | Caches upstream responses and coalesces concurrent misses to avoid `429 Too Many Requests` and keep demos sub-3s. | Spot & Pools `TTL = 60s`; Liquidity Events & OHLCV `TTL = 120s`; Portfolio & Smart Split `TTL = 30s`; Graceful fallback if unavailable. |
 
 ### 1.4. Core Valuation & Split Formulas
 
@@ -81,29 +83,32 @@
 ```text
 src/
 ├── app/
-│   ├── layout.tsx                               # Inter + JetBrains Mono fonts, Wallet & App providers
-│   ├── globals.css                              # Tailwind v4 @theme pro-terminal tokens
-│   ├── page.tsx                                 # Dashboard wiring & ?wallet= URL sync
+│   ├── layout.tsx                               # Space Grotesk + Inter + JetBrains Mono, Wallet & App providers
+│   ├── globals.css                              # Tailwind v4 @theme Treefrog canopy tokens
+│   ├── page.tsx                                 # Server Component metadata unfurls + DashboardClient mount
 │   └── api/
+│       ├── og/route.tsx                         # Dynamic 1200x630 ?wallet= Exit Report PNG card
 │       ├── portfolio/exit-value/route.ts        # Helius + CoinGecko + Jupiter pipeline
-│       ├── pools/[poolAddress]/drain-radar/route.ts # Liquidity drain inspection
-│       ├── exit/smart-split/route.ts            # 1x / 4x / 10x Smart Split simulation
+│       ├── pools/[poolAddress]/drain-radar/route.ts # Liquidity drain + 24h OHLCV inspection
+│       ├── exit/smart-split/route.ts            # 1x / 4x / 10x Smart Split + 5-point Jupiter curve
 │       └── exit/swap-tx/route.ts                # Non-custodial unsigned VersionedTransaction
 ├── lib/
 │   ├── copy.ts                                  # Canonical English UX terms & tooltip definitions
+│   ├── portfolio-scan.ts                        # Shared scan orchestration, Helius price fallback & OG loader
 │   ├── helius.ts                                # Helius DAS fungible discovery
-│   ├── coingecko.ts                             # Batched spot pricing, pools, liquidity_events
+│   ├── coingecko.ts                             # Batched spot pricing, pools, liquidity_events, OHLCV
 │   ├── jupiter.ts                               # Quotes, price impact, unsigned swap tx
 │   ├── redis.ts                                 # Upstash Redis TTL cache & coalescing lock
-│   ├── exit-math.ts                             # Paper/Real Exit, Haircut, Trapped, Smart Split math
+│   ├── exit-math.ts                             # Paper/Real Exit, Haircut, Trapped, AMM & Split curves
 │   └── wallet-url.ts                            # ?wallet= query parameter validation helper
 └── components/
     ├── AppProviders.tsx                         # TooltipProvider + Toaster wrapper
+    ├── DashboardClient.tsx                      # Interactive client dashboard & ?wallet= URL sync
     ├── WalletProviders.tsx                      # Phantom & Solflare Solana Wallet Adapter
-    ├── WowHeroCards.tsx                         # TopBar + ExitSummaryPanel (and WowHeroCards composition)
-    ├── TokenExitTable.tsx                       # Filterable/sortable table, mobile cards, inline Drain Radar
-    ├── SmartSplitDrawer.tsx                     # Slide-over Sheet for Smart Split & Exit Now signing
-    └── ui/                                      # Sheet, InfoTip, Toaster, CountUp, Address primitives
+    ├── WowHeroCards.tsx                         # TopBar + ExitSummaryPanel (Share Report, Demo/Live badge)
+    ├── TokenExitTable.tsx                       # Filterable/sortable table, sparklines & inline Drain Radar
+    ├── SmartSplitDrawer.tsx                     # Slide-over Sheet with Exit Impact Curve & signing
+    └── ui/                                      # Sheet, InfoTip, Toaster, CountUp, Address, Charts, Logo
 ```
 
 ---
@@ -121,26 +126,27 @@ The moment a user pastes a wallet address, opens a shareable `/?wallet=<address>
 * **Shareable URL sync:** Scanning updates `?wallet=<address>` via `history.replaceState` without page reloads.
 
 #### Tier 2: Exit Summary Panel (`ExitSummaryPanel`)
-A single wide pro-terminal panel (`bg-surface`, neutral borders, cyan accent, tabular numbers via Inter + JetBrains Mono):
+A single wide pro-terminal panel (`bg-surface`, neutral borders, Treefrog canopy accent, tabular numbers via Space Grotesk + Inter + JetBrains Mono):
 * **Paper Value → Real Exit Value comparison** with animated count-up figures (instant under `prefers-reduced-motion`).
 * **Difference badge:** **`-$X (-Y% Liquidity Haircut)`** (or `$0 (0% Liquidity Haircut)` when zero-haircut).
-* **Haircut comparison bar:** Visualizes recoverable proceeds (semantic green) versus liquidity loss (semantic red).
+* **Haircut comparison bar:** Visualizes recoverable proceeds (semantic teal/green) versus liquidity loss (semantic rose/red).
 * **3 KPIs:** Tokens scanned, Trapped count, and Drained pools count.
-* **Scan freshness & utilities:** Relative `Scanned ... ago` timestamp, `Cached` / `Live` / `Degraded cache` indicator, `Refresh` button (`forceRefresh: true`), truncated wallet address with copy-to-clipboard & Solscan link, and accessible `?` jargon tooltips.
+* **Scan freshness, data source & Share Report:** Relative `Scanned ... ago` timestamp, explicit **`Live Mainnet`** vs **`Simulated Demo`** badge, `Cached` / `Live` / `Degraded cache` indicator, `Refresh` button (`forceRefresh: true`), **Share Report** controls (`Share Link`, `X`, `PNG` download via `/api/og?wallet=`), truncated wallet address with copy-to-clipboard & Solscan link, and accessible `?` jargon tooltips.
 
 #### Tier 3: Filterable Token Table, Mobile Cards & Inline Drain Radar (`TokenExitTable`)
 * **Filter chips:** `All`, `Trapped`, `Drained`, and `Healthy` with live match counts and an empty-filter reset control.
 * **Desktop table (`md+`):** Sticky column header offset below the top bar, sortable by `Symbol`, `Paper Value`, `Real Exit Value`, `Haircut`, and `Price Impact` (`aria-sort`), defaulting to USD haircut descending:
   1. **Token & Balance:** Avatar, symbol, Token-2022 badge, truncated mint address (copy + Solscan), and balance.
-  2. **Paper vs. Exit:** `Paper Value`, `Real Exit Value`, `Price Impact`, and USD loss.
-  3. **Pool & Drain Status:** DEX name (`PumpSwap`, `Meteora DAMM v2`, `Raydium`), truncated pool address, pool `Liquidity`, **`Liquidity Drained`** + **`Recently Drained`** alerts, and an inline **`Drain Radar`** toggle.
+  2. **Paper vs. Exit:** `Paper Value`, `Real Exit Value`, `Price Impact`, USD loss, and an inline AMM **Exit-Impact Sparkline** (`10%`–`100%`).
+  3. **Pool & Drain Status:** DEX name (`PumpSwap`, `Meteora DAMM v2`, `Raydium`), truncated pool address, pool `Liquidity` + **`Bag: X% of pool`**, **`Liquidity Drained`** + **`Recently Drained`** alerts, and an inline **`Drain Radar`** toggle.
   4. **Liquidity Status:** **`Trapped / No Route`** and **`$0 Real Exit`** (never hidden), `High Impact`, or `Liquid`.
   5. **Actions:** **`Smart Split`** and **`Exit Now`**.
 * **Mobile stacked cards (`< md`):** Responsive card layout from the same view model with zero horizontal overflow.
-* **Inline Drain Radar expansion:** Clicking `Drain Radar` expands reserve, 24h volume, recent removals, and detection method directly beneath that row or card.
+* **Inline Drain Radar expansion:** Clicking `Drain Radar` expands reserve, 24h volume, recent removals, detection method, **Pool Age**, **24h Price Change**, **24h Buys / Sells ratio**, **Bag vs. Pool %**, a **24h OHLCV Price Sparkline**, and a visual **Liquidity Event Timeline** directly beneath that row or card.
 
 #### Tier 4: Slide-Over Smart Split & Exit Now Sheet (`SmartSplitDrawer`)
 * **Modal slide-over sheet** (right-side drawer on desktop, bottom sheet on mobile) with focus trap, `Esc`/backdrop dismissal, and focus return.
+* Displays a 5-point **Exit-Size Price Impact Curve** (`10%`, `25%`, `50%`, `75%`, `100%` of bag from real Jupiter quotes) highlighting the currently selected tranche size.
 * Compares **1x (100%)**, **4x (25%)**, and **10x (10%)** strategies with expected USD proceeds, `Price Impact`, interval minutes, and green **`+$X saved vs 1x`** callouts.
 * Provides step-by-step tranche progress, pre-sign confirmation summary, and non-custodial Phantom/Solflare signing.
 

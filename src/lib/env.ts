@@ -8,6 +8,7 @@ export const ENV_KEYS = [
   'UPSTASH_REDIS_REST_URL',
   'UPSTASH_REDIS_REST_TOKEN',
   'NEXT_PUBLIC_SOLANA_RPC_URL',
+  'NEXT_PUBLIC_APP_URL',
   'DEMO_WALLET_HEAVY_MEME',
   'DEMO_WALLET_DRAINED_POOL',
   'DEMO_WALLET_LONG_TAIL',
@@ -16,6 +17,7 @@ export const ENV_KEYS = [
 export type EnvKey = (typeof ENV_KEYS)[number];
 
 export const DEFAULT_SOLANA_RPC_URL = 'https://api.mainnet-beta.solana.com';
+export const DEFAULT_APP_URL = 'http://localhost:3000';
 
 const optionalTrimmedString = z
   .string()
@@ -33,6 +35,9 @@ export const envSchema = z.object({
   UPSTASH_REDIS_REST_TOKEN: optionalTrimmedString,
   NEXT_PUBLIC_SOLANA_RPC_URL: optionalTrimmedString.transform(
     (value) => value ?? DEFAULT_SOLANA_RPC_URL,
+  ),
+  NEXT_PUBLIC_APP_URL: optionalTrimmedString.transform(
+    (value) => value ?? DEFAULT_APP_URL,
   ),
   DEMO_WALLET_HEAVY_MEME: optionalTrimmedString.transform(
     (value) => value ?? DEMO_WALLET_PRESETS[0].address,
@@ -100,6 +105,10 @@ export function validateServerEnv(
 
   if (!isValidHttpUrl(env.NEXT_PUBLIC_SOLANA_RPC_URL)) {
     invalid.push('NEXT_PUBLIC_SOLANA_RPC_URL');
+  }
+
+  if (!isValidHttpUrl(env.NEXT_PUBLIC_APP_URL)) {
+    invalid.push('NEXT_PUBLIC_APP_URL');
   }
 
   const redisConfigured = Boolean(

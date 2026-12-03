@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'bun:test';
 import {
   assessPoolDrain,
+  fetchPoolOhlcv24h,
   fetchTokenPools,
   fetchTokenSpotPrices,
 } from './coingecko';
@@ -8,6 +9,7 @@ import {
   CACHE_TTLS,
   RedisCacheClient,
   poolBaselineKey,
+  poolOhlcvKey,
   spotPriceKey,
   type RedisLikeClient,
   type RedisSetOptions,
@@ -300,5 +302,90 @@ describe('coingecko Drain Radar', () => {
     expect(degraded.status).toBe('Unknown');
     expect(degraded.degraded).toBe(true);
     expect(degraded.isDrained).toBe(false);
+  });
+
+  it('extracts extended pool metadata and caches 24h hourly OHLCV candles for 120s', async () => {
+    const { cache, setCalls } = createMemoryRedis();
+    let ohlcvCalls = 0;
+
+    const mockFetch = async (input: string | URL | Request) => {
+      const url = String(input);
+      if (url.includes('/tokens/MintMeta/pools')) {
+        return new Response(
+          JSON.stringify({
+            data: [
+              {
+                attributes: {
+                  address: 'PoolMeta1',
+                  pool_created_at: '2026-12-01T00:00:00Z',
+                  fdv_usd: '125000',
+                  reserve_in_usd: '25000',
+                  volume_usd: { h24: '60000' },
+                  price_change_percentage: { h24: '-42.5' },
+                  transactions: { h24: { buys: 42, sells: 188 } },
+                },
+                relationships: { dex: { data: { id: 'pumpswap' } } },
+              },
+            ],
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes('/ohlcv/hour')) {
+        ohlcvCalls += 1;
+        return new Response(
+          JSON.stringify({
+            data: {
+              attributes: {
+                ohlcv_list: [
+                  [1764723600, 0.005, 0.006, 0.004, 0.0045, 12000],
+                  [1764720000, 0.008, 0.0085, 0.005, 0.005, 18000],
+                ],
+              },
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response('{}', { status: 404 });
+    };
+
+    const poolsRes = await fetchTokenPools('MintMeta', {
+      apiKey: 'cg-key',
+      cache,
+      fetchFn: mockFetch,
+    });
+    expect(poolsRes.pools[0]).toMatchObject({
+      poolAddress: 'PoolMeta1',
+      poolCreatedAt: '2026-12-01T00:00:00Z',
+      priceChange24hPct: -42.5,
+      txns24hBuys: 42,
+      txns24hSells: 188,
+      fdvUsd: 125000,
+    });
+
+    const firstOhlcv = await fetchPoolOhlcv24h('PoolMeta1', {
+      apiKey: 'cg-key',
+      cache,
+      fetchFn: mockFetch,
+    });
+    expect(firstOhlcv.cacheHit).toBe(false);
+    expect(firstOhlcv.candles).toHaveLength(2);
+    // Sorted ascending by timestamp
+    expect(firstOhlcv.candles[0].timestamp).toBeLessThan(
+      firstOhlcv.candles[1].timestamp,
+    );
+    const ohlcvWrite = setCalls.find(
+      (c) => c.key === poolOhlcvKey('PoolMeta1'),
+    );
+    expect(ohlcvWrite?.opts?.ex).toBe(CACHE_TTLS.poolOhlcv);
+
+    const secondOhlcv = await fetchPoolOhlcv24h('PoolMeta1', {
+      apiKey: 'cg-key',
+      cache,
+      fetchFn: mockFetch,
+    });
+    expect(secondOhlcv.cacheHit).toBe(true);
+    expect(ohlcvCalls).toBe(1);
   });
 });

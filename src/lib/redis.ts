@@ -8,6 +8,8 @@ export const CACHE_TTLS = {
   portfolio: 30,
   lock: 10,
   poolBaseline: 86400, // 24 hours
+  smartSplit: 30,
+  poolOhlcv: 120,
 } as const;
 
 export const REDIS_OP_TIMEOUT_MS = 800;
@@ -36,6 +38,14 @@ export function lockKey(cacheKey: string): string {
 
 export function poolBaselineKey(poolAddress: string): string {
   return `exit:pool-baseline:v1:${poolAddress}`;
+}
+
+export function smartSplitKey(inputMint: string, rawBalance: string): string {
+  return `exit:smart-split:v1:${inputMint}:${rawBalance}`;
+}
+
+export function poolOhlcvKey(poolAddress: string): string {
+  return `exit:pool-ohlcv:v1:${poolAddress}`;
 }
 
 export interface RedisSetOptions {

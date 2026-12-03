@@ -6,6 +6,7 @@ import {
   drainRadarKey,
   getRedisCache,
   poolBaselineKey,
+  poolOhlcvKey,
   spotPriceKey,
   tokenPoolsKey,
 } from './redis';
@@ -16,6 +17,7 @@ import {
   type DrainSeverity,
   type DrainStatus,
   type LiquidityRemoveEvent,
+  type OhlcvCandle,
 } from './types';
 
 export const DEFAULT_COINGECKO_BASE_URL = 'https://pro-api.coingecko.com/api/v3';
@@ -28,6 +30,11 @@ export interface TokenPoolInfo {
   name?: string;
   reserveInUsd: number;
   volume24hUsd: number;
+  poolCreatedAt?: string;
+  priceChange24hPct?: number;
+  txns24hBuys?: number;
+  txns24hSells?: number;
+  fdvUsd?: number;
 }
 
 export type FetchLike = (
@@ -108,14 +115,41 @@ function toFiniteNumber(val: unknown): number {
   return 0;
 }
 
+function toOptionalFiniteNumber(val: unknown): number | undefined {
+  if (typeof val === 'number') {
+    return Number.isFinite(val) ? val : undefined;
+  }
+  if (typeof val === 'string' && val.trim().length > 0) {
+    const parsed = Number(val);
+    return Number.isFinite(parsed) ? parsed : undefined;
+  }
+  return undefined;
+}
+
 interface RawPoolRecord {
   id?: string;
   attributes?: {
     address?: string;
     name?: string;
+    pool_created_at?: string | null;
+    fdv_usd?: string | number | null;
     reserve_in_usd?: string | number | null;
     volume_usd?: {
       h24?: string | number | null;
+    };
+    price_change_percentage?: {
+      m5?: string | number | null;
+      h1?: string | number | null;
+      h6?: string | number | null;
+      h24?: string | number | null;
+    };
+    transactions?: {
+      h24?: {
+        buys?: number | string | null;
+        sells?: number | string | null;
+        buyers?: number | string | null;
+        sellers?: number | string | null;
+      };
     };
   };
   relationships?: {
@@ -150,12 +184,27 @@ function parsePoolRecord(
   const dexRaw = (dexId && includedDexNames.get(dexId)) || dexId || '';
   const dex = normalizeDexName(dexRaw);
 
+  const poolCreatedAt = record.attributes?.pool_created_at?.trim() || undefined;
+  const priceChange24hPct = toOptionalFiniteNumber(
+    record.attributes?.price_change_percentage?.h24,
+  );
+  const buysRaw = toOptionalFiniteNumber(record.attributes?.transactions?.h24?.buys);
+  const sellsRaw = toOptionalFiniteNumber(record.attributes?.transactions?.h24?.sells);
+  const fdvRaw = toOptionalFiniteNumber(record.attributes?.fdv_usd);
+
   return {
     poolAddress: address,
     dex,
     name: record.attributes?.name,
     reserveInUsd: Math.max(0, toFiniteNumber(record.attributes?.reserve_in_usd)),
     volume24hUsd: Math.max(0, toFiniteNumber(record.attributes?.volume_usd?.h24)),
+    ...(poolCreatedAt ? { poolCreatedAt } : {}),
+    ...(priceChange24hPct !== undefined
+      ? { priceChange24hPct: roundTo(priceChange24hPct, 2) }
+      : {}),
+    ...(buysRaw !== undefined ? { txns24hBuys: Math.max(0, Math.round(buysRaw)) } : {}),
+    ...(sellsRaw !== undefined ? { txns24hSells: Math.max(0, Math.round(sellsRaw)) } : {}),
+    ...(fdvRaw !== undefined && fdvRaw >= 0 ? { fdvUsd: roundTo(fdvRaw, 2) } : {}),
   };
 }
 
@@ -468,6 +517,11 @@ export interface AssessPoolDrainParams {
   dex?: string;
   reserveInUsd?: number;
   volume24hUsd?: number;
+  poolCreatedAt?: string;
+  priceChange24hPct?: number;
+  txns24hBuys?: number;
+  txns24hSells?: number;
+  fdvUsd?: number;
   forceRefresh?: boolean;
 }
 
@@ -501,43 +555,57 @@ export async function assessPoolDrain(
 
   const checkedAt = new Date(nowMs()).toISOString();
 
+  let dex = params.dex ? normalizeDexName(params.dex) : 'Unknown DEX';
+  let reserveInUsd = params.reserveInUsd;
+  let volume24hUsd = params.volume24hUsd;
+  let poolCreatedAt = params.poolCreatedAt;
+  let priceChange24hPct = params.priceChange24hPct;
+  let txns24hBuys = params.txns24hBuys;
+  let txns24hSells = params.txns24hSells;
+  let fdvUsd = params.fdvUsd;
+
+  const extraPoolFields = () => ({
+    ...(poolCreatedAt ? { poolCreatedAt } : {}),
+    ...(priceChange24hPct !== undefined ? { priceChange24hPct } : {}),
+    ...(txns24hBuys !== undefined ? { txns24hBuys } : {}),
+    ...(txns24hSells !== undefined ? { txns24hSells } : {}),
+    ...(fdvUsd !== undefined ? { fdvUsd } : {}),
+  });
+
   const buildUnknown = (
-    dex: string,
-    reserveInUsd: number,
-    volume24hUsd: number,
+    targetDex: string,
+    targetReserve: number,
+    targetVolume: number,
     detectionMethod: DrainDetectionMethod,
     degraded: boolean,
   ): DrainRadarResponse => ({
     poolAddress: params.poolAddress,
-    dex,
+    dex: targetDex,
     status: 'Unknown',
     isDrained: false,
     drainSeverity: 'NONE',
     detectionMethod,
-    reserveInUsd,
-    reserveUsd: reserveInUsd,
-    volume24hUsd,
+    reserveInUsd: targetReserve,
+    reserveUsd: targetReserve,
+    volume24hUsd: targetVolume,
     recentRemoveCount: 0,
     recentRemoveTotalUsd: 0,
     events: [],
     cacheHit: false,
     degraded,
+    ...extraPoolFields(),
     checkedAt,
   });
 
   if (!apiKey) {
     return buildUnknown(
-      normalizeDexName(params.dex),
+      dex,
       params.reserveInUsd ?? 0,
       params.volume24hUsd ?? 0,
       'none',
       true,
     );
   }
-
-  let dex = params.dex ? normalizeDexName(params.dex) : 'Unknown DEX';
-  let reserveInUsd = params.reserveInUsd;
-  let volume24hUsd = params.volume24hUsd;
 
   if (
     params.dex === undefined ||
@@ -558,6 +626,11 @@ export async function assessPoolDrain(
       dex = params.dex ? normalizeDexName(params.dex) : poolInfo.dex;
       reserveInUsd = reserveInUsd ?? poolInfo.reserveInUsd;
       volume24hUsd = volume24hUsd ?? poolInfo.volume24hUsd;
+      poolCreatedAt = poolCreatedAt ?? poolInfo.poolCreatedAt;
+      priceChange24hPct = priceChange24hPct ?? poolInfo.priceChange24hPct;
+      txns24hBuys = txns24hBuys ?? poolInfo.txns24hBuys;
+      txns24hSells = txns24hSells ?? poolInfo.txns24hSells;
+      fdvUsd = fdvUsd ?? poolInfo.fdvUsd;
     } catch {
       return buildUnknown(dex, reserveInUsd ?? 0, volume24hUsd ?? 0, 'none', true);
     }
@@ -619,6 +692,7 @@ export async function assessPoolDrain(
             recentRemoveTotalUsd,
             events,
             cacheHit: false,
+            ...extraPoolFields(),
             checkedAt,
           };
 
@@ -640,10 +714,10 @@ export async function assessPoolDrain(
           checkedAt,
           degradedOnMissingBaseline: true,
         });
-        return fallback;
+        return { ...fallback, ...extraPoolFields() };
       }
     } catch {
-      return await evaluateReserveDeltaFallback({
+      const fallback = await evaluateReserveDeltaFallback({
         poolAddress: params.poolAddress,
         dex,
         reserveInUsd: safeReserve,
@@ -652,6 +726,7 @@ export async function assessPoolDrain(
         checkedAt,
         degradedOnMissingBaseline: true,
       });
+      return { ...fallback, ...extraPoolFields() };
     }
   }
 
@@ -665,15 +740,115 @@ export async function assessPoolDrain(
     degradedOnMissingBaseline: false,
   });
 
-  if (fallbackResult.status !== 'Unknown' && !fallbackResult.degraded) {
+  const enrichedFallback: DrainRadarResponse = {
+    ...fallbackResult,
+    ...extraPoolFields(),
+  };
+
+  if (enrichedFallback.status !== 'Unknown' && !enrichedFallback.degraded) {
     await cache.setWithStatus(
       drainRadarKey(params.poolAddress),
-      fallbackResult,
+      enrichedFallback,
       CACHE_TTLS.drain,
     );
   }
 
-  return fallbackResult;
+  return enrichedFallback;
+}
+
+export async function fetchPoolOhlcv24h(
+  poolAddress: string,
+  options: CoinGeckoClientOptions & { forceRefresh?: boolean } = {},
+): Promise<{ candles: OhlcvCandle[]; cacheHit: boolean; degraded: boolean }> {
+  const env = getEnv(process.env);
+  const apiKey = options.apiKey ?? env.COINGECKO_API_KEY;
+  const baseUrl = (
+    options.baseUrl ??
+    process.env.COINGECKO_API_BASE_URL ??
+    DEFAULT_COINGECKO_BASE_URL
+  ).replace(/\/$/, '');
+  const timeoutMs = options.timeoutMs ?? DEFAULT_COINGECKO_TIMEOUT_MS;
+  const fetchImpl = options.fetchFn ?? fetch;
+  const cache = options.cache ?? getRedisCache();
+
+  if (!options.forceRefresh) {
+    const cached = await cache.getWithStatus<OhlcvCandle[]>(
+      poolOhlcvKey(poolAddress),
+    );
+    if (cached.value !== null) {
+      return {
+        candles: cached.value,
+        cacheHit: true,
+        degraded: cached.degraded,
+      };
+    }
+  }
+
+  if (!apiKey) {
+    return { candles: [], cacheHit: false, degraded: true };
+  }
+
+  const url = `${baseUrl}/onchain/networks/solana/pools/${encodeURIComponent(poolAddress)}/ohlcv/hour?aggregate=1&limit=24`;
+  try {
+    const response = await fetchImpl(url, {
+      method: 'GET',
+      headers: buildHeaders(apiKey, baseUrl),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+
+    if (!response.ok) {
+      return { candles: [], cacheHit: false, degraded: true };
+    }
+
+    const payload = (await response.json()) as {
+      data?: {
+        attributes?: {
+          ohlcv_list?: Array<Array<number | string>>;
+        };
+      };
+    };
+
+    const rawList = payload.data?.attributes?.ohlcv_list ?? [];
+    const candles: OhlcvCandle[] = [];
+    for (const row of rawList) {
+      if (!Array.isArray(row) || row.length < 6) {
+        continue;
+      }
+      const ts = toFiniteNumber(row[0]);
+      const open = toFiniteNumber(row[1]);
+      const high = toFiniteNumber(row[2]);
+      const low = toFiniteNumber(row[3]);
+      const close = toFiniteNumber(row[4]);
+      const volumeUsd = Math.max(0, toFiniteNumber(row[5]));
+      if (ts <= 0 || close <= 0) {
+        continue;
+      }
+      candles.push({
+        timestamp: ts < 1e12 ? ts * 1000 : ts,
+        open,
+        high,
+        low,
+        close,
+        volumeUsd: roundTo(volumeUsd, 2),
+      });
+    }
+
+    candles.sort((a, b) => a.timestamp - b.timestamp);
+
+    const write = await cache.setWithStatus(
+      poolOhlcvKey(poolAddress),
+      candles,
+      CACHE_TTLS.poolOhlcv,
+    );
+
+    return {
+      candles,
+      cacheHit: false,
+      degraded: write.degraded,
+    };
+  } catch {
+    return { candles: [], cacheHit: false, degraded: true };
+  }
 }
 
 async function evaluateReserveDeltaFallback(params: {

@@ -15,6 +15,11 @@ import {
 } from 'lucide-react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { Address } from '@/components/ui/Address';
+import {
+  LiquidityEventTimeline,
+  OhlcvSparkline,
+} from '@/components/ui/DrainRadarCharts';
+import { MiniImpactSparkline } from '@/components/ui/ExitCurveChart';
 import { InfoTip } from '@/components/ui/InfoTip';
 import { TERMS } from '@/lib/copy';
 import {
@@ -118,15 +123,56 @@ function getSortValue(token: TokenExitBreakdown, key: TokenSortKey): number | st
   }
 }
 
+function formatPoolAge(poolCreatedAt?: string): { label: string; isNew: boolean } | null {
+  if (!poolCreatedAt) return null;
+  const createdMs = Date.parse(poolCreatedAt);
+  if (!Number.isFinite(createdMs)) return null;
+  const ageHours = Math.max(0, (Date.now() - createdMs) / (60 * 60 * 1000));
+  if (ageHours < 24) {
+    return { label: `${Math.max(1, Math.round(ageHours))}h old`, isNew: true };
+  }
+  const ageDays = Math.floor(ageHours / 24);
+  if (ageDays < 30) {
+    return { label: `${ageDays}d old`, isNew: ageDays < 7 };
+  }
+  const ageMonths = Math.floor(ageDays / 30);
+  return { label: `${ageMonths}mo old`, isNew: false };
+}
+
+function formatBagToPoolPct(paperUsd: number, reserveUsd: number): string | null {
+  if (!Number.isFinite(paperUsd) || !Number.isFinite(reserveUsd) || paperUsd <= 0 || reserveUsd <= 0) {
+    return null;
+  }
+  const pct = (paperUsd / reserveUsd) * 100;
+  if (pct >= 999) return '>999%';
+  if (pct >= 10) return `${pct.toFixed(0)}%`;
+  if (pct >= 1) return `${pct.toFixed(1)}%`;
+  return `${pct.toFixed(2)}%`;
+}
+
 function DrainRadarDetailPanel({
   drain,
+  token,
   onClose,
   testId,
 }: {
   drain: DrainRadarResponse;
+  token?: TokenExitBreakdown;
   onClose?: () => void;
   testId?: string;
 }) {
+  const poolAge = formatPoolAge(drain.poolCreatedAt);
+  const bagToPoolPct = token
+    ? formatBagToPoolPct(token.paperValueUsd, drain.reserveInUsd)
+    : null;
+  const bagToPoolHigh = Boolean(
+    token && drain.reserveInUsd > 0 && token.paperValueUsd / drain.reserveInUsd >= 0.1,
+  );
+  const buys = drain.txns24hBuys ?? 0;
+  const sells = drain.txns24hSells ?? 0;
+  const totalTxns = buys + sells;
+  const buyPct = totalTxns > 0 ? Math.round((buys / totalTxns) * 100) : 50;
+
   return (
     <div
       data-testid={testId}
@@ -147,6 +193,11 @@ function DrainRadarDetailPanel({
               {TERMS.RECENTLY_DRAINED}
             </span>
           ) : null}
+          {drain.dataSource === 'demo_fallback' ? (
+            <span className="rounded border border-warn/45 bg-warn/10 px-1.5 py-0.5 text-[10px] font-medium text-warn">
+              Simulated Demo
+            </span>
+          ) : null}
           <Address
             address={drain.poolAddress}
             type="account"
@@ -165,31 +216,104 @@ function DrainRadarDetailPanel({
         ) : null}
       </div>
 
-      <div className="mt-3 grid gap-2 text-fg-muted sm:grid-cols-4">
-        <div>
-          Reserve:{' '}
-          <strong className="num text-fg">
+      <div className="mt-3 grid gap-2 sm:grid-cols-4">
+        <div className="rounded-md border border-border bg-surface px-2.5 py-2">
+          <span className="text-[11px] text-fg-subtle">Reserve</span>
+          <strong className="num mt-0.5 block text-fg">
             {formatUsd(drain.reserveInUsd)}
           </strong>
         </div>
-        <div>
-          24h Volume:{' '}
-          <strong className="num text-fg">
+        <div className="rounded-md border border-border bg-surface px-2.5 py-2">
+          <span className="text-[11px] text-fg-subtle">24h Volume</span>
+          <strong className="num mt-0.5 block text-fg">
             {formatUsd(drain.volume24hUsd)}
           </strong>
         </div>
-        <div>
-          Recent Removals:{' '}
-          <strong className="num text-loss">
+        <div className="rounded-md border border-border bg-surface px-2.5 py-2">
+          <span className="text-[11px] text-fg-subtle">Recent Removals</span>
+          <strong className="num mt-0.5 block text-loss">
             {drain.recentRemoveCount} ({formatUsd(drain.recentRemoveTotalUsd)})
           </strong>
         </div>
-        <div>
-          Method:{' '}
-          <strong className="font-mono text-fg">
+        <div className="rounded-md border border-border bg-surface px-2.5 py-2">
+          <span className="text-[11px] text-fg-subtle">Method</span>
+          <strong className="mt-0.5 block font-mono text-fg">
             {drain.detectionMethod}
           </strong>
         </div>
+      </div>
+
+      {/* Zero-latency CoinGecko pool signals */}
+      {(poolAge ||
+        drain.priceChange24hPct !== undefined ||
+        totalTxns > 0 ||
+        bagToPoolPct) ? (
+        <div
+          data-testid="drain-pool-signals"
+          className="mt-2 grid gap-2 sm:grid-cols-4"
+        >
+          <div className="rounded-md border border-border bg-surface px-2.5 py-2">
+            <span className="text-[11px] text-fg-subtle">Pool Age</span>
+            <strong
+              className={`num mt-0.5 block ${
+                poolAge?.isNew ? 'text-warn' : 'text-fg'
+              }`}
+            >
+              {poolAge ? poolAge.label : 'Unknown'}
+            </strong>
+          </div>
+          <div className="rounded-md border border-border bg-surface px-2.5 py-2">
+            <span className="text-[11px] text-fg-subtle">24h Price Change</span>
+            <strong
+              className={`num mt-0.5 block ${
+                drain.priceChange24hPct === undefined
+                  ? 'text-fg-muted'
+                  : drain.priceChange24hPct >= 0
+                    ? 'text-gain'
+                    : 'text-loss'
+              }`}
+            >
+              {drain.priceChange24hPct === undefined
+                ? '—'
+                : `${drain.priceChange24hPct >= 0 ? '+' : ''}${drain.priceChange24hPct.toFixed(1)}%`}
+            </strong>
+          </div>
+          <div className="rounded-md border border-border bg-surface px-2.5 py-2">
+            <span className="text-[11px] text-fg-subtle">24h Buys / Sells</span>
+            {totalTxns > 0 ? (
+              <div className="mt-1 space-y-1">
+                <div className="num flex items-center justify-between text-[11px]">
+                  <span className="text-gain">{buys}B</span>
+                  <span className="text-loss">{sells}S</span>
+                </div>
+                <div className="flex h-1.5 w-full overflow-hidden rounded-full bg-loss/70">
+                  <div
+                    className="h-full bg-gain"
+                    style={{ width: `${buyPct}%` }}
+                  />
+                </div>
+              </div>
+            ) : (
+              <strong className="mt-0.5 block text-fg-muted">—</strong>
+            )}
+          </div>
+          <div className="rounded-md border border-border bg-surface px-2.5 py-2">
+            <span className="text-[11px] text-fg-subtle">Bag vs. Pool</span>
+            <strong
+              className={`num mt-0.5 block ${
+                bagToPoolHigh ? 'text-loss' : 'text-fg'
+              }`}
+            >
+              {bagToPoolPct ? `${bagToPoolPct} of pool` : '—'}
+            </strong>
+          </div>
+        </div>
+      ) : null}
+
+      {/* On-demand 24h OHLCV sparkline & Liquidity Event Timeline */}
+      <div className="mt-2 grid gap-2 lg:grid-cols-2">
+        <OhlcvSparkline candles={drain.ohlcv24h ?? []} />
+        <LiquidityEventTimeline events={drain.events} />
       </div>
     </div>
   );
@@ -346,7 +470,7 @@ export function TokenExitTable({
       {/* Header & Filter Chips */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border px-4 py-3.5 sm:px-6">
         <div>
-          <h2 className="text-base font-semibold text-fg">
+          <h2 className="font-display text-base font-semibold text-fg">
             Token Breakdown &amp; Drain Radar
           </h2>
           <p className="text-xs text-fg-muted">
@@ -437,7 +561,7 @@ export function TokenExitTable({
                   >
                     <div className="flex flex-col gap-1">
                       <span>Paper vs. Exit</span>
-                      <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-medium normal-case tracking-normal">
+                      <div className="inline-flex flex-wrap items-center gap-0.5 rounded-md border border-border bg-bg/80 p-0.5 text-[10px] font-medium normal-case tracking-normal">
                         {(
                           [
                             { key: 'paperValue', label: 'Paper Value' },
@@ -456,7 +580,7 @@ export function TokenExitTable({
                               className={`inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 transition focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-accent ${
                                 isActive
                                   ? 'bg-accent/15 text-accent'
-                                  : 'bg-surface text-fg-subtle hover:text-fg'
+                                  : 'text-fg-subtle hover:bg-surface hover:text-fg'
                               }`}
                             >
                               <span>{opt.label}</span>
@@ -506,9 +630,9 @@ export function TokenExitTable({
                         data-testid={`token-row-${token.mint}`}
                         className={`transition hover:bg-surface-2/60 ${
                           trapped
-                            ? 'bg-loss/5'
+                            ? 'border-l-2 border-l-loss/70 bg-loss/5'
                             : drained
-                              ? 'bg-warn/5'
+                              ? 'border-l-2 border-l-warn/70 bg-warn/5'
                               : ''
                         }`}
                       >
@@ -551,18 +675,16 @@ export function TokenExitTable({
                         <td className="px-4 py-4 align-top">
                           <div className="num space-y-1 text-xs">
                             <div className="flex items-center justify-between gap-3">
-                              <span className="inline-flex items-center gap-1 font-sans text-fg-muted">
+                              <span className="font-sans text-fg-muted">
                                 {TERMS.PAPER_VALUE}:
-                                <InfoTip term="PAPER_VALUE" />
                               </span>
                               <span className="text-fg">
                                 {formatUsd(token.paperValueUsd)}
                               </span>
                             </div>
                             <div className="flex items-center justify-between gap-3">
-                              <span className="inline-flex items-center gap-1 font-sans text-fg-muted">
+                              <span className="font-sans text-fg-muted">
                                 {TERMS.REAL_EXIT_VALUE}:
-                                <InfoTip term="REAL_EXIT_VALUE" />
                               </span>
                               <span
                                 className={`font-semibold ${
@@ -577,9 +699,8 @@ export function TokenExitTable({
                               </span>
                             </div>
                             <div className="flex items-center justify-between gap-3">
-                              <span className="inline-flex items-center gap-1 font-sans text-fg-muted">
+                              <span className="font-sans text-fg-muted">
                                 {TERMS.PRICE_IMPACT}:
-                                <InfoTip term="PRICE_IMPACT" />
                               </span>
                               {trapped && !token.routeFound ? (
                                 <span className="font-semibold text-loss">
@@ -602,10 +723,17 @@ export function TokenExitTable({
                               )}
                             </div>
                             {haircutUsd > 0.01 ? (
-                              <div className="text-[11px] text-loss">
-                                Loss: -{formatUsd(haircutUsd)}
+                              <div className="flex items-center justify-between gap-2 pt-0.5">
+                                <span className="text-[11px] text-loss">
+                                  Loss: -{formatUsd(haircutUsd)}
+                                </span>
+                                <MiniImpactSparkline token={token} />
                               </div>
-                            ) : null}
+                            ) : (
+                              <div className="flex justify-end pt-0.5">
+                                <MiniImpactSparkline token={token} />
+                              </div>
+                            )}
                           </div>
                         </td>
 
@@ -656,9 +784,32 @@ export function TokenExitTable({
                                 label={`${token.symbol} pool`}
                               />
 
-                              <p className="num text-xs text-fg-muted">
-                                Liquidity: {formatUsd(token.primaryPool.reserveInUsd)}
-                              </p>
+                              <div className="num flex flex-wrap items-center gap-2 text-xs text-fg-muted">
+                                <span>
+                                  Liquidity: {formatUsd(token.primaryPool.reserveInUsd)}
+                                </span>
+                                {(() => {
+                                  const bagPct = formatBagToPoolPct(
+                                    token.paperValueUsd,
+                                    token.primaryPool.reserveInUsd,
+                                  );
+                                  if (!bagPct) return null;
+                                  const highRatio =
+                                    token.primaryPool.reserveInUsd > 0 &&
+                                    token.paperValueUsd / token.primaryPool.reserveInUsd >= 0.1;
+                                  return (
+                                    <span
+                                      className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold ${
+                                        highRatio
+                                          ? 'border-loss/40 bg-loss/10 text-loss'
+                                          : 'border-border bg-surface-2 text-fg-muted'
+                                      }`}
+                                    >
+                                      Bag: {bagPct} of pool
+                                    </span>
+                                  );
+                                })()}
+                              </div>
 
                               {drained ? (
                                 <div className="flex flex-col items-start gap-1 pt-0.5">
@@ -783,30 +934,49 @@ export function TokenExitTable({
                         </td>
                       </tr>
 
-                      <AnimatePresence>
-                        {isDrainExpanded && drainInspection ? (
-                          <motion.tr
+                      {instantMotion ? (
+                        isDrainExpanded && drainInspection ? (
+                          <tr
                             key={`drain-${token.mint}`}
-                            initial={{ opacity: 0 }}
-                            animate={{ opacity: 1 }}
-                            exit={{ opacity: 0 }}
-                            transition={
-                              prefersReducedMotion
-                                ? { duration: 0.01 }
-                                : { duration: 0.15 }
-                            }
                             className="bg-surface-2/40"
                           >
                             <td colSpan={5} className="px-4 py-3 sm:px-6">
                               <DrainRadarDetailPanel
                                 drain={drainInspection}
+                                token={token}
                                 onClose={onCloseDrain}
                                 testId="drain-radar-detail"
                               />
                             </td>
-                          </motion.tr>
-                        ) : null}
-                      </AnimatePresence>
+                          </tr>
+                        ) : null
+                      ) : (
+                        <AnimatePresence>
+                          {isDrainExpanded && drainInspection ? (
+                            <motion.tr
+                              key={`drain-${token.mint}`}
+                              initial={{ opacity: 0 }}
+                              animate={{ opacity: 1 }}
+                              exit={{ opacity: 0 }}
+                              transition={
+                                prefersReducedMotion
+                                  ? { duration: 0.01 }
+                                  : { duration: 0.15 }
+                              }
+                              className="bg-surface-2/40"
+                            >
+                              <td colSpan={5} className="px-4 py-3 sm:px-6">
+                                <DrainRadarDetailPanel
+                                  drain={drainInspection}
+                                  token={token}
+                                  onClose={onCloseDrain}
+                                  testId="drain-radar-detail"
+                                />
+                              </td>
+                            </motion.tr>
+                          ) : null}
+                        </AnimatePresence>
+                      )}
                     </Fragment>
                   );
                 })}
@@ -838,7 +1008,11 @@ export function TokenExitTable({
                   key={token.mint}
                   data-testid={`token-card-${token.mint}`}
                   className={`space-y-3 p-4 ${
-                    trapped ? 'bg-loss/5' : drained ? 'bg-warn/5' : ''
+                    trapped
+                      ? 'border-l-2 border-l-loss/70 bg-loss/5'
+                      : drained
+                        ? 'border-l-2 border-l-warn/70 bg-warn/5'
+                        : ''
                   }`}
                 >
                   <div className="flex items-start justify-between gap-3">
@@ -913,13 +1087,16 @@ export function TokenExitTable({
                       <p className="font-sans text-[10px] uppercase text-fg-subtle">
                         Haircut
                       </p>
-                      <p
-                        className={`font-semibold ${
-                          haircutUsd > 0.01 ? 'text-loss' : 'text-fg-muted'
-                        }`}
-                      >
-                        {haircutUsd > 0.01 ? `-${formatUsd(haircutUsd)}` : '$0'}
-                      </p>
+                      <div className="flex items-center justify-between gap-2">
+                        <p
+                          className={`font-semibold ${
+                            haircutUsd > 0.01 ? 'text-loss' : 'text-fg-muted'
+                          }`}
+                        >
+                          {haircutUsd > 0.01 ? `-${formatUsd(haircutUsd)}` : '$0'}
+                        </p>
+                        <MiniImpactSparkline token={token} />
+                      </div>
                     </div>
                   </div>
 
@@ -983,6 +1160,7 @@ export function TokenExitTable({
                       >
                         <DrainRadarDetailPanel
                           drain={drainInspection}
+                          token={token}
                           onClose={onCloseDrain}
                           testId="drain-radar-detail-mobile"
                         />

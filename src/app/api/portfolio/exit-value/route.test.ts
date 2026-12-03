@@ -377,6 +377,72 @@ describe('POST /api/portfolio/exit-value', () => {
     const data = (await res.json()) as PortfolioExitValueResponse;
     expect(data.degradedCache).toBe(true);
     expect(data.cacheHit).toBe(false);
+    expect(data.dataSource).toBe('demo_fallback');
     expect(data.tokens.some((t) => t.primaryPool?.isDrained)).toBe(true);
+  });
+
+  it('falls back to Helius price_info when CoinGecko spot price is missing', async () => {
+    const { cache } = createMemoryRedis();
+    redisSpy = spyOn(redisModule, 'getRedisCache').mockReturnValue(cache);
+
+    const TOKEN_HELIUS = 'HeliusPrice11111111111111111111111111111111';
+    const VALID_WALLET = '9xQeWvG816bUx9EPjHmaT23yvVM2ZWbrrpZb9PusVFin';
+
+    globalThis.fetch = (async (input: string | URL | Request) => {
+      const url = String(input);
+      if (url.includes('helius-rpc.com')) {
+        return new Response(
+          JSON.stringify({
+            result: {
+              items: [
+                {
+                  id: TOKEN_HELIUS,
+                  interface: 'FungibleToken',
+                  content: { metadata: { symbol: 'HELX', name: 'Helix' } },
+                  token_info: {
+                    symbol: 'HELX',
+                    balance: '1000000000',
+                    decimals: 6,
+                    price_info: { price_per_token: 2 },
+                  },
+                },
+              ],
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes('/token_price/')) {
+        return new Response(
+          JSON.stringify({ data: { attributes: { token_prices: {} } } }),
+          { status: 200 },
+        );
+      }
+      if (url.includes('/pools')) {
+        return new Response(JSON.stringify({ data: [] }), { status: 200 });
+      }
+      if (url.includes('jup.ag/swap/v2/order')) {
+        return new Response(
+          JSON.stringify({
+            inputMint: TOKEN_HELIUS,
+            outputMint: USDC_MINT,
+            inAmount: '1000000000',
+            outAmount: '1500000000',
+            priceImpactPct: '0.25',
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response('{}', { status: 404 });
+    }) as unknown as typeof fetch;
+
+    const res = await POST(makeRequest({ walletAddress: VALID_WALLET }));
+    expect(res.status).toBe(200);
+    const data = (await res.json()) as PortfolioExitValueResponse;
+    expect(data.dataSource).toBe('live');
+    expect(data.tokens[0].spotPriceUsd).toBe(2);
+    expect(data.tokens[0].priceSource).toBe('helius');
+    expect(data.tokens[0].paperValueUsd).toBe(2000);
+    expect(data.tokens[0].realExitValueUsd).toBe(1500);
   });
 });

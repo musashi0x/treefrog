@@ -2,8 +2,11 @@ import { getEnv } from './env';
 import {
   aggregatePortfolioExitValue,
   buildSmartSplitResponse,
+  computeFractionRawAmount,
+  roundTo,
   toPoolDrainSummary,
   valuateTokenExit,
+  type CurveQuoteSample,
   type SmartSplitQuoteSample,
   type TokenExitValuationInput,
 } from './exit-math';
@@ -23,6 +26,7 @@ import {
   type DemoWalletId,
   type DemoWalletPreset,
   type DrainRadarResponse,
+  type OhlcvCandle,
   type PortfolioExitValueResponse,
   type SmartSplitRequest,
   type SmartSplitResponse,
@@ -83,9 +87,47 @@ export function isDemoWalletAddress(address: string): boolean {
   return getDemoWalletPreset(address) !== undefined;
 }
 
+function buildDeterministicOhlcv24h(params: {
+  nowMs: number;
+  startPrice: number;
+  endPrice: number;
+  baseVolumeUsd: number;
+  drained?: boolean;
+}): OhlcvCandle[] {
+  const { nowMs, startPrice, endPrice, baseVolumeUsd, drained = false } = params;
+  const candles: OhlcvCandle[] = [];
+  let prevClose = startPrice;
+  for (let i = 0; i < 24; i += 1) {
+    const progress = (i + 1) / 24;
+    const curved = drained ? progress ** 2.2 : progress;
+    const wave = Math.sin((i + 1) * 0.9) * (drained ? 0.04 : 0.025);
+    const close = Math.max(
+      0.00001,
+      roundTo(startPrice + (endPrice - startPrice) * curved * (1 + wave), 6),
+    );
+    const open = prevClose;
+    const high = roundTo(Math.max(open, close) * 1.03, 6);
+    const low = roundTo(Math.min(open, close) * 0.97, 6);
+    const volWeight = drained && i >= 20 ? 3.2 : 0.8 + (i % 4) * 0.15;
+    candles.push({
+      timestamp: nowMs - (23 - i) * 60 * 60 * 1000,
+      open,
+      high,
+      low,
+      close,
+      volumeUsd: roundTo((baseVolumeUsd / 24) * volWeight, 2),
+    });
+    prevClose = close;
+  }
+  return candles;
+}
+
 function buildDemoDrainMap(nowIso: string): Record<string, DrainRadarResponse> {
-  const tMinus1h = new Date(Date.parse(nowIso) - 60 * 60 * 1000).toISOString();
-  const tMinus3h = new Date(Date.parse(nowIso) - 3 * 60 * 60 * 1000).toISOString();
+  const nowMs = Date.parse(nowIso);
+  const tMinus1h = new Date(nowMs - 60 * 60 * 1000).toISOString();
+  const tMinus3h = new Date(nowMs - 3 * 60 * 60 * 1000).toISOString();
+  const daysAgo = (days: number) =>
+    new Date(nowMs - days * 24 * 60 * 60 * 1000).toISOString();
 
   return {
     [DEMO_POOL_ADDRESSES.FROGWIF_PUMPSWAP]: {
@@ -114,6 +156,18 @@ function buildDemoDrainMap(nowIso: string): Record<string, DrainRadarResponse> {
           amountUsd: 420,
         },
       ],
+      dataSource: 'demo_fallback',
+      poolCreatedAt: daysAgo(45),
+      priceChange24hPct: 4.2,
+      txns24hBuys: 312,
+      txns24hSells: 264,
+      fdvUsd: 184000,
+      ohlcv24h: buildDeterministicOhlcv24h({
+        nowMs,
+        startPrice: 0.00192,
+        endPrice: 0.002,
+        baseVolumeUsd: 28800,
+      }),
       cacheHit: false,
       checkedAt: nowIso,
     },
@@ -132,6 +186,18 @@ function buildDemoDrainMap(nowIso: string): Record<string, DrainRadarResponse> {
       recentRemoveCount: 0,
       recentRemoveTotalUsd: 0,
       events: [],
+      dataSource: 'demo_fallback',
+      poolCreatedAt: daysAgo(120),
+      priceChange24hPct: -1.8,
+      txns24hBuys: 418,
+      txns24hSells: 405,
+      fdvUsd: 490000,
+      ohlcv24h: buildDeterministicOhlcv24h({
+        nowMs,
+        startPrice: 0.00509,
+        endPrice: 0.005,
+        baseVolumeUsd: 42000,
+      }),
       cacheHit: false,
       checkedAt: nowIso,
     },
@@ -161,6 +227,19 @@ function buildDemoDrainMap(nowIso: string): Record<string, DrainRadarResponse> {
           amountUsd: 16500,
         },
       ],
+      dataSource: 'demo_fallback',
+      poolCreatedAt: daysAgo(2),
+      priceChange24hPct: -68.4,
+      txns24hBuys: 38,
+      txns24hSells: 342,
+      fdvUsd: 42000,
+      ohlcv24h: buildDeterministicOhlcv24h({
+        nowMs,
+        startPrice: 0.0095,
+        endPrice: 0.003,
+        baseVolumeUsd: 12400,
+        drained: true,
+      }),
       cacheHit: false,
       checkedAt: nowIso,
     },
@@ -190,6 +269,19 @@ function buildDemoDrainMap(nowIso: string): Record<string, DrainRadarResponse> {
           amountUsd: 9800,
         },
       ],
+      dataSource: 'demo_fallback',
+      poolCreatedAt: daysAgo(5),
+      priceChange24hPct: -51.2,
+      txns24hBuys: 64,
+      txns24hSells: 298,
+      fdvUsd: 86000,
+      ohlcv24h: buildDeterministicOhlcv24h({
+        nowMs,
+        startPrice: 0.0082,
+        endPrice: 0.004,
+        baseVolumeUsd: 19600,
+        drained: true,
+      }),
       cacheHit: false,
       checkedAt: nowIso,
     },
@@ -213,6 +305,19 @@ function buildDemoDrainMap(nowIso: string): Record<string, DrainRadarResponse> {
           amountUsd: 19400,
         },
       ],
+      dataSource: 'demo_fallback',
+      poolCreatedAt: daysAgo(3),
+      priceChange24hPct: -92.5,
+      txns24hBuys: 4,
+      txns24hSells: 189,
+      fdvUsd: 21000,
+      ohlcv24h: buildDeterministicOhlcv24h({
+        nowMs,
+        startPrice: 0.26,
+        endPrice: 0.02,
+        baseVolumeUsd: 1800,
+        drained: true,
+      }),
       cacheHit: false,
       checkedAt: nowIso,
     },
@@ -231,6 +336,19 @@ function buildDemoDrainMap(nowIso: string): Record<string, DrainRadarResponse> {
       recentRemoveCount: 0,
       recentRemoveTotalUsd: 0,
       events: [],
+      dataSource: 'demo_fallback',
+      poolCreatedAt: daysAgo(14),
+      priceChange24hPct: -39.1,
+      txns24hBuys: 29,
+      txns24hSells: 112,
+      fdvUsd: 38000,
+      ohlcv24h: buildDeterministicOhlcv24h({
+        nowMs,
+        startPrice: 0.0164,
+        endPrice: 0.01,
+        baseVolumeUsd: 1800,
+        drained: true,
+      }),
       cacheHit: false,
       checkedAt: nowIso,
     },
@@ -254,6 +372,18 @@ function buildDemoDrainMap(nowIso: string): Record<string, DrainRadarResponse> {
           amountUsd: 4200,
         },
       ],
+      dataSource: 'demo_fallback',
+      poolCreatedAt: daysAgo(31),
+      priceChange24hPct: 6.4,
+      txns24hBuys: 245,
+      txns24hSells: 198,
+      fdvUsd: 620000,
+      ohlcv24h: buildDeterministicOhlcv24h({
+        nowMs,
+        startPrice: 0.0094,
+        endPrice: 0.01,
+        baseVolumeUsd: 54000,
+      }),
       cacheHit: false,
       checkedAt: nowIso,
     },
@@ -450,6 +580,7 @@ export function getDemoPortfolioFallback(
     scannedAt: nowIso,
     cacheHit: false,
     degradedCache: false,
+    dataSource: 'demo_fallback',
   });
 }
 
@@ -556,6 +687,42 @@ export function getDemoSmartSplitFallback(
         },
       ];
 
+  const curveQuotes: CurveQuoteSample[] = profile.trapped
+    ? ([10, 25, 50, 75, 100] as const).map((sellPct) => ({
+        sellPct,
+        rawAmount: computeFractionRawAmount(req.rawBalance, sellPct),
+        routeFound: false,
+        outUsd: 0,
+        priceImpactPct: 1,
+      }))
+    : (() => {
+        const impact50 = roundTo(
+          profile.impact4x + (profile.impact1x - profile.impact4x) * 0.42,
+          4,
+        );
+        const impact75 = roundTo(
+          profile.impact4x + (profile.impact1x - profile.impact4x) * 0.74,
+          4,
+        );
+        const impacts: Record<10 | 25 | 50 | 75 | 100, number> = {
+          10: profile.impact10x,
+          25: profile.impact4x,
+          50: impact50,
+          75: impact75,
+          100: profile.impact1x,
+        };
+        return ([10, 25, 50, 75, 100] as const).map((sellPct) => {
+          const impact = impacts[sellPct];
+          return {
+            sellPct,
+            rawAmount: computeFractionRawAmount(req.rawBalance, sellPct),
+            routeFound: true,
+            outUsd: (paperUsd * (sellPct / 100)) * (1 - impact),
+            priceImpactPct: impact,
+          };
+        });
+      })();
+
   return buildSmartSplitResponse({
     inputMint: req.inputMint,
     rawBalance: req.rawBalance,
@@ -563,6 +730,7 @@ export function getDemoSmartSplitFallback(
     spotPriceUsd: req.spotPriceUsd,
     volume24hUsd: req.volume24hUsd,
     quotes,
+    curveQuotes,
   });
 }
 

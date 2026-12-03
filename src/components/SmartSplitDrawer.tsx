@@ -17,6 +17,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { Address } from '@/components/ui/Address';
+import { ExitImpactCurveChart } from '@/components/ui/ExitCurveChart';
 import { InfoTip } from '@/components/ui/InfoTip';
 import {
   Sheet,
@@ -399,7 +400,7 @@ export function SmartSplitDrawer({
               ) : (
                 <Scissors className="h-4 w-4 text-accent" aria-hidden="true" />
               )}
-              <SheetTitle className="text-base font-bold text-fg sm:text-lg">
+              <SheetTitle className="font-display text-base font-bold text-fg sm:text-lg">
                 {mode === 'exit-now'
                   ? `Exit Now — ${token.symbol}`
                   : `Smart Split Exit — ${token.symbol}`}
@@ -504,7 +505,15 @@ export function SmartSplitDrawer({
                 </button>
               </div>
             ) : simulation ? (
-              <div className="grid gap-3 sm:grid-cols-3">
+              <div>
+                {simulation.curve && simulation.curve.length >= 2 ? (
+                  <ExitImpactCurveChart
+                    curve={simulation.curve}
+                    selectedSplits={selectedSplits}
+                    paperValueUsd={simulation.paperValueUsd}
+                  />
+                ) : null}
+                <div className="grid gap-3 sm:grid-cols-3">
                 {simulation.options.map((opt) => {
                   const isSelected = selectedSplits === opt.splits;
                   const isRecommended =
@@ -519,7 +528,7 @@ export function SmartSplitDrawer({
                       onClick={() => handleSelectStrategy(opt.splits)}
                       className={`flex flex-col justify-between rounded-xl border p-4 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 ${
                         isSelected
-                          ? 'border-accent bg-accent/10 ring-1 ring-accent/40'
+                          ? 'border-accent bg-accent/10 ring-1 ring-accent/40 shadow-sm shadow-accent/10'
                           : 'border-border bg-bg hover:border-fg-subtle'
                       }`}
                     >
@@ -597,6 +606,7 @@ export function SmartSplitDrawer({
                     </button>
                   );
                 })}
+                </div>
               </div>
             ) : null}
           </div>
@@ -608,7 +618,7 @@ export function SmartSplitDrawer({
             {/* Tranche Progress */}
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h3 className="text-sm font-semibold text-fg">
+                <h3 className="font-display text-sm font-semibold text-fg">
                   Non-Custodial Execution ({activeOption.splits}x Plan)
                 </h3>
                 <p className="text-xs text-fg-muted">

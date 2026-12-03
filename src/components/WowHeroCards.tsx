@@ -11,21 +11,27 @@ import {
 import { useWallet } from '@solana/wallet-adapter-react';
 import { WalletMultiButton } from '@solana/wallet-adapter-react-ui';
 import {
-  Activity,
   ArrowDownRight,
   ArrowRight,
+  Check,
   CheckCircle2,
   Clock,
+  Copy,
   Database,
+  Download,
+  FlaskConical,
   Info,
   RefreshCw,
   Search,
+  Share2,
   ShieldAlert,
   Wallet,
 } from 'lucide-react';
 import { Address } from '@/components/ui/Address';
 import { CountUp } from '@/components/ui/CountUp';
 import { InfoTip } from '@/components/ui/InfoTip';
+import { useToast } from '@/components/ui/Toaster';
+import { TreefrogLogo } from '@/components/ui/TreefrogLogo';
 import { TERMS } from '@/lib/copy';
 import {
   DEMO_WALLET_PRESETS,
@@ -206,16 +212,13 @@ export function TopBar({
         <div className="flex flex-wrap items-center justify-between gap-3">
           {/* Product mark */}
           <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-accent/40 bg-accent/10 text-accent">
-              <Activity className="h-4 w-4" aria-hidden="true" />
+            <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-accent/40 bg-accent/10 shadow-sm shadow-accent/15">
+              <TreefrogLogo className="h-6 w-6" />
             </div>
             <div className="flex items-center gap-2">
-              <h1 className="text-base font-bold tracking-tight text-fg sm:text-lg">
-                Exit Value
+              <h1 className="font-display text-base font-bold tracking-tight text-fg sm:text-lg">
+                Treefrog
               </h1>
-              <span className="hidden rounded border border-border bg-surface-2 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider text-fg-muted sm:inline-block">
-                Solana Liquidity Radar
-              </span>
             </div>
           </div>
 
@@ -273,7 +276,7 @@ export function TopBar({
                 <button
                   type="button"
                   disabled
-                  className="inline-flex h-9 items-center justify-center rounded-lg bg-accent px-3.5 text-xs font-semibold text-accent-fg opacity-90"
+                  className="inline-flex h-9 items-center justify-center rounded-lg border border-border bg-surface-2 px-3.5 text-xs font-semibold text-fg opacity-90"
                 >
                   Connect Wallet
                 </button>
@@ -302,12 +305,18 @@ export function TopBar({
                   disabled={isLoading}
                   title={preset.description}
                   aria-pressed={isActive}
-                  className={`inline-flex items-center rounded-md border px-2.5 py-1 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 disabled:cursor-not-allowed disabled:opacity-60 ${
+                  className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 disabled:cursor-not-allowed disabled:opacity-60 ${
                     isActive
-                      ? 'border-accent bg-accent/15 text-accent'
+                      ? 'border-accent/70 bg-accent/15 text-accent shadow-xs shadow-accent/10'
                       : 'border-border bg-surface text-fg-muted hover:border-fg-subtle hover:text-fg'
                   }`}
                 >
+                  {isActive ? (
+                    <span
+                      aria-hidden="true"
+                      className="h-1.5 w-1.5 rounded-full bg-accent"
+                    />
+                  ) : null}
                   {preset.label}
                 </button>
               );
@@ -337,6 +346,8 @@ export function ExitSummaryPanel({
   onRefresh,
 }: ExitSummaryPanelProps) {
   const relativeScanned = useRelativeTime(portfolio?.scannedAt);
+  const { toast } = useToast();
+  const [copiedShareLink, setCopiedShareLink] = useState(false);
 
   const kpis = useMemo(() => {
     const tokens = portfolio?.tokens ?? [];
@@ -393,15 +404,45 @@ export function ExitSummaryPanel({
     ? `-${formatUsd(lossUsd)} (-${haircutPct.toFixed(1)}% Liquidity Haircut)`
     : '$0 (0% Liquidity Haircut)';
 
+  const isSimulatedDemo = portfolio.dataSource === 'demo_fallback';
+  const sharePath = `/?wallet=${encodeURIComponent(portfolio.walletAddress)}`;
+  const ogDownloadUrl = `/api/og?wallet=${encodeURIComponent(portfolio.walletAddress)}&download=1`;
+  const shareTweetText = `Treefrog Exit Report: ${formatUsd(paperUsd)} Paper Value -> ${formatUsd(realUsd)} Real Exit Value (${hasHaircut ? `-${haircutPct.toFixed(1)}% Liquidity Haircut` : '0% Liquidity Haircut'})`;
+  const originForShare =
+    typeof window !== 'undefined' ? window.location.origin : '';
+  const xShareHref = `https://x.com/intent/tweet?text=${encodeURIComponent(shareTweetText)}&url=${encodeURIComponent(`${originForShare}${sharePath}`)}`;
+
+  const handleCopyShareLink = async () => {
+    const shareUrl = `${typeof window !== 'undefined' ? window.location.origin : ''}${sharePath}`;
+    try {
+      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(shareUrl);
+      }
+      setCopiedShareLink(true);
+      setTimeout(() => setCopiedShareLink(false), 1800);
+      toast({
+        variant: 'success',
+        title: 'Exit Report link copied',
+        description: 'Shareable wallet URL copied to clipboard.',
+      });
+    } catch {
+      toast({
+        variant: 'error',
+        title: 'Could not copy link',
+        description: 'Clipboard permission denied.',
+      });
+    }
+  };
+
   return (
     <section
       aria-label="Portfolio Exit Summary"
-      className="rounded-xl border border-border bg-surface p-5 sm:p-6"
+      className="treefrog-hero-glow rounded-xl border border-border bg-surface p-5 sm:p-6"
     >
-      {/* Panel header: wallet address + freshness + refresh */}
+      {/* Panel header: wallet address + freshness + refresh + share */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
         <div className="flex flex-wrap items-center gap-2.5">
-          <span className="text-xs font-semibold uppercase tracking-wider text-fg-muted">
+          <span className="font-display text-xs font-semibold uppercase tracking-wider text-fg-muted">
             Portfolio Exit Summary
           </span>
           <Address
@@ -410,6 +451,23 @@ export function ExitSummaryPanel({
             label="Wallet"
             className="rounded border border-border bg-bg px-2 py-0.5"
           />
+          {isSimulatedDemo ? (
+            <span
+              data-testid="data-source-badge"
+              title="Showing deterministic simulated demo preset data because live Helius/Jupiter keys or balances were unavailable."
+              className="inline-flex items-center gap-1 rounded border border-warn/45 bg-warn/10 px-2 py-0.5 text-[11px] font-semibold text-warn"
+            >
+              <FlaskConical className="h-3 w-3" aria-hidden="true" />
+              Simulated Demo
+            </span>
+          ) : (
+            <span
+              data-testid="data-source-badge"
+              className="inline-flex items-center gap-1 rounded border border-gain/40 bg-gain/10 px-2 py-0.5 text-[11px] font-semibold text-gain"
+            >
+              Live Mainnet
+            </span>
+          )}
         </div>
 
         <div
@@ -437,6 +495,47 @@ export function ExitSummaryPanel({
               Degraded cache
             </span>
           ) : null}
+
+          <div
+            data-testid="share-report-controls"
+            className="inline-flex items-center overflow-hidden rounded-md border border-border bg-surface-2"
+          >
+            <button
+              type="button"
+              data-testid="share-copy-link"
+              onClick={() => void handleCopyShareLink()}
+              aria-label="Copy shareable Exit Report link"
+              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-fg transition hover:bg-surface hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+            >
+              {copiedShareLink ? (
+                <Check className="h-3 w-3 text-gain" aria-hidden="true" />
+              ) : (
+                <Copy className="h-3 w-3" aria-hidden="true" />
+              )}
+              <span>{copiedShareLink ? 'Copied' : 'Share Link'}</span>
+            </button>
+            <a
+              href={xShareHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              data-testid="share-on-x"
+              aria-label="Share Exit Report on X"
+              className="inline-flex items-center gap-1 border-l border-border px-2 py-1 text-xs font-medium text-fg-muted transition hover:bg-surface hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+            >
+              <Share2 className="h-3 w-3" aria-hidden="true" />
+              <span>X</span>
+            </a>
+            <a
+              href={ogDownloadUrl}
+              download={`treefrog-exit-report-${portfolio.walletAddress.slice(0, 6)}.png`}
+              data-testid="share-download-png"
+              aria-label="Download Exit Report PNG card"
+              className="inline-flex items-center gap-1 border-l border-border px-2 py-1 text-xs font-medium text-fg-muted transition hover:bg-surface hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+            >
+              <Download className="h-3 w-3" aria-hidden="true" />
+              <span>PNG</span>
+            </a>
+          </div>
 
           {onRefresh ? (
             <button
@@ -552,7 +651,7 @@ export function ExitSummaryPanel({
       {/* Haircut Comparison Bar */}
       <div className="mt-4 rounded-lg border border-border bg-bg p-4">
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-          <span className="font-semibold text-fg">
+          <span className="font-display font-semibold text-fg">
             Real Exit vs. Liquidity Haircut
           </span>
           <span className="num text-fg-muted">
@@ -561,7 +660,7 @@ export function ExitSummaryPanel({
         </div>
 
         <div
-          className="mt-2.5 flex h-3 w-full overflow-hidden rounded-full bg-surface-2 ring-1 ring-border"
+          className="mt-2.5 flex h-3.5 w-full overflow-hidden rounded-full bg-surface-2 ring-1 ring-border"
           role="progressbar"
           aria-label="Recoverable exit value versus liquidity haircut"
           aria-valuemin={0}
@@ -609,16 +708,26 @@ export function ExitSummaryPanel({
 
       {/* 3-KPI strip */}
       <div className="mt-4 grid grid-cols-3 gap-3">
-        <div className="rounded-lg border border-border bg-bg px-3 py-2.5">
-          <p className="text-[11px] font-medium uppercase tracking-wider text-fg-subtle">
+        <div className="rounded-lg border border-border bg-bg px-3.5 py-2.5">
+          <p className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-fg-subtle">
+            <span
+              aria-hidden="true"
+              className="h-1.5 w-1.5 rounded-full bg-accent"
+            />
             Tokens Scanned
           </p>
           <p className="num mt-0.5 text-lg font-semibold text-fg" data-testid="kpi-scanned-count">
             {kpis.scannedCount}
           </p>
         </div>
-        <div className="rounded-lg border border-border bg-bg px-3 py-2.5">
+        <div className="rounded-lg border border-border bg-bg px-3.5 py-2.5">
           <div className="flex items-center gap-1">
+            <span
+              aria-hidden="true"
+              className={`h-1.5 w-1.5 rounded-full ${
+                kpis.trappedCount > 0 ? 'bg-loss' : 'bg-gain'
+              }`}
+            />
             <p className="text-[11px] font-medium uppercase tracking-wider text-fg-subtle">
               Trapped Tokens
             </p>
@@ -633,8 +742,14 @@ export function ExitSummaryPanel({
             {kpis.trappedCount}
           </p>
         </div>
-        <div className="rounded-lg border border-border bg-bg px-3 py-2.5">
+        <div className="rounded-lg border border-border bg-bg px-3.5 py-2.5">
           <div className="flex items-center gap-1">
+            <span
+              aria-hidden="true"
+              className={`h-1.5 w-1.5 rounded-full ${
+                kpis.drainedCount > 0 ? 'bg-warn' : 'bg-gain'
+              }`}
+            />
             <p className="text-[11px] font-medium uppercase tracking-wider text-fg-subtle">
               Drained Pools
             </p>

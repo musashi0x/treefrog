@@ -184,6 +184,8 @@ describe('GET /api/pools/[poolAddress]/drain-radar', () => {
     const demoData = (await demoRes.json()) as DrainRadarResponse;
     expect(demoData.status).toBe('Liquidity Drained');
     expect(demoData.isDrained).toBe(true);
+    expect(demoData.dataSource).toBe('demo_fallback');
+    expect(demoData.ohlcv24h?.length).toBe(24);
 
     const [otherReq, otherCtx] = makeGetRequest(VALID_POOL);
     const otherRes = await GET(otherReq, otherCtx);

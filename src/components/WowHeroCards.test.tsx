@@ -283,4 +283,30 @@ describe('WowHeroCards', () => {
     expect(onChange).toHaveBeenCalledWith(pubkey.toBase58());
     expect(onScan).toHaveBeenCalledWith(pubkey.toBase58());
   });
+
+  it('renders Simulated Demo badge and Share Report controls (Share Link, X, PNG)', () => {
+    renderWithWallet(
+      <WowHeroCards
+        walletInput={DEMO_WALLET_PRESETS[0].address}
+        onWalletInputChange={() => {}}
+        onScan={() => {}}
+        onSelectDemo={() => {}}
+        portfolio={makePortfolio({ dataSource: 'demo_fallback' })}
+        isLoading={false}
+      />,
+    );
+
+    expect(screen.getByTestId('data-source-badge').textContent).toContain(
+      'Simulated Demo',
+    );
+    const shareControls = screen.getByTestId('share-report-controls');
+    expect(shareControls).toBeTruthy();
+    expect(screen.getByTestId('share-copy-link')).toBeTruthy();
+    const xLink = screen.getByTestId('share-on-x') as HTMLAnchorElement;
+    expect(xLink.href).toContain('https://x.com/intent/tweet');
+    const pngLink = screen.getByTestId('share-download-png') as HTMLAnchorElement;
+    expect(pngLink.getAttribute('href')).toContain(
+      `/api/og?wallet=${DEMO_WALLET_PRESETS[0].address}&download=1`,
+    );
+  });
 });

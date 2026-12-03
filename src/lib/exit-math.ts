@@ -4,12 +4,15 @@ import {
   TRAPPED_PRICE_IMPACT_THRESHOLD,
   USDC_MINT,
   type DrainRadarResponse,
+  type ExitCurvePoint,
   type PoolDrainSummary,
+  type PortfolioDataSource,
   type PortfolioExitValueResponse,
   type SmartSplitOption,
   type SmartSplitResponse,
   type TokenExitBreakdown,
   type TokenLiquidityStatus,
+  type TokenPriceSource,
 } from './types';
 
 export interface TokenExitQuoteInput {
@@ -28,6 +31,7 @@ export interface TokenExitValuationInput {
   rawBalance: string;
   uiBalance: number;
   spotPriceUsd: number;
+  priceSource?: TokenPriceSource;
   quote?: TokenExitQuoteInput;
   primaryPool?: PoolDrainSummary;
 }
@@ -37,6 +41,20 @@ export interface SmartSplitQuoteSample {
   routeFound: boolean;
   perChunkOutUsd: number;
   priceImpactPct: number;
+}
+
+export interface CurveQuoteSample {
+  sellPct: 10 | 25 | 50 | 75 | 100;
+  rawAmount: string;
+  routeFound: boolean;
+  outUsd: number;
+  priceImpactPct: number;
+}
+
+export interface AmmCurveSparklinePoint {
+  sellPct: 10 | 25 | 50 | 75 | 100;
+  impactPct: number;
+  proceedsPct: number;
 }
 
 export function roundTo(value: number, decimals: number): number {
@@ -168,6 +186,7 @@ export function valuateTokenExit(
     rawBalance: input.rawBalance,
     uiBalance: safeUiBalance,
     spotPriceUsd: safeSpotPrice,
+    ...(input.priceSource ? { priceSource: input.priceSource } : {}),
     paperValueUsd: roundTo(paperValueUsd, 2),
     realExitValueUsd: roundTo(realExitValueUsd, 2),
     lossUsd,
@@ -201,6 +220,7 @@ export function aggregatePortfolioExitValue(params: {
   scannedAt?: string;
   cacheHit?: boolean;
   degradedCache?: boolean;
+  dataSource?: PortfolioDataSource;
 }): PortfolioExitValueResponse {
   const sortedTokens = sortTokensByLossDesc(params.tokens);
 
@@ -234,6 +254,7 @@ export function aggregatePortfolioExitValue(params: {
     scannedAt: params.scannedAt ?? new Date().toISOString(),
     cacheHit: params.cacheHit ?? false,
     degradedCache: params.degradedCache ?? false,
+    dataSource: params.dataSource ?? 'live',
     totalPaperValueUsd,
     totalRealExitValueUsd,
     totalLossUsd,
@@ -243,6 +264,104 @@ export function aggregatePortfolioExitValue(params: {
     truncated: totalFungibleTokensFound > 25,
     tokens: sortedTokens,
   };
+}
+
+export function computeFractionRawAmount(
+  rawBalance: string,
+  pct: 10 | 25 | 50 | 75 | 100,
+): string {
+  try {
+    const balance = BigInt(rawBalance);
+    if (balance <= 0n) {
+      return '0';
+    }
+    if (pct === 100) {
+      return balance.toString();
+    }
+    if (pct === 25) {
+      return (balance / 4n).toString();
+    }
+    if (pct === 10) {
+      return (balance / 10n).toString();
+    }
+    return ((balance * BigInt(pct)) / 100n).toString();
+  } catch {
+    return '0';
+  }
+}
+
+const SPARKLINE_FRACTIONS: readonly (10 | 25 | 50 | 75 | 100)[] = [
+  10, 25, 50, 75, 100,
+];
+
+/**
+ * Computes a zero-API-call constant-product AMM impact curve for table row sparklines.
+ * Anchors the 100% exit impact (and optionally blends pool reserve depth when impact is tiny).
+ */
+export function computeAmmImpactCurvePoints(params: {
+  paperValueUsd: number;
+  realExitValueUsd: number;
+  priceImpactPct: number;
+  reserveInUsd?: number;
+  routeFound: boolean;
+}): AmmCurveSparklinePoint[] {
+  if (
+    !params.routeFound ||
+    !Number.isFinite(params.priceImpactPct) ||
+    params.priceImpactPct > TRAPPED_PRICE_IMPACT_THRESHOLD
+  ) {
+    return SPARKLINE_FRACTIONS.map((sellPct) => ({
+      sellPct,
+      impactPct: 1,
+      proceedsPct: 0,
+    }));
+  }
+
+  const safePaper = Number.isFinite(params.paperValueUsd)
+    ? Math.max(0, params.paperValueUsd)
+    : 0;
+  const safeImpact = Math.min(
+    TRAPPED_PRICE_IMPACT_THRESHOLD,
+    Math.max(0, params.priceImpactPct),
+  );
+  const reserve = Number.isFinite(params.reserveInUsd)
+    ? Math.max(0, params.reserveInUsd ?? 0)
+    : 0;
+
+  if (safePaper <= 0 || (safeImpact <= 0.0001 && reserve <= 0)) {
+    return SPARKLINE_FRACTIONS.map((sellPct) => ({
+      sellPct,
+      impactPct: 0,
+      proceedsPct: 1,
+    }));
+  }
+
+  const reserveAnchor =
+    safeImpact <= 0.0001 && reserve > 0
+      ? Math.min(0.95, safePaper / (reserve + safePaper))
+      : safeImpact;
+
+  if (reserveAnchor <= 0.0001) {
+    return SPARKLINE_FRACTIONS.map((sellPct) => ({
+      sellPct,
+      impactPct: 0,
+      proceedsPct: 1,
+    }));
+  }
+
+  const k = reserveAnchor / Math.max(0.001, 1 - reserveAnchor);
+
+  return SPARKLINE_FRACTIONS.map((sellPct) => {
+    const f = sellPct / 100;
+    const rawImpact = (k * f) / (1 + k * f);
+    const impactPct = roundTo(Math.min(1, Math.max(0, rawImpact)), 4);
+    const proceedsPct = roundTo(Math.max(0, 1 - impactPct), 4);
+    return {
+      sellPct,
+      impactPct,
+      proceedsPct,
+    };
+  });
 }
 
 export function computeSplitChunkRawAmount(
@@ -301,6 +420,7 @@ export function buildSmartSplitResponse(params: {
   spotPriceUsd: number;
   volume24hUsd: number;
   quotes: readonly SmartSplitQuoteSample[];
+  curveQuotes?: readonly CurveQuoteSample[];
 }): SmartSplitResponse {
   let uiBalance = 0;
   try {
@@ -378,6 +498,50 @@ export function buildSmartSplitResponse(params: {
     recommendedSplits = 4;
   }
 
+  let curve: ExitCurvePoint[];
+  if (params.curveQuotes && params.curveQuotes.length > 0) {
+    curve = [...params.curveQuotes]
+      .sort((a, b) => a.sellPct - b.sellPct)
+      .map((point) => {
+        const trapped =
+          isTrappedExit(point.routeFound, point.priceImpactPct) ||
+          point.rawAmount === '0';
+        return {
+          sellPct: point.sellPct,
+          rawAmount: point.rawAmount,
+          expectedOutUsd: trapped ? 0 : Math.max(0, roundTo(point.outUsd, 2)),
+          priceImpactPct: Math.min(1, Math.max(0, roundTo(point.priceImpactPct, 6))),
+          routeAvailable: !trapped,
+        };
+      });
+  } else {
+    // Synthesize 3-point curve from 10x (10%), 4x (25%), and 1x (100%) for backward-compatible callers
+    const opt1 = options[0];
+    curve = [
+      {
+        sellPct: 10,
+        rawAmount: opt10.chunkRawAmount,
+        expectedOutUsd: opt10.perChunkExpectedOutUsd,
+        priceImpactPct: opt10.estimatedPriceImpactPct,
+        routeAvailable: opt10.routeAvailable,
+      },
+      {
+        sellPct: 25,
+        rawAmount: opt4.chunkRawAmount,
+        expectedOutUsd: opt4.perChunkExpectedOutUsd,
+        priceImpactPct: opt4.estimatedPriceImpactPct,
+        routeAvailable: opt4.routeAvailable,
+      },
+      {
+        sellPct: 100,
+        rawAmount: opt1.chunkRawAmount,
+        expectedOutUsd: opt1.perChunkExpectedOutUsd,
+        priceImpactPct: opt1.estimatedPriceImpactPct,
+        routeAvailable: opt1.routeAvailable,
+      },
+    ];
+  }
+
   return {
     inputMint: params.inputMint,
     paperValueUsd,
@@ -386,6 +550,7 @@ export function buildSmartSplitResponse(params: {
       : 0,
     recommendedSplits,
     options,
+    curve,
   };
 }
 
@@ -403,5 +568,12 @@ export function toPoolDrainSummary(
     recentRemoveUsd: drain.recentRemoveTotalUsd,
     detectionMethod: drain.detectionMethod,
     summaryLabel: drain.isDrained ? TERMS.RECENTLY_DRAINED : undefined,
+    ...(drain.poolCreatedAt ? { poolCreatedAt: drain.poolCreatedAt } : {}),
+    ...(drain.priceChange24hPct !== undefined
+      ? { priceChange24hPct: drain.priceChange24hPct }
+      : {}),
+    ...(drain.txns24hBuys !== undefined ? { txns24hBuys: drain.txns24hBuys } : {}),
+    ...(drain.txns24hSells !== undefined ? { txns24hSells: drain.txns24hSells } : {}),
+    ...(drain.fdvUsd !== undefined ? { fdvUsd: drain.fdvUsd } : {}),
   };
 }

@@ -137,6 +137,9 @@ describe('POST /api/exit/smart-split', () => {
     expect(opt10.intervalMinutes).toBe(60);
     expect(opt10.totalExpectedOutUsd).toBe(900);
     expect(opt10.savingsUsdVsSingle).toBe(400);
+
+    expect(data.curve).toHaveLength(5);
+    expect(data.curve?.map((pt) => pt.sellPct)).toEqual([10, 25, 50, 75, 100]);
   });
 
   it('reports $0 Real Exit and routeAvailable=false when Jupiter returns NO_ROUTE', async () => {

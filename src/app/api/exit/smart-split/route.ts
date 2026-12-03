@@ -6,18 +6,24 @@ import { getDemoSmartSplitFallback } from '@/lib/demo-wallets';
 import { getEnv } from '@/lib/env';
 import {
   buildSmartSplitResponse,
-  computeSplitChunkRawAmount,
+  computeFractionRawAmount,
+  type CurveQuoteSample,
   type SmartSplitQuoteSample,
 } from '@/lib/exit-math';
 import { quoteTokensBatch } from '@/lib/jupiter';
+import { CACHE_TTLS, getRedisCache, smartSplitKey } from '@/lib/redis';
 import {
   SOL_MINT,
   USDC_MINT,
   type ApiErrorResponse,
+  type SmartSplitResponse,
 } from '@/lib/types';
 
 const BASE58_ADDRESS_REGEX = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const SPLIT_COUNTS: readonly (1 | 4 | 10)[] = [1, 4, 10];
+const CURVE_FRACTIONS: readonly (10 | 25 | 50 | 75 | 100)[] = [
+  10, 25, 50, 75, 100,
+];
 
 function isValidSolanaAddress(value: string): boolean {
   const trimmed = value.trim();
@@ -124,6 +130,13 @@ export async function POST(request: NextRequest) {
       perChunkOutUsd: totalUsd / splits,
       priceImpactPct: 0,
     }));
+    const curveQuotes: CurveQuoteSample[] = CURVE_FRACTIONS.map((sellPct) => ({
+      sellPct,
+      rawAmount: computeFractionRawAmount(req.rawBalance, sellPct),
+      routeFound: true,
+      outUsd: totalUsd * (sellPct / 100),
+      priceImpactPct: 0,
+    }));
     return NextResponse.json(
       buildSmartSplitResponse({
         inputMint: req.inputMint,
@@ -132,6 +145,7 @@ export async function POST(request: NextRequest) {
         spotPriceUsd: req.spotPriceUsd || 1,
         volume24hUsd: req.volume24hUsd,
         quotes,
+        curveQuotes,
       }),
       { status: 200 },
     );
@@ -149,49 +163,83 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const spotResult = await fetchTokenSpotPrices([SOL_MINT]);
-  const solPriceUsd = spotResult.prices[SOL_MINT] ?? 0;
+  const cache = getRedisCache();
+  const flight = await cache.withSingleFlight<SmartSplitResponse>({
+    cacheKey: smartSplitKey(req.inputMint, req.rawBalance),
+    ttlSeconds: CACHE_TTLS.smartSplit,
+    fetcher: async () => {
+      const spotResult = await fetchTokenSpotPrices([SOL_MINT]);
+      const solPriceUsd = spotResult.prices[SOL_MINT] ?? 0;
 
-  const chunkRequests = SPLIT_COUNTS.map((splits) => ({
-    splits,
-    amount: computeSplitChunkRawAmount(req.rawBalance, splits),
-  }));
+      const fractionRequests = CURVE_FRACTIONS.map((sellPct) => ({
+        sellPct,
+        amount: computeFractionRawAmount(req.rawBalance, sellPct),
+      }));
 
-  const jupiterQuotes = await quoteTokensBatch(
-    chunkRequests.map((item) => ({
-      inputMint: req.inputMint,
-      amount: item.amount,
-      solPriceUsd,
-    })),
-  );
+      const jupiterQuotes = await quoteTokensBatch(
+        fractionRequests.map((item) => ({
+          inputMint: req.inputMint,
+          amount: item.amount,
+          solPriceUsd,
+        })),
+      );
 
-  const anyRoute = jupiterQuotes.some((q) => q.routeFound && !q.trapped);
-  if (!anyRoute) {
-    const demoFallback = getDemoSmartSplitFallback(req);
-    if (demoFallback) {
-      return NextResponse.json(demoFallback, { status: 200 });
-    }
-  }
+      const anyRoute = jupiterQuotes.some((q) => q.routeFound && !q.trapped);
+      if (!anyRoute) {
+        const demoFallback = getDemoSmartSplitFallback(req);
+        if (demoFallback) {
+          return demoFallback;
+        }
+      }
 
-  const quotes: SmartSplitQuoteSample[] = chunkRequests.map((item, idx) => {
-    const quote = jupiterQuotes[idx];
-    return {
-      splits: item.splits,
-      routeFound: quote?.routeFound ?? false,
-      perChunkOutUsd: quote?.outUsd ?? 0,
-      priceImpactPct: quote?.priceImpactPct ?? 1,
-    };
+      const quoteByPct = new Map(
+        fractionRequests.map((item, idx) => [item.sellPct, jupiterQuotes[idx]]),
+      );
+
+      const splitToPct: Record<1 | 4 | 10, 100 | 25 | 10> = {
+        1: 100,
+        4: 25,
+        10: 10,
+      };
+
+      const quotes: SmartSplitQuoteSample[] = SPLIT_COUNTS.map((splits) => {
+        const quote = quoteByPct.get(splitToPct[splits]);
+        return {
+          splits,
+          routeFound: quote?.routeFound ?? false,
+          perChunkOutUsd: quote?.outUsd ?? 0,
+          priceImpactPct: quote?.priceImpactPct ?? 1,
+        };
+      });
+
+      const curveQuotes: CurveQuoteSample[] = fractionRequests.map((item) => {
+        const quote = quoteByPct.get(item.sellPct);
+        return {
+          sellPct: item.sellPct,
+          rawAmount: item.amount,
+          routeFound: quote?.routeFound ?? false,
+          outUsd: quote?.outUsd ?? 0,
+          priceImpactPct: quote?.priceImpactPct ?? 1,
+        };
+      });
+
+      return buildSmartSplitResponse({
+        inputMint: req.inputMint,
+        rawBalance: req.rawBalance,
+        decimals: req.decimals,
+        spotPriceUsd: req.spotPriceUsd,
+        volume24hUsd: req.volume24hUsd,
+        quotes,
+        curveQuotes,
+      });
+    },
   });
 
   return NextResponse.json(
-    buildSmartSplitResponse({
-      inputMint: req.inputMint,
-      rawBalance: req.rawBalance,
-      decimals: req.decimals,
-      spotPriceUsd: req.spotPriceUsd,
-      volume24hUsd: req.volume24hUsd,
-      quotes,
-    }),
+    {
+      ...flight.value,
+      cacheHit: flight.cacheHit,
+    } satisfies SmartSplitResponse,
     { status: 200 },
   );
 }

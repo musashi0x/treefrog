@@ -1,18 +1,19 @@
 @import "tailwindcss";
 
 @theme {
-  --color-bg: #07080a;
-  --color-surface: #0e1013;
-  --color-surface-2: #15181d;
-  --color-border: #22262d;
-  --color-fg: #e7e9ec;
-  --color-fg-muted: #9aa1ab;
-  --color-fg-subtle: #646b75;
-  --color-accent: #22d3ee;
-  --color-accent-fg: #04141a;
-  --color-gain: #22c55e;
+  --color-bg: #050907;
+  --color-surface: #0b120e;
+  --color-surface-2: #121d17;
+  --color-border: #1d2f25;
+  --color-fg: #edf4ef;
+  --color-fg-muted: #93ab9c;
+  --color-fg-subtle: #5d7567;
+  --color-accent: #65e858;
+  --color-accent-fg: #041509;
+  --color-gain: #2dd4bf;
   --color-warn: #f59e0b;
-  --color-loss: #ef4444;
+  --color-loss: #f43f5e;
+  --font-display: var(--font-space-grotesk), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, sans-serif;
   --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   --radius-panel: 0.75rem;
@@ -29,6 +30,10 @@ body {
   color: var(--color-fg);
 }
 
+.font-display {
+  font-family: var(--font-display);
+}
+
 code,
 pre,
 .font-mono {
@@ -38,6 +43,26 @@ pre,
 .num {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
+}
+
+.treefrog-canopy-bg {
+  background-image:
+    radial-gradient(
+      ellipse 75% 40% at 50% -10%,
+      rgb(101 232 88 / 0.065),
+      transparent 70%
+    ),
+    radial-gradient(
+      ellipse 55% 32% at 85% 0%,
+      rgb(45 212 191 / 0.045),
+      transparent 72%
+    );
+}
+
+.treefrog-hero-glow {
+  box-shadow:
+    inset 0 1px 0 0 rgb(101 232 88 / 0.14),
+    0 20px 50px -28px rgb(0 0 0 / 0.85);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -51,10 +76,11 @@ pre,
   }
 }
 
-/* Align Solana Wallet Adapter trigger & modal with pro-terminal design tokens */
+/* Align Solana Wallet Adapter trigger & modal with Treefrog canopy tokens (secondary CTA) */
 .wallet-adapter-button-trigger {
-  background-color: var(--color-accent) !important;
-  color: var(--color-accent-fg) !important;
+  background-color: var(--color-surface-2) !important;
+  color: var(--color-fg) !important;
+  border: 1px solid var(--color-border) !important;
   font-family: var(--font-sans) !important;
   font-weight: 600 !important;
   border-radius: 0.5rem !important;
@@ -62,12 +88,13 @@ pre,
   padding-inline: 0.875rem !important;
   font-size: 0.8125rem !important;
   line-height: 1 !important;
-  transition: filter 150ms ease !important;
+  transition: border-color 150ms ease, color 150ms ease, background-color 150ms ease !important;
 }
 
 .wallet-adapter-button-trigger:hover:not([disabled]) {
-  background-color: var(--color-accent) !important;
-  filter: brightness(1.1) !important;
+  background-color: var(--color-surface-2) !important;
+  border-color: color-mix(in srgb, var(--color-accent) 55%, transparent) !important;
+  color: var(--color-accent) !important;
 }
 
 .wallet-adapter-modal-wrapper {

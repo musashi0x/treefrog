@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { PublicKey } from '@solana/web3.js';
 import {
+  DEFAULT_APP_URL,
   DEFAULT_SOLANA_RPC_URL,
   ENV_KEYS,
   getEnv,
@@ -51,6 +52,7 @@ describe('env configuration and .env.example contract', () => {
     expect(loaded.NEXT_PUBLIC_SOLANA_RPC_URL).toBe(
       parsed.NEXT_PUBLIC_SOLANA_RPC_URL,
     );
+    expect(loaded.NEXT_PUBLIC_APP_URL).toBe(parsed.NEXT_PUBLIC_APP_URL);
     expect(loaded.DEMO_WALLET_HEAVY_MEME).toBe(parsed.DEMO_WALLET_HEAVY_MEME);
     expect(loaded.DEMO_WALLET_DRAINED_POOL).toBe(
       parsed.DEMO_WALLET_DRAINED_POOL,
@@ -67,6 +69,7 @@ describe('env configuration and .env.example contract', () => {
   it('uses valid default Base58 Solana addresses for all demo presets', () => {
     const env = getEnv({});
     expect(env.NEXT_PUBLIC_SOLANA_RPC_URL).toBe(DEFAULT_SOLANA_RPC_URL);
+    expect(env.NEXT_PUBLIC_APP_URL).toBe(DEFAULT_APP_URL);
 
     for (const preset of DEMO_WALLET_PRESETS) {
       const pubkey = new PublicKey(preset.address);

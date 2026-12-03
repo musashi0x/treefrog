@@ -56,6 +56,26 @@ export type TokenLiquidityStatus =
   | 'HIGH_IMPACT'
   | 'ILLIQUID_TRAPPED';
 
+export type PortfolioDataSource = 'live' | 'demo_fallback';
+export type TokenPriceSource = 'coingecko' | 'helius' | 'none';
+
+export interface ExitCurvePoint {
+  sellPct: 10 | 25 | 50 | 75 | 100;
+  rawAmount: string;
+  expectedOutUsd: number;
+  priceImpactPct: number;
+  routeAvailable: boolean;
+}
+
+export interface OhlcvCandle {
+  timestamp: number;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volumeUsd: number;
+}
+
 export type DrainStatus = 'Liquidity Drained' | 'Healthy' | 'Unknown';
 export type DrainSeverity = 'NONE' | 'WARNING' | 'CRITICAL';
 export type DrainDetectionMethod = 'liquidity_events' | 'reserve_delta' | 'none';
@@ -71,6 +91,11 @@ export interface PoolDrainSummary {
   recentRemoveUsd: number;
   detectionMethod: DrainDetectionMethod | 'reserve_heuristic';
   summaryLabel?: string;
+  poolCreatedAt?: string;
+  priceChange24hPct?: number;
+  txns24hBuys?: number;
+  txns24hSells?: number;
+  fdvUsd?: number;
 }
 
 export interface TokenExitBreakdown {
@@ -83,6 +108,7 @@ export interface TokenExitBreakdown {
   rawBalance: string;
   uiBalance: number;
   spotPriceUsd: number;
+  priceSource?: TokenPriceSource;
   paperValueUsd: number;
   realExitValueUsd: number;
   lossUsd: number;
@@ -99,6 +125,7 @@ export interface PortfolioExitValueResponse {
   scannedAt: string;
   cacheHit: boolean;
   degradedCache: boolean;
+  dataSource?: PortfolioDataSource;
   totalPaperValueUsd: number;
   totalRealExitValueUsd: number;
   totalLossUsd: number;
@@ -133,6 +160,13 @@ export interface DrainRadarResponse {
   events: LiquidityRemoveEvent[];
   cacheHit: boolean;
   degraded?: boolean;
+  dataSource?: PortfolioDataSource;
+  poolCreatedAt?: string;
+  priceChange24hPct?: number;
+  txns24hBuys?: number;
+  txns24hSells?: number;
+  fdvUsd?: number;
+  ohlcv24h?: OhlcvCandle[];
   checkedAt: string;
 }
 
@@ -165,6 +199,8 @@ export interface SmartSplitResponse {
   volume24hUsd: number;
   recommendedSplits: 1 | 4 | 10;
   options: [SmartSplitOption, SmartSplitOption, SmartSplitOption];
+  curve?: ExitCurvePoint[];
+  cacheHit?: boolean;
 }
 
 export interface SwapTxRequest {

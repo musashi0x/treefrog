@@ -466,4 +466,74 @@ describe('SmartSplitDrawer', () => {
       expect(onClose).toHaveBeenCalled();
     });
   });
+
+  it('renders ExitImpactCurveChart when Smart Split response includes 5-point curve', async () => {
+    globalThis.fetch = (async () =>
+      new Response(
+        JSON.stringify({
+          inputMint: SAMPLE_TOKEN.mint,
+          paperValueUsd: 10000,
+          volume24hUsd: 28800,
+          recommendedSplits: 4,
+          options: [
+            {
+              splits: 1,
+              splitPct: 100,
+              chunkRawAmount: '1000000000000',
+              chunkUsdPaper: 10000,
+              perChunkExpectedOutUsd: 4100,
+              totalExpectedOutUsd: 4100,
+              estimatedPriceImpactPct: 0.59,
+              intervalMinutes: 0,
+              savingsUsdVsSingle: 0,
+              routeAvailable: true,
+            },
+            {
+              splits: 4,
+              splitPct: 25,
+              chunkRawAmount: '250000000000',
+              chunkUsdPaper: 2500,
+              perChunkExpectedOutUsd: 1212.5,
+              totalExpectedOutUsd: 4850,
+              estimatedPriceImpactPct: 0.24,
+              intervalMinutes: 60,
+              savingsUsdVsSingle: 750,
+              routeAvailable: true,
+            },
+            {
+              splits: 10,
+              splitPct: 10,
+              chunkRawAmount: '100000000000',
+              chunkUsdPaper: 1000,
+              perChunkExpectedOutUsd: 470,
+              totalExpectedOutUsd: 4700,
+              estimatedPriceImpactPct: 0.12,
+              intervalMinutes: 25,
+              savingsUsdVsSingle: 600,
+              routeAvailable: true,
+            },
+          ],
+          curve: [
+            { sellPct: 10, rawAmount: '100000000000', expectedOutUsd: 470, priceImpactPct: 0.12, routeAvailable: true },
+            { sellPct: 25, rawAmount: '250000000000', expectedOutUsd: 1212.5, priceImpactPct: 0.24, routeAvailable: true },
+            { sellPct: 50, rawAmount: '500000000000', expectedOutUsd: 2950, priceImpactPct: 0.41, routeAvailable: true },
+            { sellPct: 75, rawAmount: '750000000000', expectedOutUsd: 3675, priceImpactPct: 0.51, routeAvailable: true },
+            { sellPct: 100, rawAmount: '1000000000000', expectedOutUsd: 4100, priceImpactPct: 0.59, routeAvailable: true },
+          ],
+        } satisfies SmartSplitResponse),
+        { status: 200 },
+      )) as unknown as typeof fetch;
+
+    renderWithWallet(
+      <SmartSplitDrawer
+        token={SAMPLE_TOKEN}
+        mode="smart-split"
+        onClose={() => {}}
+      />,
+    );
+
+    const curveChart = await screen.findByTestId('exit-impact-curve');
+    expect(curveChart.textContent).toContain('Exit-Size Price Impact Curve');
+    expect(curveChart.textContent).toContain('25% chunk');
+  });
 });

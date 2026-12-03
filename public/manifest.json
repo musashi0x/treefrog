@@ -1,0 +1,26 @@
+{
+  "name": "Treefrog — Solana Real Exit Value & Drain Radar",
+  "short_name": "Treefrog",
+  "description": "Measure true executable Solana exit value vs. spot paper value, detect drained liquidity pools, and execute Smart Split exits non-custodially.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#050907",
+  "theme_color": "#050907",
+  "categories": ["finance", "utilities"],
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-maskable.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ]
+}

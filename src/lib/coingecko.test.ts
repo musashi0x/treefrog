@@ -388,4 +388,50 @@ describe('coingecko Drain Radar', () => {
     expect(secondOhlcv.cacheHit).toBe(true);
     expect(ohlcvCalls).toBe(1);
   });
+
+  it('parses live CoinGecko Pro liquidity_events using kind and volume_in_usd', async () => {
+    const { cache } = createMemoryRedis();
+    const now = Date.parse('2026-12-03T07:00:00Z');
+    const mockFetch = async () =>
+      new Response(
+        JSON.stringify({
+          data: [
+            {
+              attributes: {
+                tx_hash: '6j6RVBQPem8b9Zqtr36K16wGxvqW9EiHyEUpvKGa2D6S',
+                block_timestamp: '2026-12-02T21:37:20Z',
+                kind: 'remove',
+                volume_in_usd: '142891.33',
+              },
+            },
+            {
+              attributes: {
+                tx_hash: '4AhajizLuirjx9AvtvbrmWoGNB4qK2uEqAhLeNBUHmrF',
+                block_timestamp: '2026-12-02T21:25:55Z',
+                kind: 'add',
+                volume_in_usd: '1.45',
+              },
+            },
+          ],
+        }),
+        { status: 200 },
+      );
+
+    const drain = await assessPoolDrain(
+      {
+        poolAddress: 'DwaWKLeBFpeg1mARudytp4DoZo2xzrKXnU5J89pBkhbj',
+        dex: 'PumpSwap',
+        reserveInUsd: 0,
+        volume24hUsd: 35000000,
+      },
+      { apiKey: 'cg-key', cache, fetchFn: mockFetch, nowMs: () => now },
+    );
+
+    expect(drain.status).toBe('Liquidity Drained');
+    expect(drain.isDrained).toBe(true);
+    expect(drain.drainSeverity).toBe('CRITICAL');
+    expect(drain.recentRemoveCount).toBe(1);
+    expect(drain.recentRemoveTotalUsd).toBe(142891.33);
+    expect(drain.events).toHaveLength(2);
+  });
 });

@@ -54,21 +54,49 @@ export const DEMO_POOL_ADDRESSES = {
   TAILX_METEORA: 'Ns9M6m9iVa3oZZJE6GeGF2XF6SLwa7N284jfkQQq9Bw',
 } as const;
 
+const RETIRED_EMPTY_DEMO_ADDRESSES = new Set([
+  'GBMXAXAcXDtuGmJwpXUuHQZ34KwhoXDNi7obP3Adkwyj',
+  '56yR5rr5kGeEsQtvf2hY1BbdkLpjze1tnFVFdjhTVNwy',
+  'F63Dkgwhge5QwjbFiZ9cNKvyRvX4UhY9DVWvPQaPeSfw',
+]);
+
+function pickLiveOrConfiguredAddress(
+  configured: string | undefined,
+  defaultAddress: string,
+): string {
+  const trimmed = configured?.trim();
+  if (!trimmed || RETIRED_EMPTY_DEMO_ADDRESSES.has(trimmed)) {
+    return defaultAddress;
+  }
+  return trimmed;
+}
+
 export function getResolvedDemoWallets(): DemoWalletPreset[] {
   const env = getEnv(process.env);
   return [
     {
       ...DEMO_WALLET_PRESETS[0],
-      address: env.DEMO_WALLET_HEAVY_MEME,
+      address: pickLiveOrConfiguredAddress(
+        env.DEMO_WALLET_HEAVY_MEME,
+        DEMO_WALLET_PRESETS[0].address,
+      ),
     },
     {
       ...DEMO_WALLET_PRESETS[1],
-      address: env.DEMO_WALLET_DRAINED_POOL,
+      address: pickLiveOrConfiguredAddress(
+        env.DEMO_WALLET_DRAINED_POOL,
+        DEMO_WALLET_PRESETS[1].address,
+      ),
     },
     {
       ...DEMO_WALLET_PRESETS[2],
-      address: env.DEMO_WALLET_LONG_TAIL,
+      address: pickLiveOrConfiguredAddress(
+        env.DEMO_WALLET_LONG_TAIL,
+        DEMO_WALLET_PRESETS[2].address,
+      ),
     },
+    DEMO_WALLET_PRESETS[3],
+    DEMO_WALLET_PRESETS[4],
   ];
 }
 
@@ -448,7 +476,10 @@ function buildPresetTokenInputs(
     ];
   }
 
-  if (presetId === 'drained-liquidity-pool') {
+  if (
+    presetId === 'drained-liquidity-pool' ||
+    presetId === 'meteora-drained-bag'
+  ) {
     return [
       {
         mint: DEMO_MINT_ADDRESSES.RUGPEPE,

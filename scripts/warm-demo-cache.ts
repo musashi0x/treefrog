@@ -1,7 +1,14 @@
 import { warmDemoWalletCache } from '../src/lib/demo-wallets';
+import { getEnv } from '../src/lib/env';
+import { runLivePortfolioScan } from '../src/lib/portfolio-scan';
 
 async function main() {
-  const summary = await warmDemoWalletCache();
+  const env = getEnv(process.env);
+  const summary = await warmDemoWalletCache({
+    liveScanner: env.HELIUS_API_KEY
+      ? (walletAddress) => runLivePortfolioScan(walletAddress, true)
+      : undefined,
+  });
 
   console.log('=== Exit Value Demo Cache Warmup ===');
   console.log(`Warmed at:        ${summary.warmedAt}`);
@@ -20,8 +27,8 @@ async function main() {
     );
   }
 
-  if (summary.results.length !== 3) {
-    console.error(`Expected 3 demo wallet presets, warmed ${summary.results.length}.`);
+  if (summary.results.length < 3) {
+    console.error(`Expected at least 3 demo wallet presets, warmed ${summary.results.length}.`);
     process.exit(1);
   }
 }

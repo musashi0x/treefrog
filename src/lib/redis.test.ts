@@ -268,4 +268,39 @@ describe('redis graceful degradation', () => {
     expect(res2.cacheHit).toBe(false);
     expect(res2.degradedCache).toBe(true);
   });
+
+  it('treats placeholder Upstash credentials as unconfigured and supports in-process memory fallback', async () => {
+    const placeholderCache = createRedisClientFromEnv({
+      UPSTASH_REDIS_REST_URL: 'https://example-redis.upstash.io',
+      UPSTASH_REDIS_REST_TOKEN: 'your_upstash_redis_rest_token',
+    });
+    expect(placeholderCache.isConfigured()).toBe(false);
+
+    const memClient = new RedisCacheClient(null, { enableMemoryFallback: true });
+    let fetchCount = 0;
+    const first = await memClient.withSingleFlight({
+      cacheKey: portfolioKey('WalletMemFallback'),
+      ttlSeconds: CACHE_TTLS.portfolio,
+      fetcher: async () => {
+        fetchCount += 1;
+        return { ok: 'mem-cached' };
+      },
+    });
+    expect(first.value).toEqual({ ok: 'mem-cached' });
+    expect(first.cacheHit).toBe(false);
+    expect(first.degradedCache).toBe(true);
+
+    const second = await memClient.withSingleFlight({
+      cacheKey: portfolioKey('WalletMemFallback'),
+      ttlSeconds: CACHE_TTLS.portfolio,
+      fetcher: async () => {
+        fetchCount += 1;
+        return { ok: 'should-not-refetch' };
+      },
+    });
+    expect(second.value).toEqual({ ok: 'mem-cached' });
+    expect(second.cacheHit).toBe(true);
+    expect(second.degradedCache).toBe(true);
+    expect(fetchCount).toBe(1);
+  });
 });

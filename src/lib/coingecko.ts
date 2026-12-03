@@ -446,8 +446,10 @@ interface RawLiquidityEvent {
     transaction_hash?: string;
     timestamp?: string | number;
     block_timestamp?: string | number;
+    kind?: string;
     type?: string;
     event_type?: string;
+    volume_in_usd?: string | number;
     amount_usd?: string | number;
     volume_usd?: string | number;
     total_usd?: string | number;
@@ -466,7 +468,7 @@ function parseLiquidityEvents(
     if (!attrs) {
       continue;
     }
-    const rawType = (attrs.type ?? attrs.event_type ?? '').toLowerCase();
+    const rawType = (attrs.kind ?? attrs.type ?? attrs.event_type ?? '').toLowerCase();
     const type: 'remove' | 'add' | null =
       rawType.includes('remove') || rawType.includes('withdraw')
         ? 'remove'
@@ -498,7 +500,9 @@ function parseLiquidityEvents(
 
     const amountUsd = Math.max(
       0,
-      toFiniteNumber(attrs.amount_usd ?? attrs.total_usd ?? attrs.volume_usd),
+      toFiniteNumber(
+        attrs.volume_in_usd ?? attrs.amount_usd ?? attrs.total_usd ?? attrs.volume_usd,
+      ),
     );
 
     events.push({

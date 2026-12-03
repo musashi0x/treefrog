@@ -15,38 +15,41 @@
 
 ### 1.2. System Architecture Diagram
 
+**Visual Diagram (Excalidraw):** [docs/architecture.excalidraw](./docs/architecture.excalidraw) — open in [excalidraw.com](https://excalidraw.com), the VS Code Excalidraw extension, or Obsidian.
+
 ```text
-+-----------------------------------------------------------------------+
-|                       CLIENT (Next.js App Router)                     |
-|  - Sticky Top Bar: Address Search + Demo Chips + Wallet Adapter       |
-|  - Exit Summary Panel: Paper -> Real Exit, Share Report, Demo/Live    |
-|  - Filterable Token Table / Mobile Cards + Row AMM Impact Sparklines  |
-|  - Inline Drain Radar: Pool Signals, 24h OHLCV Sparkline & Events     |
-|  - Slide-Over Smart Split Sheet: 5-Point Jupiter Exit Curve + Signing |
-+-----------------------------------+-----------------------------------+
-                                    | HTTPS (JSON / PNG)
-                                    v
-+-----------------------------------------------------------------------+
-|                    NEXT.JS ROUTE HANDLERS (Serverless)                |
++-----------------------------------------------------------------------+       +---------------------------+
+|                       CLIENT (Next.js App Router)                     |       |  Non-Custodial Signing    |
+|  - Sticky Top Bar: Address Search + Demo Chips + Share Report         |       |  Solana Wallet Adapter    |
+|  - Exit Summary Panel: Paper -> Real Exit, Demo/Live, ?wallet= Sync   | ----> |  (Phantom / Solflare)     |
+|  - Filterable Token Table / Mobile Cards + Row AMM Impact Sparklines  |  Tx   +-------------+-------------+
+|  - Inline Drain Radar: Pool Signals, 24h OHLCV Sparkline & Events     |                     |
+|  - Slide-Over Smart Split Sheet: 5-Point Jupiter Exit Curve + Signing |                     | Signed VersionedTx
++-----------------------------------+-----------------------------------+                     v
+                                    | HTTPS (JSON / PNG)                        +---------------------------+
+                                    v                                           | Solana Mainnet RPC        |
++-----------------------------------------------------------------------+       | (On-Chain Settlement)     |
+|                    NEXT.JS ROUTE HANDLERS (Serverless)                |       +---------------------------+
 |  - POST /api/portfolio/exit-value                                     |
 |  - GET  /api/pools/[poolAddress]/drain-radar                          |
 |  - POST /api/exit/smart-split                                         |
 |  - POST /api/exit/swap-tx                                             |
 |  - GET  /api/og?wallet=<address>                                      |
-+--------+--------------------------+--------------------------+--------+
-         |                          |                          |
-         v                          v                          v
-+-----------------+      +---------------------+      +-------------------+
-| Upstash Redis   |      | Helius DAS API      |      | CoinGecko Onchain |
-| (Cache & Lock)  |      | (getAssetsByOwner)  |      | (Price, Pools,    |
-+-----------------+      +---------------------+      |  liquidity_events)|
-                                                       +---------+---------+
-                                                                 |
-                                                                 v
-                                                       +-------------------+
-                                                       | Jupiter Swap V2   |
-                                                       | (/order, /execute)|
-                                                       +-------------------+
++-----------------------------------+-----------------------------------+
+                                    |
+                                    v
++-----------------------------------------------------------------------+
+|                    SHARED DOMAIN CORE (src/lib/)                      |
+|  portfolio-scan · exit-math · helius · coingecko · jupiter · redis    |
++--------+--------------------+--------------------+--------------------+
+         |                    |                    |                    |
+         v                    v                    v                    v
++-----------------+  +-----------------+  +-------------------+  +--------------------+
+| Upstash Redis   |  | Helius DAS API  |  | CoinGecko Onchain |  | Jupiter Swap V2    |
+| (Cache & Lock)  |  | getAssetsByOwner|  | (Spot, Pools,     |  | (GET /swap/v2/     |
+| ^  warm-demo    |  | + price_info    |  |  liquidity_events,|  |  order: Quotes &   |
+| |  (3 presets)  |  +-----------------+  |  24h OHLCV)       |  |  Unsigned Swap Tx) |
++-----------------+                       +-------------------+  +--------------------+
 ```
 
 ### 1.3. Components & Operational Limits

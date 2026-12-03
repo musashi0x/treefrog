@@ -8,12 +8,16 @@ export const TRAPPED_PRICE_IMPACT_THRESHOLD = 0.95;
 export type DemoWalletId =
   | 'heavy-meme-bag'
   | 'drained-liquidity-pool'
-  | 'long-tail-portfolio';
+  | 'long-tail-portfolio'
+  | 'meteora-drained-bag'
+  | 'meme-trencher';
 
 export type DemoWalletLabel =
   | 'Heavy Meme Bag'
   | 'Drained Liquidity Pool'
-  | 'Long-Tail Portfolio';
+  | 'Long-Tail Portfolio'
+  | 'Meteora Drained Bag'
+  | 'Meme Trencher';
 
 export interface DemoWalletPreset {
   id: DemoWalletId;
@@ -26,23 +30,37 @@ export const DEMO_WALLET_PRESETS: readonly DemoWalletPreset[] = [
   {
     id: 'heavy-meme-bag',
     label: 'Heavy Meme Bag',
-    address: 'GBMXAXAcXDtuGmJwpXUuHQZ34KwhoXDNi7obP3Adkwyj',
+    address: 'G5DWbYaRv3JnhWNAWKH3JxHqxSg7gqy221saYTa93R39',
     description:
-      'High paper valuation memecoin bag with severe slippage and thin exit liquidity.',
+      'Live mainnet PumpSwap memecoin bag (~$34k paper -> ~$19k real exit, -43% slippage haircut).',
   },
   {
     id: 'drained-liquidity-pool',
     label: 'Drained Liquidity Pool',
-    address: '56yR5rr5kGeEsQtvf2hY1BbdkLpjze1tnFVFdjhTVNwy',
+    address: '14XzRH71Qb5KBGktunQMJMtL7kzHYHcV97KcjwvoFJ35',
     description:
-      'Positions exposed to recently drained PumpSwap and Meteora DAMM v2 pools.',
+      'Live holder of PumpSwap BUFFETTINU with 5 recent liquidity removals totaling $461.9k.',
   },
   {
     id: 'long-tail-portfolio',
     label: 'Long-Tail Portfolio',
-    address: 'F63Dkgwhge5QwjbFiZ9cNKvyRvX4UhY9DVWvPQaPeSfw',
+    address: 'GooabfPAN3qF6RTiz72xfCxDLJ3xPfcu1MwTzg4gViC4',
     description:
-      'Mixed wallet holding USDC, SOL, and illiquid NO_ROUTE / trapped long-tail tokens.',
+      'Active 92-token mainnet wallet (top 25 analyzed) mixing liquid bags with 17 trapped tokens.',
+  },
+  {
+    id: 'meteora-drained-bag',
+    label: 'Meteora Drained Bag',
+    address: '6QJV79KqdBxntDqmsCHqvZTyENiJjP5iWzhknuabB7Kd',
+    description:
+      '40-token mainnet wallet holding drained PumpSwap and Meteora DAMM v2 positions.',
+  },
+  {
+    id: 'meme-trencher',
+    label: 'Meme Trencher',
+    address: '7PSfe7RfpnddugK9MKiYqsxpMi37uqCZ4DTZtj5E4jnQ',
+    description:
+      '33-token trencher wallet with ~33.6% liquidity haircut and 21 trapped long-tail bags.',
   },
 ] as const;
 

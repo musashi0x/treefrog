@@ -93,6 +93,22 @@ export interface RedisCacheOptions {
   timeoutMs?: number;
   lockWaitMs?: number;
   pollIntervalMs?: number;
+  enableMemoryFallback?: boolean;
+}
+
+export function isPlaceholderRedisConfig(
+  url?: string,
+  token?: string,
+): boolean {
+  const normalizedUrl = url?.trim().toLowerCase() ?? '';
+  const normalizedToken = token?.trim().toLowerCase() ?? '';
+  if (!normalizedUrl || !normalizedToken) {
+    return true;
+  }
+  return (
+    normalizedUrl.includes('example-redis.upstash.io') ||
+    normalizedToken.startsWith('your_')
+  );
 }
 
 async function withTimeout<T>(
@@ -126,7 +142,12 @@ export class RedisCacheClient {
   private readonly timeoutMs: number;
   private readonly defaultLockWaitMs: number;
   private readonly defaultPollIntervalMs: number;
+  private readonly enableMemoryFallback: boolean;
   private readonly inFlight = new Map<string, Promise<unknown>>();
+  private readonly memoryFallback = new Map<
+    string,
+    { value: unknown; expiresAt: number }
+  >();
 
   constructor(
     client: RedisLikeClient | null,
@@ -137,15 +158,49 @@ export class RedisCacheClient {
     this.defaultLockWaitMs = options.lockWaitMs ?? DEFAULT_LOCK_WAIT_MS;
     this.defaultPollIntervalMs =
       options.pollIntervalMs ?? DEFAULT_LOCK_POLL_INTERVAL_MS;
+    this.enableMemoryFallback =
+      options.enableMemoryFallback ?? process.env.NODE_ENV !== 'test';
   }
 
   isConfigured(): boolean {
     return this.client !== null;
   }
 
+  private readMemoryFallback<T>(key: string): T | null {
+    if (!this.enableMemoryFallback) {
+      return null;
+    }
+    const entry = this.memoryFallback.get(key);
+    if (!entry) {
+      return null;
+    }
+    if (Date.now() >= entry.expiresAt) {
+      this.memoryFallback.delete(key);
+      return null;
+    }
+    return entry.value as T;
+  }
+
+  private writeMemoryFallback(
+    key: string,
+    value: unknown,
+    ttlSeconds: number,
+  ): void {
+    if (!this.enableMemoryFallback || ttlSeconds <= 0) {
+      return;
+    }
+    this.memoryFallback.set(key, {
+      value,
+      expiresAt: Date.now() + ttlSeconds * 1000,
+    });
+  }
+
   async getWithStatus<T>(key: string): Promise<CacheReadResult<T>> {
     if (!this.client) {
-      return { value: null, degraded: true };
+      return {
+        value: this.readMemoryFallback<T>(key),
+        degraded: true,
+      };
     }
     try {
       const value = await withTimeout(
@@ -155,7 +210,10 @@ export class RedisCacheClient {
       );
       return { value: value ?? null, degraded: false };
     } catch {
-      return { value: null, degraded: true };
+      return {
+        value: this.readMemoryFallback<T>(key),
+        degraded: true,
+      };
     }
   }
 
@@ -170,6 +228,7 @@ export class RedisCacheClient {
     ttlSeconds: number,
   ): Promise<CacheWriteResult> {
     if (!this.client) {
+      this.writeMemoryFallback(key, value, ttlSeconds);
       return { ok: false, degraded: true };
     }
     try {
@@ -180,6 +239,7 @@ export class RedisCacheClient {
       );
       return { ok: true, degraded: false };
     } catch {
+      this.writeMemoryFallback(key, value, ttlSeconds);
       return { ok: false, degraded: true };
     }
   }
@@ -308,6 +368,7 @@ export class RedisCacheClient {
 
       if (lockAttempt.degraded) {
         const value = await fetcher();
+        this.writeMemoryFallback(cacheKey, value, ttlSeconds);
         return {
           value,
           cacheHit: false,
@@ -383,7 +444,11 @@ export function createRedisClientFromEnv(
   if (
     !validation.redisConfigured ||
     !env.UPSTASH_REDIS_REST_URL ||
-    !env.UPSTASH_REDIS_REST_TOKEN
+    !env.UPSTASH_REDIS_REST_TOKEN ||
+    isPlaceholderRedisConfig(
+      env.UPSTASH_REDIS_REST_URL,
+      env.UPSTASH_REDIS_REST_TOKEN,
+    )
   ) {
     return new RedisCacheClient(null);
   }

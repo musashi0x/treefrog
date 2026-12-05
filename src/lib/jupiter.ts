@@ -68,6 +68,7 @@ export interface JupiterOrderQuoteResult {
   transactionBase64?: string;
   lastValidBlockHeight?: number;
   degradedRateLimit?: boolean;
+  degradedError?: 'RATE_LIMITED' | 'TIMEOUT' | 'UPSTREAM_ERROR';
   routeHops?: SwapRouteHop[];
 }
 
@@ -88,6 +89,7 @@ interface JupiterOrderApiResponse {
   outputMint?: string;
   inAmount?: string;
   outAmount?: string;
+  outUsdValue?: string | number;
   priceImpactPct?: string | number;
   priceImpact?: string | number;
   transaction?: string | null;
@@ -174,19 +176,39 @@ export async function mapWithConcurrency<T, R>(
   return results;
 }
 
-function normalizePriceImpact(data: JupiterOrderApiResponse): number {
-  if (data.priceImpactPct !== undefined && data.priceImpactPct !== null) {
-    const parsed = Math.abs(Number(data.priceImpactPct));
-    if (Number.isFinite(parsed)) {
-      return Math.min(1, parsed);
-    }
+function parseOptionalFiniteNumber(
+  value: string | number | null | undefined,
+): number | undefined {
+  if (value === undefined || value === null) {
+    return undefined;
   }
-  if (data.priceImpact !== undefined && data.priceImpact !== null) {
-    const parsedPctPoints = Math.abs(Number(data.priceImpact));
-    if (Number.isFinite(parsedPctPoints)) {
-      return Math.min(1, parsedPctPoints / 100);
-    }
+  if (typeof value === 'string' && value.trim().length === 0) {
+    return undefined;
   }
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : undefined;
+}
+
+export function normalizePriceImpact(data: JupiterOrderApiResponse): number {
+  const pctPoints = parseOptionalFiniteNumber(data.priceImpact);
+  if (pctPoints !== undefined) {
+    // Jupiter Swap V2 /order reports signed percentage points (negative = adverse, positive = favorable)
+    if (pctPoints >= 0) {
+      return 0;
+    }
+    return Math.min(1, Math.abs(pctPoints) / 100);
+  }
+
+  const pctField = parseOptionalFiniteNumber(data.priceImpactPct);
+  if (pctField !== undefined) {
+    // Negative values (e.g. "-1.2", "-15.3") or values > 1 (e.g. "15.3") are percentage points;
+    // values in [0, 1] are decimal fractions (e.g. "0.12" = 12%).
+    if (pctField < 0 || pctField > 1) {
+      return Math.min(1, Math.abs(pctField) / 100);
+    }
+    return pctField;
+  }
+
   return 0;
 }
 
@@ -404,16 +426,23 @@ export async function quoteTokenExitToUsd(
 
   try {
     const usdcQuote = await tryTargetMint(USDC_MINT);
-    if (usdcQuote) {
+    if (usdcQuote && !usdcQuote.trapped) {
       return usdcQuote;
     }
 
-    // Fallback to SOL -> USD when no direct USDC route exists
+    // Fallback to SOL -> USD when no USDC route exists or USDC route is trapped (>95%)
     if (inputMint !== SOL_MINT && solPriceUsd > 0) {
       const solQuote = await tryTargetMint(SOL_MINT);
-      if (solQuote) {
+      if (solQuote && !solQuote.trapped) {
         return solQuote;
       }
+      if (!usdcQuote && solQuote) {
+        return solQuote;
+      }
+    }
+
+    if (usdcQuote) {
+      return usdcQuote;
     }
 
     return {
@@ -436,6 +465,7 @@ export async function quoteTokenExitToUsd(
         outUsd: 0,
         priceImpactPct: 1,
         degradedRateLimit: true,
+        degradedError: 'RATE_LIMITED',
       };
     }
     if (error instanceof JupiterApiError && error.code === 'TIMEOUT') {
@@ -447,6 +477,7 @@ export async function quoteTokenExitToUsd(
         outAmount: '0',
         outUsd: 0,
         priceImpactPct: 1,
+        degradedError: 'TIMEOUT',
       };
     }
     return {
@@ -457,6 +488,7 @@ export async function quoteTokenExitToUsd(
       outAmount: '0',
       outUsd: 0,
       priceImpactPct: 1,
+      degradedError: 'UPSTREAM_ERROR',
     };
   }
 }
@@ -539,7 +571,39 @@ export async function buildUnsignedSwapTx(
     }
 
     const outAmount = data.outAmount ?? '0';
-    const expectedOutUsd = outAmountToUsd(outAmount, outputMint, solPriceUsd);
+    let resolvedSolPriceUsd = solPriceUsd;
+    let expectedOutUsd = outAmountToUsd(outAmount, outputMint, resolvedSolPriceUsd);
+
+    if (outputMint === SOL_MINT && expectedOutUsd <= 0) {
+      const apiOutUsd = parseOptionalFiniteNumber(data.outUsdValue);
+      if (apiOutUsd !== undefined && apiOutUsd > 0) {
+        expectedOutUsd = roundTo(apiOutUsd, 4);
+      } else if (resolvedSolPriceUsd <= 0) {
+        try {
+          const solRate = await fetchJupiterOrderRaw(
+            {
+              inputMint: SOL_MINT,
+              outputMint: USDC_MINT,
+              amount: '1000000000',
+            },
+            options,
+          );
+          if (solRate.ok && solRate.data.outAmount) {
+            const derivedSolUsd = Number(solRate.data.outAmount) / 1e6;
+            if (Number.isFinite(derivedSolUsd) && derivedSolUsd > 0) {
+              resolvedSolPriceUsd = derivedSolUsd;
+              expectedOutUsd = outAmountToUsd(
+                outAmount,
+                SOL_MINT,
+                resolvedSolPriceUsd,
+              );
+            }
+          }
+        } catch {
+          // Keep expectedOutUsd = 0 if SOL/USD rate lookup fails
+        }
+      }
+    }
 
     return {
       unsignedTransactionBase64: rawTx,
@@ -554,17 +618,35 @@ export async function buildUnsignedSwapTx(
     };
   };
 
-  const primary = await tryBuildForOutput(requestedOutputMint);
-  if (primary) {
-    return primary;
+  let primaryError: JupiterApiError | null = null;
+  try {
+    const primary = await tryBuildForOutput(requestedOutputMint);
+    if (primary) {
+      return primary;
+    }
+  } catch (error) {
+    if (
+      error instanceof JupiterApiError &&
+      error.code === 'ILLIQUID_TRAPPED' &&
+      !params.outputMint &&
+      params.inputMint !== SOL_MINT
+    ) {
+      primaryError = error;
+    } else {
+      throw error;
+    }
   }
 
-  // Fallback to SOL when caller didn't force an outputMint and USDC route is unavailable
+  // Fallback to SOL when caller didn't force an outputMint and USDC route is unavailable or trapped
   if (!params.outputMint && params.inputMint !== SOL_MINT) {
     const solFallback = await tryBuildForOutput(SOL_MINT);
     if (solFallback) {
       return solFallback;
     }
+  }
+
+  if (primaryError) {
+    throw primaryError;
   }
 
   throw new JupiterApiError(

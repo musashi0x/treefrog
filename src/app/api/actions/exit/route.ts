@@ -304,6 +304,17 @@ export async function POST(request: NextRequest) {
     return actionError(400, 'Exit percentage must be between 1 and 100.');
   }
 
+  const hasExplicitAmount = request.nextUrl.searchParams.has('amount');
+  const explicitAmount = request.nextUrl.searchParams.get('amount')?.trim() ?? '';
+  if (hasExplicitAmount && explicitAmount !== '') {
+    if (!/^\d+$/.test(explicitAmount) || BigInt(explicitAmount) <= 0n) {
+      return actionError(
+        400,
+        'Invalid amount query parameter (must be a positive base-unit integer).',
+      );
+    }
+  }
+
   const env = getEnv(process.env);
   if (!env.JUPITER_API_KEY) {
     return actionError(
@@ -312,14 +323,12 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const explicitAmount = request.nextUrl.searchParams.get('amount')?.trim();
   let sellRawAmount = '';
+  let usedExplicitAmount = false;
 
-  if (explicitAmount && /^\d+$/.test(explicitAmount)) {
-    if (BigInt(explicitAmount) <= 0n) {
-      return actionError(400, 'Swap amount must be positive.');
-    }
+  if (hasExplicitAmount && explicitAmount !== '') {
     sellRawAmount = explicitAmount;
+    usedExplicitAmount = true;
   } else {
     try {
       const discovery = await fetchWalletFungibleTokens(account);
@@ -359,17 +368,20 @@ export async function POST(request: NextRequest) {
     const swapTx = await buildUnsignedSwapTx({
       userPublicKey: account,
       inputMint: mint,
-      outputMint: USDC_MINT,
       amount: sellRawAmount,
       slippageBps: 100,
       solPriceUsd,
     });
 
     const impactPct = (swapTx.priceImpactPct * 100).toFixed(1);
+    const outSymbol = swapTx.outputMint === SOL_MINT ? 'SOL' : 'USDC';
+    const exitDescriptor = usedExplicitAmount
+      ? `Exit ${sellRawAmount} base units`
+      : `Exit ${pct}%`;
     const payload: ActionPostResponse = {
       type: 'transaction',
       transaction: swapTx.unsignedTransactionBase64,
-      message: `Exit ${pct}% to ~${formatCompactUsd(swapTx.expectedOutUsd)} USDC (${impactPct}% impact) via Treefrog & Jupiter V2`,
+      message: `${exitDescriptor} to ~${formatCompactUsd(swapTx.expectedOutUsd)} ${outSymbol} (${impactPct}% impact) via Treefrog & Jupiter V2`,
     };
 
     return NextResponse.json(payload, {

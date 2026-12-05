@@ -53,6 +53,7 @@ import {
   computePortfolioInsights,
   formatPriceSourceLabel,
   formatSpotPrice,
+  isTokenDrained,
 } from '@/lib/trace-utils';
 import {
   DEMO_WALLET_PRESETS,
@@ -441,7 +442,9 @@ export function ExitSummaryPanel({
   const kpis = useMemo(() => {
     const tokens = portfolio?.tokens ?? [];
     const trappedCount = tokens.filter((t) => isTokenTrapped(t)).length;
-    const drainedCount = tokens.filter((t) => t.primaryPool?.isDrained).length;
+    const drainedCount = tokens.filter(
+      (t) => t.primaryPool && isTokenDrained(t.primaryPool),
+    ).length;
     return {
       scannedCount: portfolio?.analyzedTokenCount ?? tokens.length,
       trappedCount,
@@ -948,9 +951,11 @@ export function ExitSummaryPanel({
               {portfolio.tokens.length === 1 ? '' : 's'})
             </span>
             <span className="num text-[11px] text-fg-muted">
-              Σ Paper ({formatUsd(paperUsd)}) − Σ Exit ({formatUsd(realUsd)}) ={' '}
-              <strong className="text-loss">-{formatUsd(lossUsd)}</strong> (
-              {haircutPct.toFixed(1)}%)
+              Σ Exit ({formatUsd(realUsd)}) − Σ Paper ({formatUsd(paperUsd)}) ={' '}
+              <strong className={lossUsd > 0.01 ? 'text-loss' : 'text-gain'}>
+                {lossUsd > 0.01 ? `-${formatUsd(lossUsd)}` : '$0'}
+              </strong>{' '}
+              ({haircutPct.toFixed(1)}%)
             </span>
           </div>
 

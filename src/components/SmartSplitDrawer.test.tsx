@@ -130,6 +130,7 @@ const SAMPLE_SMART_SPLIT: SmartSplitResponse = {
 function renderWithWallet(
   ui: ReactNode,
   walletOverrides: Partial<WalletContextState> = {},
+  connectionOverrides: Partial<Connection> = {},
 ) {
   const walletContext: WalletContextState = {
     autoConnect: false,
@@ -152,7 +153,7 @@ function renderWithWallet(
 
   return render(
     <ConnectionContext.Provider
-      value={{ connection: {} as unknown as Connection }}
+      value={{ connection: connectionOverrides as unknown as Connection }}
     >
       <WalletContext.Provider value={walletContext}>
         <WalletModalContext.Provider
@@ -722,5 +723,58 @@ describe('SmartSplitDrawer', () => {
     expect(screen.getByTestId('swap-route-output-usd').textContent).toBe(
       '$4,123.45 (USDC)',
     );
+  });
+
+  it('blocks live swap execution in simulated Token Mode when connected wallet balance is below simulated tranche', async () => {
+    const userPubkey = Keypair.generate().publicKey;
+    let swapTxCalled = false;
+    globalThis.fetch = (async () => {
+      swapTxCalled = true;
+      return new Response('{}', { status: 200 });
+    }) as unknown as typeof fetch;
+
+    const validMint = Keypair.generate().publicKey.toBase58();
+    renderWithWallet(
+      <SmartSplitDrawer
+        token={{ ...SAMPLE_TOKEN, mint: validMint }}
+        mode="exit-now"
+        isSimulatedPosition
+        onClose={() => {}}
+      />,
+      { connected: true, publicKey: userPubkey },
+      {
+        getParsedTokenAccountsByOwner: (async () => ({
+          context: { slot: 1 },
+          value: [
+            {
+              pubkey: Keypair.generate().publicKey,
+              account: {
+                data: {
+                  program: 'spl-token',
+                  space: 165,
+                  parsed: {
+                    info: {
+                      tokenAmount: { amount: '50000000' }, // 50 BONK < 1,000,000 BONK
+                    },
+                  },
+                },
+                executable: false,
+                lamports: 2039280,
+                owner: PublicKey.default,
+              },
+            },
+          ],
+        })) as unknown as Connection['getParsedTokenAccountsByOwner'],
+      },
+    );
+
+    const guard = await screen.findByTestId('simulated-position-guard');
+    expect(guard.textContent).toContain('Simulated Token Mode position');
+    await waitFor(() => {
+      expect(screen.getByTestId('simulated-execution-blocked')).toBeTruthy();
+      expect(guard.textContent).toContain('Live execution is blocked');
+    });
+    expect(screen.queryByTestId('pre-sign-confirmation')).toBeNull();
+    expect(swapTxCalled).toBe(false);
   });
 });

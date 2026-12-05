@@ -169,90 +169,109 @@ export async function POST(request: NextRequest) {
   }
 
   const cache = getRedisCache();
-  const flight = await cache.withSingleFlight<SmartSplitResponse>({
-    cacheKey: smartSplitKey(req.inputMint, req.rawBalance),
-    ttlSeconds: CACHE_TTLS.smartSplit,
-    fetcher: async () => {
-      const [spotResult, ohlcvResult] = await Promise.all([
-        fetchTokenSpotPrices([SOL_MINT]),
-        req.poolAddress
-          ? fetchPoolOhlcv24h(req.poolAddress)
-          : Promise.resolve({ candles: [], cacheHit: false, degraded: false }),
-      ]);
-      const solPriceUsd = spotResult.prices[SOL_MINT] ?? 0;
+  const variant = [
+    req.poolAddress ?? '',
+    req.isDrained ? '1' : '0',
+    Math.round(req.volume24hUsd),
+    req.priceChange24hPct !== undefined ? req.priceChange24hPct.toFixed(2) : '',
+    req.spotPriceUsd.toPrecision(6),
+    req.decimals,
+  ].join(':');
 
-      const fractionRequests = CURVE_FRACTIONS.map((sellPct) => ({
-        sellPct,
-        amount: computeFractionRawAmount(req.rawBalance, sellPct),
-      }));
+  try {
+    const flight = await cache.withSingleFlight<SmartSplitResponse>({
+      cacheKey: smartSplitKey(req.inputMint, req.rawBalance, variant),
+      ttlSeconds: CACHE_TTLS.smartSplit,
+      fetcher: async () => {
+        const [spotResult, ohlcvResult] = await Promise.all([
+          fetchTokenSpotPrices([SOL_MINT]),
+          req.poolAddress
+            ? fetchPoolOhlcv24h(req.poolAddress)
+            : Promise.resolve({ candles: [], cacheHit: false, degraded: false }),
+        ]);
+        const solPriceUsd = spotResult.prices[SOL_MINT] ?? 0;
 
-      const jupiterQuotes = await quoteTokensBatch(
-        fractionRequests.map((item) => ({
-          inputMint: req.inputMint,
-          amount: item.amount,
-          solPriceUsd,
-        })),
-      );
+        const fractionRequests = CURVE_FRACTIONS.map((sellPct) => ({
+          sellPct,
+          amount: computeFractionRawAmount(req.rawBalance, sellPct),
+        }));
 
-      const anyRoute = jupiterQuotes.some((q) => q.routeFound && !q.trapped);
-      if (!anyRoute) {
-        const demoFallback = getDemoSmartSplitFallback(req);
-        if (demoFallback) {
-          return demoFallback;
+        const jupiterQuotes = await quoteTokensBatch(
+          fractionRequests.map((item) => ({
+            inputMint: req.inputMint,
+            amount: item.amount,
+            solPriceUsd,
+          })),
+        );
+
+        const anyRoute = jupiterQuotes.some((q) => q.routeFound && !q.trapped);
+        if (!anyRoute) {
+          const demoFallback = getDemoSmartSplitFallback(req);
+          if (demoFallback) {
+            return demoFallback;
+          }
         }
-      }
 
-      const quoteByPct = new Map(
-        fractionRequests.map((item, idx) => [item.sellPct, jupiterQuotes[idx]]),
-      );
+        const quoteByPct = new Map(
+          fractionRequests.map((item, idx) => [item.sellPct, jupiterQuotes[idx]]),
+        );
 
-      const splitToPct: Record<1 | 4 | 10, 100 | 25 | 10> = {
-        1: 100,
-        4: 25,
-        10: 10,
-      };
-
-      const quotes: SmartSplitQuoteSample[] = SPLIT_COUNTS.map((splits) => {
-        const quote = quoteByPct.get(splitToPct[splits]);
-        return {
-          splits,
-          routeFound: quote?.routeFound ?? false,
-          perChunkOutUsd: quote?.outUsd ?? 0,
-          priceImpactPct: quote?.priceImpactPct ?? 1,
+        const splitToPct: Record<1 | 4 | 10, 100 | 25 | 10> = {
+          1: 100,
+          4: 25,
+          10: 10,
         };
-      });
 
-      const curveQuotes: CurveQuoteSample[] = fractionRequests.map((item) => {
-        const quote = quoteByPct.get(item.sellPct);
-        return {
-          sellPct: item.sellPct,
-          rawAmount: item.amount,
-          routeFound: quote?.routeFound ?? false,
-          outUsd: quote?.outUsd ?? 0,
-          priceImpactPct: quote?.priceImpactPct ?? 1,
-        };
-      });
+        const quotes: SmartSplitQuoteSample[] = SPLIT_COUNTS.map((splits) => {
+          const quote = quoteByPct.get(splitToPct[splits]);
+          return {
+            splits,
+            routeFound: quote?.routeFound ?? false,
+            perChunkOutUsd: quote?.outUsd ?? 0,
+            priceImpactPct: quote?.priceImpactPct ?? 1,
+          };
+        });
 
-      return buildSmartSplitResponse({
-        inputMint: req.inputMint,
-        rawBalance: req.rawBalance,
-        decimals: req.decimals,
-        spotPriceUsd: req.spotPriceUsd,
-        volume24hUsd: req.volume24hUsd,
-        quotes,
-        curveQuotes,
-        ohlcv24h: ohlcvResult.candles,
-        priceChange24hPct: req.priceChange24hPct,
-        isDrained: req.isDrained,
-      });
-    },
-  });
+        const curveQuotes: CurveQuoteSample[] = fractionRequests.map((item) => {
+          const quote = quoteByPct.get(item.sellPct);
+          return {
+            sellPct: item.sellPct,
+            rawAmount: item.amount,
+            routeFound: quote?.routeFound ?? false,
+            outUsd: quote?.outUsd ?? 0,
+            priceImpactPct: quote?.priceImpactPct ?? 1,
+          };
+        });
 
-  return NextResponse.json(
-    {
-      ...flight.value,
-      cacheHit: flight.cacheHit,
-    } satisfies SmartSplitResponse,
-    { status: 200 },
-  );
+        return buildSmartSplitResponse({
+          inputMint: req.inputMint,
+          rawBalance: req.rawBalance,
+          decimals: req.decimals,
+          spotPriceUsd: req.spotPriceUsd,
+          volume24hUsd: req.volume24hUsd,
+          quotes,
+          curveQuotes,
+          ohlcv24h: ohlcvResult.candles,
+          priceChange24hPct: req.priceChange24hPct,
+          isDrained: req.isDrained,
+        });
+      },
+    });
+
+    return NextResponse.json(
+      {
+        ...flight.value,
+        cacheHit: flight.cacheHit,
+      } satisfies SmartSplitResponse,
+      { status: 200 },
+    );
+  } catch (error) {
+    return errorResponse(
+      502,
+      error instanceof Error
+        ? error.message
+        : 'Upstream error while simulating Smart Split options.',
+      'UPSTREAM_ERROR',
+    );
+  }
 }

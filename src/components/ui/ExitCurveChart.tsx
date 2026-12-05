@@ -2,14 +2,8 @@
 
 import { useId, useMemo } from 'react';
 import { computeAmmImpactCurvePoints } from '@/lib/exit-math';
+import { formatCompactUsd } from '@/lib/trace-utils';
 import type { ExitCurvePoint, TokenExitBreakdown } from '@/lib/types';
-
-function formatCompactUsd(amount: number): string {
-  if (!Number.isFinite(amount) || amount <= 0) return '$0';
-  if (amount >= 1000) return `$${(amount / 1000).toFixed(1)}k`;
-  if (amount >= 1) return `$${amount.toFixed(0)}`;
-  return `$${amount.toFixed(2)}`;
-}
 
 export function MiniImpactSparkline({ token }: { token: TokenExitBreakdown }) {
   const gradId = useId();
@@ -134,10 +128,17 @@ export function ExitImpactCurveChart({
 
   const activeSellPct = SPLIT_TO_SELL_PCT[selectedSplits];
 
-  const plotted = curve.map((pt, idx) => {
+  const sortedCurve = [...curve].sort((a, b) => a.sellPct - b.sellPct);
+  const minSellPct = sortedCurve[0].sellPct;
+  const maxSellPct = sortedCurve[sortedCurve.length - 1].sellPct;
+  const sellSpan = Math.max(1, maxSellPct - minSellPct);
+
+  const plotted = sortedCurve.map((pt) => {
     const x =
       padLeft +
-      (curve.length === 1 ? plotW / 2 : (idx / (curve.length - 1)) * plotW);
+      (sortedCurve.length === 1
+        ? plotW / 2
+        : ((pt.sellPct - minSellPct) / sellSpan) * plotW);
     const clampedImpact = Math.min(1, Math.max(0, pt.priceImpactPct));
     const y = padTop + (1 - clampedImpact) * plotH;
     return { ...pt, x, y, clampedImpact };

@@ -169,4 +169,42 @@ describe('helius DAS fungible discovery', () => {
       statusCode: 504,
     });
   });
+
+  it('paginates DAS results when page 1 is full (1000 items)', async () => {
+    let pagesRequested = 0;
+    const paginatedFetch = async (_url: string | URL | Request, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body ?? '{}')) as { params?: { page?: number } };
+      const page = body.params?.page ?? 1;
+      pagesRequested += 1;
+      if (page === 1) {
+        const nfts = Array.from({ length: 1000 }, (_, i) => ({
+          id: `Nft${i}`,
+          interface: 'V1_NFT',
+          token_info: { decimals: 0, balance: 1 },
+        }));
+        return new Response(JSON.stringify({ result: { items: nfts } }), { status: 200 });
+      }
+      return new Response(
+        JSON.stringify({
+          result: {
+            items: [
+              {
+                id: 'Page2FungibleMint',
+                interface: 'FungibleToken',
+                token_info: { symbol: 'P2', decimals: 6, balance: '5000000' },
+              },
+            ],
+          },
+        }),
+        { status: 200 },
+      );
+    };
+
+    const res = await fetchWalletFungibleTokens('WalletPaginated', {
+      apiKey: 'k',
+      fetchFn: paginatedFetch,
+    });
+    expect(pagesRequested).toBe(2);
+    expect(res.tokens.some((t) => t.mint === 'Page2FungibleMint' && t.uiBalance === 5)).toBe(true);
+  });
 });

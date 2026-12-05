@@ -43,8 +43,13 @@ export function poolBaselineKey(poolAddress: string): string {
   return `exit:pool-baseline:v1:${poolAddress}`;
 }
 
-export function smartSplitKey(inputMint: string, rawBalance: string): string {
-  return `exit:smart-split:v1:${inputMint}:${rawBalance}`;
+export function smartSplitKey(
+  inputMint: string,
+  rawBalance: string,
+  variant?: string,
+): string {
+  const base = `exit:smart-split:v1:${inputMint}:${rawBalance}`;
+  return variant ? `${base}:${variant}` : base;
 }
 
 export function poolOhlcvKey(poolAddress: string): string {
@@ -101,6 +106,7 @@ export interface SingleFlightOptions<T> {
   lockTtlSeconds?: number;
   lockWaitMs?: number;
   pollIntervalMs?: number;
+  shouldCache?: (value: T) => boolean;
   fetcher: () => Promise<T>;
 }
 
@@ -265,6 +271,7 @@ export class RedisCacheClient {
   }
 
   async del(key: string): Promise<boolean> {
+    this.memoryFallback.delete(key);
     if (!this.client) {
       return false;
     }
@@ -334,6 +341,7 @@ export class RedisCacheClient {
       lockTtlSeconds = CACHE_TTLS.lock,
       lockWaitMs = this.defaultLockWaitMs,
       pollIntervalMs = this.defaultPollIntervalMs,
+      shouldCache,
       fetcher,
     } = options;
 
@@ -383,7 +391,9 @@ export class RedisCacheClient {
 
       if (lockAttempt.degraded) {
         const value = await fetcher();
-        this.writeMemoryFallback(cacheKey, value, ttlSeconds);
+        if (!shouldCache || shouldCache(value)) {
+          this.writeMemoryFallback(cacheKey, value, ttlSeconds);
+        }
         return {
           value,
           cacheHit: false,
@@ -394,6 +404,13 @@ export class RedisCacheClient {
       if (lockAttempt.acquired) {
         try {
           const value = await fetcher();
+          if (shouldCache && !shouldCache(value)) {
+            return {
+              value,
+              cacheHit: false,
+              degradedCache: false,
+            };
+          }
           const write = await this.setWithStatus(cacheKey, value, ttlSeconds);
           return {
             value,
@@ -405,30 +422,40 @@ export class RedisCacheClient {
         }
       }
 
-      // Another process/isolate holds the distributed lock: wait briefly for cache population
-      const deadline = Date.now() + lockWaitMs;
-      while (Date.now() < deadline) {
-        await sleep(pollIntervalMs);
-        const polled = await this.getWithStatus<T>(cacheKey);
-        if (polled.degraded) {
-          const value = await fetcher();
-          return {
-            value,
-            cacheHit: false,
-            degradedCache: true,
-          };
-        }
-        if (polled.value !== null) {
-          return {
-            value: polled.value,
-            cacheHit: true,
-            degradedCache: false,
-          };
+      // Another process/isolate holds the distributed lock:
+      // If forceRefresh was requested, avoid returning a pre-existing stale cache entry.
+      if (!forceRefresh) {
+        const deadline = Date.now() + lockWaitMs;
+        while (Date.now() < deadline) {
+          await sleep(pollIntervalMs);
+          const polled = await this.getWithStatus<T>(cacheKey);
+          if (polled.degraded) {
+            const value = await fetcher();
+            return {
+              value,
+              cacheHit: false,
+              degradedCache: true,
+            };
+          }
+          if (polled.value !== null) {
+            return {
+              value: polled.value,
+              cacheHit: true,
+              degradedCache: false,
+            };
+          }
         }
       }
 
       // Lock holder timed out or crashed: execute live fallback cleanly
       const value = await fetcher();
+      if (shouldCache && !shouldCache(value)) {
+        return {
+          value,
+          cacheHit: false,
+          degradedCache: false,
+        };
+      }
       const write = await this.setWithStatus(cacheKey, value, ttlSeconds);
       return {
         value,

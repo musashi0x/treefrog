@@ -68,4 +68,16 @@ describe('GET /api/og', () => {
     expect(bytes[2]).toBe(0x4e);
     expect(bytes[3]).toBe(0x47);
   });
+
+  it('uses the rendered wallet slug for download filename when both wallet and mint are supplied', async () => {
+    const wallet = DEMO_WALLET_PRESETS[0].address;
+    const req = new NextRequest(
+      `http://localhost:3000/api/og?wallet=${wallet}&mint=${DEMO_MINT_ADDRESSES.FROGWIF}&download=1`,
+    );
+    const res = await GET(req);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-disposition')).toBe(
+      `attachment; filename="treefrog-exit-report-${wallet.slice(0, 6)}.png"`,
+    );
+  });
 });

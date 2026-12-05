@@ -287,4 +287,78 @@ describe('POST /api/exit/smart-split', () => {
     expect(data.timeRisk?.candlesAnalyzed).toBe(10);
     expect(data.options[2].timeRiskCostUsd ?? 0).toBeGreaterThan(200);
   });
+
+  it('separates Redis cache entries when pool/drain inputs differ for the same mint and rawBalance', async () => {
+    let fetchCalls = 0;
+    globalThis.fetch = (async (input: string | URL | Request) => {
+      const url = String(input);
+      if (url.includes('/onchain/simple/networks/solana/token_price/')) {
+        return new Response(
+          JSON.stringify({
+            data: { attributes: { token_prices: { [SOL_MINT]: '150' } } },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes('api.jup.ag/swap/v2/order')) {
+        fetchCalls += 1;
+        const parsed = new URL(url);
+        const amount = parsed.searchParams.get('amount');
+        if (amount === '1000000000') {
+          return new Response(
+            JSON.stringify({ inAmount: amount, outAmount: '750000000', priceImpactPct: '0.25' }),
+            { status: 200 },
+          );
+        }
+        if (amount === '250000000') {
+          return new Response(
+            JSON.stringify({ inAmount: amount, outAmount: '220000000', priceImpactPct: '0.12' }),
+            { status: 200 },
+          );
+        }
+        if (amount === '100000000') {
+          return new Response(
+            JSON.stringify({ inAmount: amount, outAmount: '95000000', priceImpactPct: '0.05' }),
+            { status: 200 },
+          );
+        }
+        return new Response(
+          JSON.stringify({ inAmount: amount, outAmount: '420000000', priceImpactPct: '0.18' }),
+          { status: 200 },
+        );
+      }
+      return new Response('{}', { status: 404 });
+    }) as unknown as typeof fetch;
+
+    const healthyRes = await POST(
+      makeRequest({
+        inputMint: TEST_MINT,
+        decimals: 6,
+        rawBalance: '1000000000',
+        spotPriceUsd: 1,
+        volume24hUsd: 5000,
+        isDrained: false,
+      }),
+    );
+    expect(healthyRes.status).toBe(200);
+    const healthyData = (await healthyRes.json()) as SmartSplitResponse;
+    expect(healthyData.recommendedSplits).toBe(10);
+    const callsAfterFirst = fetchCalls;
+
+    const drainedRes = await POST(
+      makeRequest({
+        inputMint: TEST_MINT,
+        decimals: 6,
+        rawBalance: '1000000000',
+        spotPriceUsd: 1,
+        volume24hUsd: 5000,
+        isDrained: true,
+      }),
+    );
+    expect(drainedRes.status).toBe(200);
+    const drainedData = (await drainedRes.json()) as SmartSplitResponse;
+    expect(drainedData.cacheHit).toBe(false);
+    expect(drainedData.timeRisk?.isDrainedPool).toBe(true);
+    expect(fetchCalls).toBeGreaterThan(callsAfterFirst);
+  });
 });

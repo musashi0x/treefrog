@@ -107,7 +107,7 @@ export function computeLiquidityHaircutPct(
     ? Math.max(0, realExitValueUsd)
     : 0;
   const rawPct = ((paperValueUsd - safeReal) / paperValueUsd) * 100;
-  return roundTo(rawPct, 1);
+  return roundTo(Math.min(100, Math.max(0, rawPct)), 1);
 }
 
 export function isTrappedExit(
@@ -228,10 +228,15 @@ export function valuateTokenExit(
     }
   }
 
-  const lossUsd = Math.max(0, roundTo(paperValueUsd - realExitValueUsd, 2));
+  const roundedPaperValueUsd = roundTo(paperValueUsd, 2);
+  const roundedRealExitValueUsd = roundTo(realExitValueUsd, 2);
+  const lossUsd = Math.max(
+    0,
+    roundTo(roundedPaperValueUsd - roundedRealExitValueUsd, 2),
+  );
   const haircutPct = computeLiquidityHaircutPct(
-    paperValueUsd,
-    realExitValueUsd,
+    roundedPaperValueUsd > 0 ? roundedPaperValueUsd : paperValueUsd,
+    roundedPaperValueUsd > 0 ? roundedRealExitValueUsd : realExitValueUsd,
   );
 
   const exitRisk =
@@ -256,8 +261,8 @@ export function valuateTokenExit(
     uiBalance: safeUiBalance,
     spotPriceUsd: safeSpotPrice,
     ...(input.priceSource ? { priceSource: input.priceSource } : {}),
-    paperValueUsd: roundTo(paperValueUsd, 2),
-    realExitValueUsd: roundTo(realExitValueUsd, 2),
+    paperValueUsd: roundedPaperValueUsd,
+    realExitValueUsd: roundedRealExitValueUsd,
     lossUsd,
     haircutPct,
     priceImpactPct,
@@ -404,14 +409,14 @@ export function computeExitRiskAssessment(params: {
     ? 20
     : thinReserve
       ? 12
-      : priceImpactPct > 0.1
+      : priceImpactPct >= 0.1
         ? 8
         : 0;
   const depthDetail = trapped
     ? 'No viable exit route'
     : thinReserve
       ? `$${Math.round(primaryPool.reserveInUsd).toLocaleString()} reserve`
-      : priceImpactPct > 0.1
+      : priceImpactPct >= 0.1
         ? `${(priceImpactPct * 100).toFixed(1)}% exit impact`
         : 'Deep exit liquidity';
 
@@ -424,10 +429,8 @@ export function computeExitRiskAssessment(params: {
     severity: depthPoints === 0 ? 'ok' : depthPoints <= 12 ? 'warn' : 'danger',
   });
 
-  const score = Math.min(
-    100,
-    factors.reduce((sum, factor) => sum + factor.points, 0),
-  );
+  const rawScore = factors.reduce((sum, factor) => sum + factor.points, 0);
+  const score = Math.min(100, trapped ? Math.max(65, rawScore) : rawScore);
 
   let level: ExitRiskLevel = 'LOW';
   let label = 'Low Risk';
@@ -480,21 +483,28 @@ export function aggregatePortfolioExitValue(params: {
 
   let rawTotalPaper = 0;
   let rawTotalReal = 0;
+  let rawTotalRealCapped = 0;
 
   for (const token of sortedTokens) {
-    rawTotalPaper += Math.max(0, token.paperValueUsd);
-    rawTotalReal += Math.max(0, token.realExitValueUsd);
+    const paper = Math.max(0, token.paperValueUsd);
+    const real = Math.max(0, token.realExitValueUsd);
+    rawTotalPaper += paper;
+    rawTotalReal += real;
+    // Cap each token's real contribution at its paper value so unpriced tokens
+    // or stale-spot positive spreads do not erase real trapped/slippage losses.
+    rawTotalRealCapped += paper > 0 ? Math.min(paper, real) : 0;
   }
 
   const totalPaperValueUsd = roundTo(rawTotalPaper, 2);
   const totalRealExitValueUsd = roundTo(rawTotalReal, 2);
+  const cappedRealForLoss = roundTo(rawTotalRealCapped, 2);
   const totalLossUsd = Math.max(
     0,
-    roundTo(totalPaperValueUsd - totalRealExitValueUsd, 2),
+    roundTo(totalPaperValueUsd - cappedRealForLoss, 2),
   );
   const liquidityHaircutPct = computeLiquidityHaircutPct(
     totalPaperValueUsd,
-    totalRealExitValueUsd,
+    cappedRealForLoss,
   );
 
   const analyzedTokenCount = sortedTokens.length;
@@ -535,18 +545,45 @@ export function usdToRawBalance(
     return { uiBalance: 0, rawBalance: '0' };
   }
 
-  const safeDecimals = Math.min(18, Math.max(0, Math.round(decimals)));
-  const uiBalance = positionUsd / spotPriceUsd;
-  let raw: bigint;
-  if (safeDecimals >= 6) {
-    const scaled = BigInt(Math.max(1, Math.round(uiBalance * 1_000_000)));
-    raw = scaled * 10n ** BigInt(safeDecimals - 6);
-  } else {
-    raw = BigInt(Math.max(1, Math.round(uiBalance * 10 ** safeDecimals)));
+  const safeDecimals = Number.isFinite(decimals)
+    ? Math.min(18, Math.max(0, Math.round(decimals)))
+    : 6;
+  const exactUiBalance = positionUsd / spotPriceUsd;
+  if (!Number.isFinite(exactUiBalance) || exactUiBalance <= 0) {
+    return { uiBalance: 0, rawBalance: '0' };
   }
 
+  // Scale via scientific-notation string arithmetic to avoid 2^53 overflow on microcaps
+  const expStr = exactUiBalance.toExponential(12);
+  const [mantissaStr, exponentStr] = expStr.split('e');
+  const exponent = Number(exponentStr);
+  const dotIdx = mantissaStr.indexOf('.');
+  const digits = dotIdx >= 0 ? mantissaStr.replace('.', '') : mantissaStr;
+  const fracLen = dotIdx >= 0 ? mantissaStr.length - dotIdx - 1 : 0;
+  const shift = exponent - fracLen + safeDecimals;
+
+  let raw: bigint;
+  if (shift >= 0) {
+    raw = BigInt(digits) * 10n ** BigInt(shift);
+  } else {
+    const drop = -shift;
+    if (drop >= digits.length) {
+      raw = 1n;
+    } else {
+      const keep = digits.slice(0, digits.length - drop);
+      const nextDigit = Number(digits[digits.length - drop] ?? '0');
+      raw = BigInt(keep) + (nextDigit >= 5 ? 1n : 0n);
+    }
+  }
+  if (raw < 1n) {
+    raw = 1n;
+  }
+
+  const derivedUi = Number(raw) / 10 ** safeDecimals;
   return {
-    uiBalance: roundTo(uiBalance, 6),
+    uiBalance: Number.isFinite(derivedUi)
+      ? roundTo(derivedUi, Math.min(9, Math.max(6, safeDecimals)))
+      : roundTo(exactUiBalance, 6),
     rawBalance: raw.toString(),
   };
 }
@@ -621,9 +658,10 @@ export function computeAmmImpactCurvePoints(params: {
     }));
   }
 
+  const singleSideReserve = reserve / 2;
   const reserveAnchor =
-    safeImpact <= 0.0001 && reserve > 0
-      ? Math.min(0.95, safePaper / (reserve + safePaper))
+    safeImpact <= 0.0001 && singleSideReserve > 0
+      ? Math.min(0.95, safePaper / (singleSideReserve + safePaper))
       : safeImpact;
 
   if (reserveAnchor <= 0.0001) {
@@ -729,11 +767,11 @@ export function computeOhlcvRiskParams(params: {
   if (validCandles.length >= 2) {
     const first = validCandles[0];
     const last = validCandles[validCandles.length - 1];
-    const hours = Math.min(
-      24,
-      Math.max(1, (last.timestamp - first.timestamp) / 3_600_000),
-    );
-    const startPrice = first.open > 0 ? first.open : first.close;
+    const hasOpen = first.open > 0;
+    const rawHours =
+      (last.timestamp - first.timestamp) / 3_600_000 + (hasOpen ? 1 : 0);
+    const hours = Math.min(24, Math.max(1, rawHours));
+    const startPrice = hasOpen ? first.open : first.close;
     const hourlyDrift =
       startPrice > 0 ? (last.close - startPrice) / startPrice / hours : 0;
 
@@ -741,8 +779,12 @@ export function computeOhlcvRiskParams(params: {
     for (let i = 1; i < validCandles.length; i += 1) {
       const prev = validCandles[i - 1].close;
       const curr = validCandles[i].close;
+      const dtHours = Math.max(
+        1,
+        (validCandles[i].timestamp - validCandles[i - 1].timestamp) / 3_600_000,
+      );
       if (prev > 0 && curr > 0) {
-        returns.push((curr - prev) / prev);
+        returns.push((curr - prev) / prev / Math.sqrt(dtHours));
       }
     }
 
@@ -844,12 +886,11 @@ export function buildSmartSplitResponse(params: {
       isTrappedExit(sample.routeFound, sample.priceImpactPct) ||
       chunkRawAmount === '0';
 
-    const perChunkExpectedOutUsd = trapped
+    const rawPerChunkOutUsd = trapped
       ? 0
-      : Math.max(0, roundTo(sample.perChunkOutUsd, 2));
-    const totalExpectedOutUsd = trapped
-      ? 0
-      : Math.max(0, roundTo(sample.perChunkOutUsd * splits, 2));
+      : Math.max(0, Number.isFinite(sample.perChunkOutUsd) ? sample.perChunkOutUsd : 0);
+    const perChunkExpectedOutUsd = roundTo(rawPerChunkOutUsd, 2);
+    const totalExpectedOutUsd = roundTo(rawPerChunkOutUsd * splits, 2);
     const estimatedPriceImpactPct = sample
       ? Math.min(1, Math.max(0, roundTo(sample.priceImpactPct, 6)))
       : 1;
@@ -859,6 +900,7 @@ export function buildSmartSplitResponse(params: {
       splitPct: SPLIT_PERCENTAGES[splits],
       chunkRawAmount,
       chunkUsdPaper,
+      rawPerChunkOutUsd,
       perChunkExpectedOutUsd,
       totalExpectedOutUsd,
       estimatedPriceImpactPct,
@@ -869,7 +911,8 @@ export function buildSmartSplitResponse(params: {
   });
 
   const singleExitUsd = provisional[0].totalExpectedOutUsd;
-  const options = provisional.map((opt) => {
+  const options = provisional.map((entry) => {
+    const { rawPerChunkOutUsd, ...opt } = entry;
     const savingsUsdVsSingle =
       opt.splits === 1 || !opt.routeAvailable
         ? 0
@@ -887,9 +930,12 @@ export function buildSmartSplitResponse(params: {
             0.35 * riskParams.hourlyVolatility * Math.sqrt(tHours) +
             drainRatePerHour * tHours,
         );
-        sumTrancheNet += opt.perChunkExpectedOutUsd * (1 - decayRatio);
+        sumTrancheNet += rawPerChunkOutUsd * (1 - decayRatio);
       }
-      netExpectedOutUsd = Math.max(0, roundTo(sumTrancheNet, 2));
+      netExpectedOutUsd = Math.min(
+        opt.totalExpectedOutUsd,
+        Math.max(0, roundTo(sumTrancheNet, 2)),
+      );
       timeRiskCostUsd = Math.max(
         0,
         roundTo(opt.totalExpectedOutUsd - netExpectedOutUsd, 2),
@@ -941,7 +987,10 @@ export function buildSmartSplitResponse(params: {
           : 'SPLIT_10X';
 
     let reason: string;
-    if (recommendedSplits === 1) {
+    if (!opt1.routeAvailable && !opt4.routeAvailable && !opt10.routeAvailable) {
+      reason =
+        'No viable exit route (<95% impact) across 1x, 4x, or 10x tranches.';
+    } else if (recommendedSplits === 1) {
       const splitCandidates = [opt4, opt10].filter(
         (o) => o.routeAvailable && o.savingsUsdVsSingle > 0,
       );

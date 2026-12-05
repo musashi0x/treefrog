@@ -21,26 +21,39 @@ export async function GET(request: NextRequest) {
     );
   }
 
-  const result = await fetchDiscoveryPools(kind);
-  if (result.pools.length === 0) {
+  try {
+    const result = await fetchDiscoveryPools(kind);
+    if (result.pools.length === 0) {
+      return NextResponse.json(
+        {
+          kind,
+          pools: getDemoDiscoveryPools(kind),
+          dataSource: 'demo_fallback',
+          cacheHit: false,
+        } satisfies DiscoveryPoolsResponse,
+        { status: 200 },
+      );
+    }
+
     return NextResponse.json(
       {
         kind,
-        pools: getDemoDiscoveryPools(kind),
-        dataSource: 'demo_fallback',
-        cacheHit: false,
+        pools: result.pools,
+        dataSource: 'live',
+        cacheHit: result.cacheHit,
       } satisfies DiscoveryPoolsResponse,
       { status: 200 },
     );
+  } catch (error) {
+    return NextResponse.json(
+      {
+        error:
+          error instanceof Error
+            ? error.message
+            : 'Upstream error while fetching discovery pools.',
+        code: 'UPSTREAM_ERROR',
+      },
+      { status: 502 },
+    );
   }
-
-  return NextResponse.json(
-    {
-      kind,
-      pools: result.pools,
-      dataSource: 'live',
-      cacheHit: result.cacheHit,
-    } satisfies DiscoveryPoolsResponse,
-    { status: 200 },
-  );
 }

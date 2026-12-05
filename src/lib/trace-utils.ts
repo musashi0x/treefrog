@@ -74,6 +74,26 @@ export interface RecentWalletEntry {
 const RECENT_WALLETS_STORAGE_KEY = 'treefrog:recent-wallets:v1';
 const MAX_RECENT_WALLETS = 6;
 
+export interface PoolDrainLike {
+  isDrained?: boolean;
+  status?: string;
+  drainSeverity?: string | null;
+}
+
+export function isTokenDrained(
+  poolOrToken?: (PoolDrainLike & { primaryPool?: PoolDrainLike | null }) | null,
+): boolean {
+  if (!poolOrToken) {
+    return false;
+  }
+  const target = poolOrToken.primaryPool ?? poolOrToken;
+  return Boolean(
+    target.isDrained ||
+      target.status === 'Liquidity Drained' ||
+      target.drainSeverity === 'CRITICAL',
+  );
+}
+
 function isTokenTrappedSafe(token: TokenExitBreakdown): boolean {
   return (
     token.status === 'ILLIQUID_TRAPPED' ||
@@ -227,7 +247,7 @@ export function computePortfolioInsights(
     paperUsd > 0 && Number.isFinite(portfolio.liquidityHaircutPct)
       ? Math.min(100, Math.max(0, portfolio.liquidityHaircutPct))
       : paperUsd > 0
-        ? roundTo(((paperUsd - realUsd) / paperUsd) * 100, 1)
+        ? Math.min(100, Math.max(0, roundTo(((paperUsd - realUsd) / paperUsd) * 100, 1)))
         : 0;
   const recoverablePct = paperUsd > 0 ? roundTo(Math.max(0, 100 - haircutPct), 1) : 100;
 
@@ -246,11 +266,7 @@ export function computePortfolioInsights(
 
   for (const token of portfolio.tokens) {
     const trapped = isTokenTrappedSafe(token);
-    const drained = Boolean(
-      token.primaryPool?.isDrained ||
-        token.primaryPool?.status === 'Liquidity Drained' ||
-        token.primaryPool?.drainSeverity === 'CRITICAL',
-    );
+    const drained = isTokenDrained(token);
     const collapsed = Boolean(token.primaryPool?.isPriceCollapsed);
     const tokenLoss = Math.max(
       0,
@@ -374,7 +390,8 @@ export function computePortfolioInsights(
         `${formatCompactUsdInline(slippageLossUsd)} would be lost to thin-pool slippage`,
       );
     }
-    summarySentence = `Your wallet displays ${formatCompactUsdInline(paperUsd)}, but selling everything right now only yields ${formatCompactUsdInline(realUsd)} (${recoverablePct.toFixed(1)}%). ${parts.join(' and ')}.`;
+    const detailSentence = parts.length > 0 ? ` ${parts.join(' and ')}.` : '';
+    summarySentence = `Your wallet displays ${formatCompactUsdInline(paperUsd)}, but selling everything right now only yields ${formatCompactUsdInline(realUsd)} (${recoverablePct.toFixed(1)}%).${detailSentence}`;
   }
 
   const insights: PortfolioInsightItem[] = [];
@@ -590,7 +607,7 @@ export function simulateWhatIfExit(
     const sorted = [...realCurve].sort((a, b) => a.sellPct - b.sellPct);
     const exact = sorted.find((p) => p.sellPct === sellPct);
     if (exact) {
-      if (!exact.routeAvailable) {
+      if (!exact.routeAvailable || exact.priceImpactPct > TRAPPED_PRICE_IMPACT_THRESHOLD) {
         return {
           sellPct,
           tokensToSell,
@@ -623,6 +640,48 @@ export function simulateWhatIfExit(
       };
     }
 
+    // Extrapolate smoothly from (0%, 0 impact) when sellPct < smallest curve point
+    if (sellPct < sorted[0].sellPct) {
+      const first = sorted[0];
+      if (!first.routeAvailable || first.priceImpactPct > TRAPPED_PRICE_IMPACT_THRESHOLD) {
+        return {
+          sellPct,
+          tokensToSell,
+          chunkPaperUsd,
+          expectedCashUsd: 0,
+          priceImpactPct: 1,
+          slippageLossUsd: chunkPaperUsd,
+          equivalentFullExitUsd: 0,
+          savedVsDumpUsd: 0,
+          isTrapped: true,
+        };
+      }
+      const ratio = sellPct / Math.max(1, first.sellPct);
+      const firstImpact = Math.min(0.95, Math.max(0, first.priceImpactPct));
+      impactPct = roundTo(firstImpact * ratio, 4);
+      const firstChunkPaper = paperUsd * (first.sellPct / 100);
+      const firstProceedsRatio =
+        firstChunkPaper > 0 ? first.expectedOutUsd / firstChunkPaper : 1 - firstImpact;
+      const proceedsRatio = Math.max(0, 1 - (1 - firstProceedsRatio) * ratio);
+      const expectedCashUsd = roundTo(chunkPaperUsd * proceedsRatio, 2);
+      const equivalentFullExitUsd = roundTo(expectedCashUsd / fraction, 2);
+      const savedVsDumpUsd = Math.max(
+        0,
+        roundTo(equivalentFullExitUsd - token.realExitValueUsd, 2),
+      );
+      return {
+        sellPct,
+        tokensToSell,
+        chunkPaperUsd,
+        expectedCashUsd,
+        priceImpactPct: impactPct,
+        slippageLossUsd: Math.max(0, roundTo(chunkPaperUsd - expectedCashUsd, 2)),
+        equivalentFullExitUsd,
+        savedVsDumpUsd,
+        isTrapped: false,
+      };
+    }
+
     // Interpolate between curve neighbors
     let lower = sorted[0];
     let upper = sorted[sorted.length - 1];
@@ -633,20 +692,77 @@ export function simulateWhatIfExit(
         break;
       }
     }
+
+    if (
+      !lower.routeAvailable ||
+      !upper.routeAvailable ||
+      lower.priceImpactPct > TRAPPED_PRICE_IMPACT_THRESHOLD ||
+      upper.priceImpactPct > TRAPPED_PRICE_IMPACT_THRESHOLD
+    ) {
+      return {
+        sellPct,
+        tokensToSell,
+        chunkPaperUsd,
+        expectedCashUsd: 0,
+        priceImpactPct: 1,
+        slippageLossUsd: chunkPaperUsd,
+        equivalentFullExitUsd: 0,
+        savedVsDumpUsd: 0,
+        isTrapped: true,
+      };
+    }
+
     const span = Math.max(1, upper.sellPct - lower.sellPct);
     const t = Math.min(1, Math.max(0, (sellPct - lower.sellPct) / span));
-    impactPct = Math.min(
-      0.95,
-      Math.max(
-        0,
-        lower.priceImpactPct + (upper.priceImpactPct - lower.priceImpactPct) * t,
-      ),
+    const rawImpact =
+      lower.priceImpactPct + (upper.priceImpactPct - lower.priceImpactPct) * t;
+    if (rawImpact > TRAPPED_PRICE_IMPACT_THRESHOLD) {
+      return {
+        sellPct,
+        tokensToSell,
+        chunkPaperUsd,
+        expectedCashUsd: 0,
+        priceImpactPct: 1,
+        slippageLossUsd: chunkPaperUsd,
+        equivalentFullExitUsd: 0,
+        savedVsDumpUsd: 0,
+        isTrapped: true,
+      };
+    }
+    impactPct = Math.min(0.95, Math.max(0, rawImpact));
+
+    const lowerChunkPaper = paperUsd * (lower.sellPct / 100);
+    const upperChunkPaper = paperUsd * (upper.sellPct / 100);
+    const lowerProceedsRatio =
+      lowerChunkPaper > 0 ? lower.expectedOutUsd / lowerChunkPaper : 1 - lower.priceImpactPct;
+    const upperProceedsRatio =
+      upperChunkPaper > 0 ? upper.expectedOutUsd / upperChunkPaper : 1 - upper.priceImpactPct;
+    const proceedsRatio = Math.max(
+      0,
+      lowerProceedsRatio + (upperProceedsRatio - lowerProceedsRatio) * t,
     );
+    const expectedCashUsd = roundTo(chunkPaperUsd * proceedsRatio, 2);
+    const equivalentFullExitUsd = roundTo(expectedCashUsd / fraction, 2);
+    const savedVsDumpUsd = Math.max(
+      0,
+      roundTo(equivalentFullExitUsd - token.realExitValueUsd, 2),
+    );
+    return {
+      sellPct,
+      tokensToSell,
+      chunkPaperUsd,
+      expectedCashUsd,
+      priceImpactPct: roundTo(impactPct, 4),
+      slippageLossUsd: Math.max(0, roundTo(chunkPaperUsd - expectedCashUsd, 2)),
+      equivalentFullExitUsd,
+      savedVsDumpUsd,
+      isTrapped: false,
+    };
   } else {
-    const reserve = Math.max(0, token.primaryPool?.reserveInUsd ?? 0);
+    const singleSideReserve = Math.max(0, token.primaryPool?.reserveInUsd ?? 0) / 2;
     const anchor =
-      impactPct <= 0.0001 && reserve > 0 && paperUsd > 0
-        ? Math.min(0.95, paperUsd / (reserve + paperUsd))
+      impactPct <= 0.0001 && singleSideReserve > 0 && paperUsd > 0
+        ? Math.min(0.95, paperUsd / (singleSideReserve + paperUsd))
         : impactPct;
 
     if (anchor > 0.0001) {

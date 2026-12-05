@@ -1206,6 +1206,21 @@ export async function warmDemoWalletCache(options?: {
               dex: token.primaryPool.dex,
               reserveInUsd: token.primaryPool.reserveInUsd,
               volume24hUsd: token.primaryPool.volume24hUsd,
+              ...(token.primaryPool.poolCreatedAt
+                ? { poolCreatedAt: token.primaryPool.poolCreatedAt }
+                : {}),
+              ...(token.primaryPool.priceChange24hPct !== undefined
+                ? { priceChange24hPct: token.primaryPool.priceChange24hPct }
+                : {}),
+              ...(token.primaryPool.txns24hBuys !== undefined
+                ? { txns24hBuys: token.primaryPool.txns24hBuys }
+                : {}),
+              ...(token.primaryPool.txns24hSells !== undefined
+                ? { txns24hSells: token.primaryPool.txns24hSells }
+                : {}),
+              ...(token.primaryPool.fdvUsd !== undefined
+                ? { fdvUsd: token.primaryPool.fdvUsd }
+                : {}),
             },
           ],
           CACHE_TTLS.pools,

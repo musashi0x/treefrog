@@ -545,4 +545,29 @@ describe('TokenExitTable', () => {
       within(healthyRow).getByRole('button', { name: 'Smart Split' }).className,
     ).toContain('border-accent');
   });
+
+  it('colors healthy <5% price impact in green (text-gain) and sets id on mobile cards', () => {
+    const lowImpactToken: TokenExitBreakdown = {
+      ...LIQUID_USDC,
+      mint: 'LowImp1111111111111111111111111111111111111',
+      symbol: 'LOWI',
+      priceImpactPct: 0.012, // 1.2%
+    };
+
+    render(
+      <TokenExitTable
+        tokens={[lowImpactToken]}
+        onSelectSmartSplit={() => {}}
+        onSelectExitNow={() => {}}
+      />,
+    );
+
+    const row = screen.getByTestId(`token-row-${lowImpactToken.mint}`);
+    const impactLabel = within(row).getByText('Impact -1.2%');
+    expect(impactLabel.className).toContain('text-gain');
+    expect(impactLabel.className).not.toContain('text-warn');
+
+    const mobileCard = screen.getByTestId(`token-card-${lowImpactToken.mint}`);
+    expect(mobileCard.getAttribute('id')).toBe(`token-card-${lowImpactToken.mint}`);
+  });
 });

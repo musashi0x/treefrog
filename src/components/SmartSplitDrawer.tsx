@@ -1,9 +1,10 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
 import { useConnection, useWallet } from '@solana/wallet-adapter-react';
 import { WalletMultiButton } from '@solana/wallet-adapter-react-ui';
-import { VersionedTransaction } from '@solana/web3.js';
+import { PublicKey, VersionedTransaction } from '@solana/web3.js';
 import {
   AlertCircle,
   AlertTriangle,
@@ -31,13 +32,15 @@ import { SwapRouteDiagram } from '@/components/ui/SwapRouteDiagram';
 import { useToast } from '@/components/ui/Toaster';
 import { WhatIfExitSlider } from '@/components/ui/WhatIfExitSlider';
 import { TERMS } from '@/lib/copy';
-import type {
-  ApiErrorResponse,
-  SmartSplitOption,
-  SmartSplitResponse,
-  SwapTxResponse,
-  TokenExitBreakdown,
+import {
+  SOL_MINT,
+  type ApiErrorResponse,
+  type SmartSplitOption,
+  type SmartSplitResponse,
+  type SwapTxResponse,
+  type TokenExitBreakdown,
 } from '@/lib/types';
+import { buildWalletPath } from '@/lib/wallet-url';
 import {
   formatTokenAmount,
   formatUsd,
@@ -79,6 +82,7 @@ export interface SmartSplitDrawerProps {
   onOpenChange?: (open: boolean) => void;
   onClose: () => void;
   onTxSuccess?: (signature: string, token: TokenExitBreakdown) => void;
+  isSimulatedPosition?: boolean;
 }
 
 export function SmartSplitDrawer({
@@ -88,6 +92,7 @@ export function SmartSplitDrawer({
   onOpenChange,
   onClose,
   onTxSuccess,
+  isSimulatedPosition = false,
 }: SmartSplitDrawerProps) {
   const { connection } = useConnection();
   const { publicKey, connected, sendTransaction, signTransaction } = useWallet();
@@ -109,6 +114,11 @@ export function SmartSplitDrawer({
   const [txError, setTxError] = useState<string | null>(null);
   const [rejectionNotice, setRejectionNotice] = useState<string | null>(null);
   const [showWhatIf, setShowWhatIf] = useState(false);
+  const [walletBalanceState, setWalletBalanceState] = useState<{
+    status: 'idle' | 'loading' | 'loaded' | 'error';
+    rawBalance?: string;
+    uiBalance?: number;
+  }>({ status: 'idle' });
 
   const isOpen = open ?? token !== null;
 
@@ -140,8 +150,65 @@ export function SmartSplitDrawer({
     setSimError(null);
     setSimulation(null);
     setShowWhatIf(false);
-    setPendingConfirmation(mode === 'exit-now' && !isTokenTrapped(token));
-  }, [token, mode]);
+    setPendingConfirmation(
+      mode === 'exit-now' && !isTokenTrapped(token) && !isSimulatedPosition,
+    );
+  }, [token, mode, isSimulatedPosition]);
+
+  // In simulated Token Mode, verify connected wallet's actual balance before allowing live swaps
+  useEffect(() => {
+    if (!isSimulatedPosition || !isOpen || !token || !connected || !publicKey) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setWalletBalanceState({ status: 'idle' });
+      return;
+    }
+
+    let cancelled = false;
+    setWalletBalanceState({ status: 'loading' });
+
+    const loadBalance = async () => {
+      try {
+        if (token.mint === SOL_MINT) {
+          const lamports = await connection.getBalance(publicKey);
+          if (cancelled) return;
+          setWalletBalanceState({
+            status: 'loaded',
+            rawBalance: String(lamports),
+            uiBalance: lamports / 1e9,
+          });
+          return;
+        }
+        const accounts = await connection.getParsedTokenAccountsByOwner(
+          publicKey,
+          { mint: new PublicKey(token.mint) },
+        );
+        if (cancelled) return;
+        let totalRaw = 0n;
+        for (const item of accounts.value) {
+          const parsed = item.account.data.parsed as {
+            info?: { tokenAmount?: { amount?: string } };
+          };
+          const amt = parsed?.info?.tokenAmount?.amount;
+          if (amt && /^\d+$/.test(amt)) {
+            totalRaw += BigInt(amt);
+          }
+        }
+        setWalletBalanceState({
+          status: 'loaded',
+          rawBalance: totalRaw.toString(),
+          uiBalance: Number(totalRaw) / 10 ** Math.max(0, token.decimals),
+        });
+      } catch {
+        if (cancelled) return;
+        setWalletBalanceState({ status: 'error' });
+      }
+    };
+
+    void loadBalance();
+    return () => {
+      cancelled = true;
+    };
+  }, [isSimulatedPosition, isOpen, token, connected, publicKey, connection]);
 
   // Fetch 1x / 4x / 10x Smart Split simulation when in smart-split mode
   useEffect(() => {
@@ -269,6 +336,24 @@ export function SmartSplitDrawer({
     ? token.uiBalance / activeOption.splits
     : token.uiBalance;
 
+  const simulatedBalanceInsufficient = (() => {
+    if (!isSimulatedPosition || !activeOption) return false;
+    if (walletBalanceState.status !== 'loaded' || !walletBalanceState.rawBalance) {
+      return false;
+    }
+    try {
+      return BigInt(walletBalanceState.rawBalance) < BigInt(activeOption.chunkRawAmount);
+    } catch {
+      return true;
+    }
+  })();
+
+  const simulatedExecutionBlocked =
+    isSimulatedPosition &&
+    connected &&
+    Boolean(publicKey) &&
+    (walletBalanceState.status !== 'loaded' || simulatedBalanceInsufficient);
+
   const handleSelectStrategy = (splits: 1 | 4 | 10) => {
     setSelectedSplits(splits);
     setTranches(createInitialTranches(splits));
@@ -279,7 +364,12 @@ export function SmartSplitDrawer({
   };
 
   const handleExecuteActiveTranche = async () => {
-    if (!activeOption || !publicKey || !activeOption.routeAvailable) {
+    if (
+      !activeOption ||
+      !publicKey ||
+      !activeOption.routeAvailable ||
+      simulatedExecutionBlocked
+    ) {
       return;
     }
 
@@ -817,6 +907,69 @@ export function SmartSplitDrawer({
               ))}
             </div>
 
+            {/* Simulated Token Mode Guard Banner */}
+            {isSimulatedPosition ? (
+              <div
+                data-testid="simulated-position-guard"
+                className="flex items-start gap-2 rounded-xl border border-warn/45 bg-warn/10 p-3 text-xs text-warn"
+              >
+                <AlertTriangle
+                  className="mt-0.5 h-4 w-4 shrink-0"
+                  aria-hidden="true"
+                />
+                <div className="space-y-1">
+                  <p className="font-semibold">
+                    Simulated Token Mode position ({formatUsd(token.paperValueUsd)}) — not your scanned wallet balance.
+                  </p>
+                  {connected && publicKey ? (
+                    walletBalanceState.status === 'loading' ? (
+                      <p className="text-fg-muted">
+                        Checking your connected wallet&apos;s actual {token.symbol} balance...
+                      </p>
+                    ) : walletBalanceState.status === 'error' ? (
+                      <p className="text-fg-muted">
+                        Could not verify your connected wallet&apos;s {token.symbol} balance.{' '}
+                        <Link
+                          href={buildWalletPath(publicKey.toBase58())}
+                          className="font-semibold text-accent underline underline-offset-2"
+                        >
+                          Scan your wallet
+                        </Link>{' '}
+                        to exit your real holdings.
+                      </p>
+                    ) : simulatedBalanceInsufficient ? (
+                      <p className="text-fg-muted">
+                        Your connected wallet holds{' '}
+                        <strong className="num text-fg">
+                          {formatTokenAmount(walletBalanceState.uiBalance ?? 0)} {token.symbol}
+                        </strong>
+                        , which is less than the simulated{' '}
+                        <strong className="num text-fg">
+                          {formatTokenAmount(trancheUiAmount)} {token.symbol}
+                        </strong>{' '}
+                        tranche. Live execution is blocked —{' '}
+                        <Link
+                          href={buildWalletPath(publicKey.toBase58())}
+                          className="font-semibold text-accent underline underline-offset-2"
+                        >
+                          scan your wallet
+                        </Link>{' '}
+                        to exit your real balance.
+                      </p>
+                    ) : (
+                      <p className="text-fg-muted">
+                        Connected wallet holds{' '}
+                        <strong className="num text-fg">
+                          {formatTokenAmount(walletBalanceState.uiBalance ?? 0)} {token.symbol}
+                        </strong>
+                        . Signing will swap the simulated tranche ({formatTokenAmount(trancheUiAmount)} {token.symbol}), not your full wallet balance.
+                      </p>
+                    )
+                  ) : null}
+                </div>
+              </div>
+            ) : null}
+
             {/* Non-Destructive Signature Rejection Notice */}
             {rejectionNotice ? (
               <div
@@ -863,6 +1016,25 @@ export function SmartSplitDrawer({
                 </div>
                 {mounted ? (
                   <WalletMultiButton>Connect Wallet</WalletMultiButton>
+                ) : null}
+              </div>
+            ) : simulatedExecutionBlocked ? (
+              <div
+                data-testid="simulated-execution-blocked"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-warn/40 bg-surface p-3.5 text-xs text-fg-muted"
+              >
+                <span>
+                  {walletBalanceState.status === 'loading'
+                    ? `Verifying your connected wallet balance of ${token.symbol}...`
+                    : `Live swap disabled for unbacked simulated size. Scan your connected wallet to exit your real ${token.symbol} holdings.`}
+                </span>
+                {publicKey ? (
+                  <Link
+                    href={buildWalletPath(publicKey.toBase58())}
+                    className="inline-flex shrink-0 items-center rounded-lg bg-accent px-3.5 py-2 text-xs font-semibold text-accent-fg transition hover:brightness-110"
+                  >
+                    Scan My Wallet
+                  </Link>
                 ) : null}
               </div>
             ) : pendingConfirmation ? (

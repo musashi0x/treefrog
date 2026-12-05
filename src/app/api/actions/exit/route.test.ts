@@ -206,4 +206,72 @@ describe('Solana Actions /api/actions/exit & /actions.json', () => {
     const emptyErr = (await emptyRes.json()) as ActionErrorResponse;
     expect(emptyErr.message).toContain('0 balance');
   });
+
+  it('POST rejects malformed amount query params with 400 and supports SOL fallback when USDC route is absent', async () => {
+    let fetchCalled = false;
+    globalThis.fetch = (async () => {
+      fetchCalled = true;
+      return new Response('{}', { status: 200 });
+    }) as unknown as typeof fetch;
+
+    const badAmountReq = new NextRequest(
+      `https://treefrog.app/api/actions/exit?mint=${TEST_MINT}&amount=10.5`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ account: TEST_ACCOUNT }),
+      },
+    );
+    const badRes = await POST(badAmountReq);
+    expect(badRes.status).toBe(400);
+    expect(fetchCalled).toBe(false);
+
+    process.env.JUPITER_API_KEY = 'test-jup-key';
+    globalThis.fetch = (async (input: string | URL | Request) => {
+      const url = String(input);
+      if (url.includes('/onchain/simple/networks/solana/token_price/')) {
+        return new Response(
+          JSON.stringify({
+            data: { attributes: { token_prices: { [SOL_MINT]: '150' } } },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes('api.jup.ag/swap/v2/order')) {
+        const parsed = new URL(url);
+        const outputMint = parsed.searchParams.get('outputMint');
+        if (outputMint === SOL_MINT) {
+          return new Response(
+            JSON.stringify({
+              inputMint: TEST_MINT,
+              outputMint: SOL_MINT,
+              inAmount: '50000000',
+              outAmount: '1000000000',
+              priceImpactPct: '0.02',
+              transaction: 'AQIDBAUGBwg=',
+            }),
+            { status: 200 },
+          );
+        }
+        return new Response(JSON.stringify({ errorCode: 'NO_ROUTE' }), {
+          status: 404,
+        });
+      }
+      return new Response('{}', { status: 404 });
+    }) as unknown as typeof fetch;
+
+    const solFallbackReq = new NextRequest(
+      `https://treefrog.app/api/actions/exit?mint=${TEST_MINT}&amount=50000000`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ account: TEST_ACCOUNT }),
+      },
+    );
+    const solRes = await POST(solFallbackReq);
+    expect(solRes.status).toBe(200);
+    const solBody = (await solRes.json()) as ActionPostResponse;
+    expect(solBody.message).toContain('SOL');
+    expect(solBody.message).toContain('50000000 base units');
+  });
 });

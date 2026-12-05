@@ -165,73 +165,102 @@ export async function fetchWalletFungibleTokens(
   const timeoutMs = options.timeoutMs ?? DEFAULT_HELIUS_TIMEOUT_MS;
   const fetchImpl = options.fetchFn ?? fetch;
 
-  let response: Response;
-  try {
-    response = await fetchImpl(rpcUrl, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        jsonrpc: '2.0',
-        id: 'exit-value-das',
-        method: 'getAssetsByOwner',
-        params: {
-          ownerAddress: walletAddress,
-          page: 1,
-          limit: 1000,
-          displayOptions: {
-            showFungible: true,
-            showNativeBalance: true,
-          },
+  const MAX_DAS_PAGES = 3;
+  const DAS_PAGE_LIMIT = 1000;
+  const items: HeliusDasAsset[] = [];
+  let nativeBalance: NonNullable<HeliusDasResponse['result']>['nativeBalance'];
+
+  for (let page = 1; page <= MAX_DAS_PAGES; page += 1) {
+    let response: Response;
+    try {
+      response = await fetchImpl(rpcUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
         },
-      }),
-      signal: AbortSignal.timeout(timeoutMs),
-    });
-  } catch (error) {
-    const isTimeout =
-      error instanceof Error &&
-      (error.name === 'TimeoutError' || error.name === 'AbortError');
-    throw new HeliusApiError(
-      isTimeout
-        ? `Helius DAS request timed out after ${timeoutMs}ms.`
-        : `Helius DAS network error: ${error instanceof Error ? error.message : 'Unknown error'}`,
-      isTimeout ? 'TIMEOUT' : 'UPSTREAM_ERROR',
-      isTimeout ? 504 : 502,
-    );
-  }
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: `exit-value-das-p${page}`,
+          method: 'getAssetsByOwner',
+          params: {
+            ownerAddress: walletAddress,
+            page,
+            limit: DAS_PAGE_LIMIT,
+            displayOptions: {
+              showFungible: true,
+              showNativeBalance: page === 1,
+            },
+          },
+        }),
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+    } catch (error) {
+      if (page > 1) {
+        break;
+      }
+      const isTimeout =
+        error instanceof Error &&
+        (error.name === 'TimeoutError' || error.name === 'AbortError');
+      throw new HeliusApiError(
+        isTimeout
+          ? `Helius DAS request timed out after ${timeoutMs}ms.`
+          : `Helius DAS network error: ${error instanceof Error ? error.message : 'Unknown error'}`,
+        isTimeout ? 'TIMEOUT' : 'UPSTREAM_ERROR',
+        isTimeout ? 504 : 502,
+      );
+    }
 
-  if (response.status === 429) {
-    throw new HeliusApiError(
-      'Helius DAS rate limit reached (429).',
-      'RATE_LIMITED',
-      429,
-    );
-  }
+    if (response.status === 429) {
+      if (page > 1) {
+        break;
+      }
+      throw new HeliusApiError(
+        'Helius DAS rate limit reached (429).',
+        'RATE_LIMITED',
+        429,
+      );
+    }
 
-  if (!response.ok) {
-    throw new HeliusApiError(
-      `Helius DAS returned HTTP ${response.status}.`,
-      'UPSTREAM_ERROR',
-      502,
-    );
-  }
+    if (!response.ok) {
+      if (page > 1) {
+        break;
+      }
+      throw new HeliusApiError(
+        `Helius DAS returned HTTP ${response.status}.`,
+        'UPSTREAM_ERROR',
+        502,
+      );
+    }
 
-  const payload = (await response.json()) as HeliusDasResponse;
-  if (payload.error) {
-    throw new HeliusApiError(
-      payload.error.message ?? 'Helius DAS JSON-RPC error.',
-      'UPSTREAM_ERROR',
-      502,
-    );
+    const payload = (await response.json()) as HeliusDasResponse;
+    if (payload.error) {
+      if (page > 1) {
+        break;
+      }
+      throw new HeliusApiError(
+        payload.error.message ?? 'Helius DAS JSON-RPC error.',
+        'UPSTREAM_ERROR',
+        502,
+      );
+    }
+
+    if (page === 1) {
+      nativeBalance = payload.result?.nativeBalance;
+    }
+
+    const pageItems = payload.result?.items ?? [];
+    items.push(...pageItems);
+    if (pageItems.length < DAS_PAGE_LIMIT) {
+      break;
+    }
   }
 
   const byMint = new Map<string, DiscoveredFungibleToken>();
 
-  const nativeLamports = parseBigIntSafe(payload.result?.nativeBalance?.lamports);
+  const nativeLamports = parseBigIntSafe(nativeBalance?.lamports);
   if (nativeLamports > 0n) {
     const uiBalance = toUiBalance(nativeLamports, 9);
-    const pricePerSol = payload.result?.nativeBalance?.price_per_sol;
+    const pricePerSol = nativeBalance?.price_per_sol;
     byMint.set(SOL_MINT, {
       mint: SOL_MINT,
       symbol: 'SOL',
@@ -247,7 +276,6 @@ export async function fetchWalletFungibleTokens(
     });
   }
 
-  const items = payload.result?.items ?? [];
   for (const item of items) {
     if (!item.id || !item.token_info) {
       continue;

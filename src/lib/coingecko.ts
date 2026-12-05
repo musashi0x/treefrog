@@ -57,6 +57,7 @@ export interface CoinGeckoClientOptions {
   fetchFn?: FetchLike;
   cache?: RedisCacheClient;
   nowMs?: () => number;
+  forceRefresh?: boolean;
 }
 
 export interface SpotPriceBatchResult {
@@ -253,22 +254,26 @@ export async function fetchTokenSpotPrices(
   let cacheHits = 0;
   let degraded = false;
 
-  const cacheReads = await Promise.all(
-    uniqueMints.map(async (mint) => {
-      const res = await cache.getWithStatus<number>(spotPriceKey(mint));
-      return { mint, res };
-    }),
-  );
+  if (options.forceRefresh) {
+    uncachedMints.push(...uniqueMints);
+  } else {
+    const cacheReads = await Promise.all(
+      uniqueMints.map(async (mint) => {
+        const res = await cache.getWithStatus<number>(spotPriceKey(mint));
+        return { mint, res };
+      }),
+    );
 
-  for (const { mint, res } of cacheReads) {
-    if (res.degraded) {
-      degraded = true;
-    }
-    if (res.value !== null && typeof res.value === 'number' && Number.isFinite(res.value)) {
-      prices[mint] = Math.max(0, res.value);
-      cacheHits += 1;
-    } else {
-      uncachedMints.push(mint);
+    for (const { mint, res } of cacheReads) {
+      if (res.degraded) {
+        degraded = true;
+      }
+      if (res.value !== null && typeof res.value === 'number' && Number.isFinite(res.value)) {
+        prices[mint] = Math.max(0, res.value);
+        cacheHits += 1;
+      } else {
+        uncachedMints.push(mint);
+      }
     }
   }
 
@@ -366,20 +371,23 @@ export async function fetchTokenPools(
   const fetchImpl = options.fetchFn ?? fetch;
   const cache = options.cache ?? getRedisCache();
 
-  const cached = await cache.getWithStatus<TokenPoolInfo[]>(tokenPoolsKey(mint));
-  if (cached.value !== null) {
-    return {
-      pools: cached.value,
-      cacheHit: true,
-      degraded: cached.degraded,
-    };
+  let degraded = false;
+  if (!options.forceRefresh) {
+    const cached = await cache.getWithStatus<TokenPoolInfo[]>(tokenPoolsKey(mint));
+    if (cached.value !== null) {
+      return {
+        pools: cached.value,
+        cacheHit: true,
+        degraded: cached.degraded,
+      };
+    }
+    degraded = cached.degraded;
   }
 
   if (!apiKey) {
     return { pools: [], cacheHit: false, degraded: true };
   }
 
-  let degraded = cached.degraded;
   const url = `${baseUrl}/onchain/networks/solana/tokens/${encodeURIComponent(mint)}/pools`;
 
   try {
@@ -498,21 +506,30 @@ function parseLiquidityEvents(
     }
 
     const rawTs = attrs.block_timestamp ?? attrs.timestamp;
-    let timestampIso = new Date(nowMs).toISOString();
-    let eventMs = nowMs;
+    let timestampIso: string | null = null;
+    let eventMs: number | null = null;
 
     if (typeof rawTs === 'number' && Number.isFinite(rawTs)) {
       eventMs = rawTs < 1e12 ? rawTs * 1000 : rawTs;
       timestampIso = new Date(eventMs).toISOString();
     } else if (typeof rawTs === 'string' && rawTs.trim().length > 0) {
-      const parsedMs = Date.parse(rawTs);
-      if (Number.isFinite(parsedMs)) {
-        eventMs = parsedMs;
-        timestampIso = new Date(parsedMs).toISOString();
+      const trimmedTs = rawTs.trim();
+      if (/^\d+(\.\d+)?$/.test(trimmedTs)) {
+        const numericTs = Number(trimmedTs);
+        if (Number.isFinite(numericTs)) {
+          eventMs = numericTs < 1e12 ? numericTs * 1000 : numericTs;
+          timestampIso = new Date(eventMs).toISOString();
+        }
+      } else {
+        const parsedMs = Date.parse(trimmedTs);
+        if (Number.isFinite(parsedMs)) {
+          eventMs = parsedMs;
+          timestampIso = new Date(parsedMs).toISOString();
+        }
       }
     }
 
-    if (eventMs < cutoffMs) {
+    if (eventMs === null || timestampIso === null || eventMs < cutoffMs) {
       continue;
     }
 
@@ -681,10 +698,19 @@ export async function assessPoolDrain(
         const payload = (await response.json()) as { data?: RawLiquidityEvent[] };
         const events = parseLiquidityEvents(payload.data ?? [], nowMs());
         const removeEvents = events.filter((e) => e.type === 'remove');
+        const addEvents = events.filter((e) => e.type === 'add');
         const recentRemoveCount = removeEvents.length;
         const recentRemoveTotalUsd = roundTo(
           removeEvents.reduce((sum, e) => sum + e.amountUsd, 0),
           2,
+        );
+        const recentAddTotalUsd = roundTo(
+          addEvents.reduce((sum, e) => sum + e.amountUsd, 0),
+          2,
+        );
+        const netRemoveTotalUsd = Math.max(
+          0,
+          roundTo(recentRemoveTotalUsd - recentAddTotalUsd, 2),
         );
         const maxSingleRemoveUsd = removeEvents.reduce(
           (max, e) => Math.max(max, e.amountUsd),
@@ -693,15 +719,19 @@ export async function assessPoolDrain(
 
         const isDrained =
           events.length > 0 &&
-          ((safeReserve > 0 && recentRemoveTotalUsd >= 0.2 * safeReserve) ||
-            (safeReserve < 50_000 && maxSingleRemoveUsd >= 5_000) ||
-            (safeReserve === 0 && recentRemoveTotalUsd > 0));
+          netRemoveTotalUsd > 0 &&
+          ((safeReserve > 0 && netRemoveTotalUsd >= 0.2 * safeReserve) ||
+            (safeReserve < 50_000 &&
+              maxSingleRemoveUsd >= 5_000 &&
+              netRemoveTotalUsd >= 5_000) ||
+            (safeReserve === 0 && netRemoveTotalUsd > 0));
 
         const drainSeverity: DrainSeverity = !isDrained
           ? 'NONE'
           : safeReserve === 0 ||
-              recentRemoveTotalUsd >= 0.45 * safeReserve ||
-              maxSingleRemoveUsd >= 0.35 * Math.max(1, safeReserve)
+              netRemoveTotalUsd >= 0.45 * safeReserve ||
+              (maxSingleRemoveUsd >= 0.35 * Math.max(1, safeReserve) &&
+                netRemoveTotalUsd >= 0.35 * Math.max(1, safeReserve))
             ? 'CRITICAL'
             : 'WARNING';
 
@@ -1061,22 +1091,25 @@ export async function fetchTokenInfo(
   const fetchImpl = options.fetchFn ?? fetch;
   const cache = options.cache ?? getRedisCache();
 
-  const cached = await cache.getWithStatus<{
-    security: CoinGeckoTokenSecurity | null;
-  }>(tokenInfoKey(mint));
-  if (cached.value !== null) {
-    return {
-      security: cached.value.security,
-      cacheHit: true,
-      degraded: cached.degraded,
-    };
+  let degraded = false;
+  if (!options.forceRefresh) {
+    const cached = await cache.getWithStatus<{
+      security: CoinGeckoTokenSecurity | null;
+    }>(tokenInfoKey(mint));
+    if (cached.value !== null) {
+      return {
+        security: cached.value.security,
+        cacheHit: true,
+        degraded: cached.degraded,
+      };
+    }
+    degraded = cached.degraded;
   }
 
   if (!apiKey) {
     return { security: null, cacheHit: false, degraded: true };
   }
 
-  let degraded = cached.degraded;
   const url = `${baseUrl}/onchain/networks/solana/tokens/${encodeURIComponent(mint)}/info`;
 
   try {
@@ -1116,7 +1149,7 @@ export interface TokenMetadataInfo {
   mint: string;
   symbol: string;
   name: string;
-  decimals: number;
+  decimals?: number;
   logoUri?: string;
   priceUsd?: number;
 }
@@ -1197,10 +1230,9 @@ export async function fetchTokenMetadata(
       mint: attrs.address?.trim() || mint,
       symbol: attrs.symbol?.trim() || mint.slice(0, 6),
       name: attrs.name?.trim() || attrs.symbol?.trim() || 'Solana Token',
-      decimals:
-        rawDecimals !== undefined
-          ? Math.min(18, Math.max(0, Math.round(rawDecimals)))
-          : 6,
+      ...(rawDecimals !== undefined
+        ? { decimals: Math.min(18, Math.max(0, Math.round(rawDecimals))) }
+        : {}),
       ...(attrs.image_url?.trim() ? { logoUri: attrs.image_url.trim() } : {}),
       ...(rawPrice !== undefined && rawPrice > 0 ? { priceUsd: rawPrice } : {}),
     };

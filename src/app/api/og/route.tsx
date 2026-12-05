@@ -2,6 +2,7 @@ import { ImageResponse } from 'next/og';
 import type { NextRequest } from 'next/server';
 import { getPortfolioForShareCard, isValidSolanaAddress } from '@/lib/portfolio-scan';
 import { getTokenExitReportForCard } from '@/lib/token-report';
+import { isTokenDrained } from '@/lib/trace-utils';
 import { parseTokenPositionUsd } from '@/lib/wallet-url';
 import type {
   PortfolioExitValueResponse,
@@ -202,7 +203,7 @@ function renderWalletReportCard(portfolio: PortfolioExitValueResponse) {
     (t) => t.status === 'ILLIQUID_TRAPPED' || !t.routeFound || t.priceImpactPct > 0.95,
   ).length;
   const drainedCount = portfolio.tokens.filter(
-    (t) => t.primaryPool?.isDrained || t.primaryPool?.status === 'Liquidity Drained',
+    (t) => t.primaryPool && isTokenDrained(t.primaryPool),
   ).length;
 
   const topThree = portfolio.tokens.slice(0, 3);
@@ -469,7 +470,7 @@ function renderWalletReportCard(portfolio: PortfolioExitValueResponse) {
                   {formatOgUsd(tok.paperValueUsd)} → {formatOgUsd(tok.realExitValueUsd)}
                 </span>
                 <span style={{ color: '#f43f5e', fontWeight: 700 }}>
-                  -{formatOgUsd(tok.lossUsd)}
+                  {tok.lossUsd > 0.01 ? `-${formatOgUsd(tok.lossUsd)}` : '$0'}
                 </span>
               </div>
             </div>
@@ -595,7 +596,9 @@ function renderTokenReportCard(report: TokenExitReportResponse) {
           >
             {trapped
               ? 'Trapped / No Route (>95% impact)'
-              : `-${formatOgUsd(token.lossUsd)} (-${token.haircutPct.toFixed(1)}% Liquidity Haircut)`}
+              : token.lossUsd > 0.01
+                ? `-${formatOgUsd(token.lossUsd)} (-${token.haircutPct.toFixed(1)}% Liquidity Haircut)`
+                : '$0 (0% Liquidity Haircut)'}
           </span>
         </div>
       </div>
@@ -652,12 +655,11 @@ export async function GET(request: NextRequest) {
   };
 
   if (isDownload) {
-    const slug =
-      mint && isValidSolanaAddress(mint)
-        ? mint.slice(0, 6)
-        : wallet && isValidSolanaAddress(wallet)
-          ? wallet.slice(0, 6)
-          : 'solana';
+    const slug = tokenReport
+      ? tokenReport.mint.slice(0, 6)
+      : portfolio
+        ? portfolio.walletAddress.slice(0, 6)
+        : 'solana';
     headers['Content-Disposition'] =
       `attachment; filename="treefrog-exit-report-${slug}.png"`;
   }

@@ -1,7 +1,8 @@
 'use client';
 
-import { useId, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import { Activity, AlertTriangle, ExternalLink, ShieldCheck } from 'lucide-react';
+import { formatSpotPrice } from '@/lib/trace-utils';
 import type {
   DrainDetectionMethod,
   LiquidityRemoveEvent,
@@ -12,7 +13,8 @@ function formatPriceCompact(price: number): string {
   if (!Number.isFinite(price) || price <= 0) return '$0';
   if (price >= 1) return `$${price.toFixed(2)}`;
   if (price >= 0.01) return `$${price.toFixed(4)}`;
-  return `$${price.toFixed(6)}`;
+  if (price >= 0.0001) return `$${price.toFixed(6)}`;
+  return formatSpotPrice(price);
 }
 
 function formatUsdCompact(amount: number): string {
@@ -36,7 +38,12 @@ export function OhlcvSparkline({ candles }: { candles: OhlcvCandle[] }) {
   const gradId = useId();
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
 
-  if (candles.length < 2) {
+  const sortedCandles = useMemo(
+    () => [...candles].sort((a, b) => a.timestamp - b.timestamp),
+    [candles],
+  );
+
+  if (sortedCandles.length < 2) {
     return (
       <div
         data-testid="drain-ohlcv-empty"
@@ -65,12 +72,12 @@ export function OhlcvSparkline({ candles }: { candles: OhlcvCandle[] }) {
     );
   }
 
-  const closes = candles.map((c) => c.close);
+  const closes = sortedCandles.map((c) => c.close);
   const minPrice = Math.min(
-    ...candles.map((c) => Math.min(c.low || c.close, c.close)),
+    ...sortedCandles.map((c) => Math.min(c.low || c.close, c.close)),
   );
   const maxPrice = Math.max(
-    ...candles.map((c) => Math.max(c.high || c.close, c.close)),
+    ...sortedCandles.map((c) => Math.max(c.high || c.close, c.close)),
   );
   const span = maxPrice - minPrice || maxPrice * 0.01 || 1;
 
@@ -81,8 +88,8 @@ export function OhlcvSparkline({ candles }: { candles: OhlcvCandle[] }) {
   const strokeColor =
     pctChange >= 0 ? 'var(--color-gain)' : 'var(--color-loss)';
 
-  const coords = candles.map((c, idx) => {
-    const xPct = (idx / (candles.length - 1)) * 100;
+  const coords = sortedCandles.map((c, idx) => {
+    const xPct = (idx / (sortedCandles.length - 1)) * 100;
     const norm = (c.close - minPrice) / span;
     const yPct = 8 + (1 - norm) * 84;
     return { xPct, yPct };
@@ -97,11 +104,13 @@ export function OhlcvSparkline({ candles }: { candles: OhlcvCandle[] }) {
   const areaPath = `${linePath} L ${coords[coords.length - 1].xPct.toFixed(2)} 100 L ${coords[0].xPct.toFixed(2)} 100 Z`;
 
   const activeIdx =
-    hoveredIdx !== null && hoveredIdx >= 0 && hoveredIdx < candles.length
+    hoveredIdx !== null && hoveredIdx >= 0 && hoveredIdx < sortedCandles.length
       ? hoveredIdx
       : null;
   const activeCandle =
-    activeIdx !== null ? candles[activeIdx] : candles[candles.length - 1];
+    activeIdx !== null
+      ? sortedCandles[activeIdx]
+      : sortedCandles[sortedCandles.length - 1];
   const activeCoord =
     activeIdx !== null ? coords[activeIdx] : coords[coords.length - 1];
   const displayPctChange =
@@ -113,7 +122,7 @@ export function OhlcvSparkline({ candles }: { candles: OhlcvCandle[] }) {
     const rect = e.currentTarget.getBoundingClientRect();
     if (rect.width <= 0) return;
     const ratio = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
-    const idx = Math.round(ratio * (candles.length - 1));
+    const idx = Math.round(ratio * (sortedCandles.length - 1));
     setHoveredIdx(idx);
   };
 

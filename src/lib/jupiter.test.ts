@@ -2,6 +2,7 @@ import { describe, expect, it } from 'bun:test';
 import {
   JupiterApiError,
   buildUnsignedSwapTx,
+  normalizePriceImpact,
   quoteTokenExitToUsd,
   quoteTokensBatch,
 } from './jupiter';
@@ -269,5 +270,117 @@ describe('jupiter Swap V2 client', () => {
     expect(quoted.routeHops?.[0].outputSymbol).toBe('SOL');
     expect(quoted.routeHops?.[1].dexLabel).toBe('Orca Whirlpool');
     expect(quoted.routeHops?.[1].outputSymbol).toBe('USDC');
+  });
+
+  it('normalizes Swap V2 signed percentage points, empty strings, and favorable impacts without false trapping', () => {
+    expect(normalizePriceImpact({ priceImpactPct: '', priceImpact: -42.5 })).toBeCloseTo(0.425, 4);
+    expect(normalizePriceImpact({ priceImpact: 2.5 })).toBe(0);
+    expect(normalizePriceImpact({ priceImpact: -15.3 })).toBeCloseTo(0.153, 4);
+    expect(normalizePriceImpact({ priceImpactPct: '-1.2' })).toBeCloseTo(0.012, 4);
+    expect(normalizePriceImpact({ priceImpactPct: '15.3' })).toBeCloseTo(0.153, 4);
+    expect(normalizePriceImpact({ priceImpactPct: '0.12' })).toBeCloseTo(0.12, 4);
+  });
+
+  it('marks degradedError on 5xx/timeout and falls back to SOL when USDC route is trapped (>95%)', async () => {
+    const errFetch = async () =>
+      new Response(JSON.stringify({ error: 'Upstream unavailable' }), { status: 502 });
+    const degraded = await quoteTokenExitToUsd(
+      { inputMint: 'ErrMint', amount: '1000', solPriceUsd: 180 },
+      { apiKey: 'jup-key', fetchFn: errFetch },
+    );
+    expect(degraded.trapped).toBe(true);
+    expect(degraded.degradedError).toBe('UPSTREAM_ERROR');
+
+    const solFallbackFetch = async (url: string | URL | Request) => {
+      const outputMint = new URL(String(url)).searchParams.get('outputMint');
+      if (outputMint === USDC_MINT) {
+        return new Response(
+          JSON.stringify({ outAmount: '1000', priceImpactPct: '0.99' }),
+          { status: 200 },
+        );
+      }
+      return new Response(
+        JSON.stringify({ outAmount: '1000000000', priceImpactPct: '0.08' }),
+        { status: 200 },
+      );
+    };
+    const recovered = await quoteTokenExitToUsd(
+      { inputMint: 'SolOnlyDeepMint', amount: '1000000', solPriceUsd: 180 },
+      { apiKey: 'jup-key', fetchFn: solFallbackFetch },
+    );
+    expect(recovered.trapped).toBe(false);
+    expect(recovered.outputMint).toBe(SOL_MINT);
+    expect(recovered.outUsd).toBe(180);
+  });
+
+  it('resolves expectedOutUsd on SOL fallback in buildUnsignedSwapTx when solPriceUsd is omitted', async () => {
+    const sampleBase64 = Buffer.from('mock-sol-fallback-tx').toString('base64');
+
+    // Case 1: uses outUsdValue directly from Jupiter /order response when present
+    const directUsdFetch = async (url: string | URL | Request) => {
+      const outputMint = new URL(String(url)).searchParams.get('outputMint');
+      if (outputMint === USDC_MINT) {
+        return new Response(JSON.stringify({ errorCode: 'NO_ROUTE' }), { status: 404 });
+      }
+      return new Response(
+        JSON.stringify({
+          inputMint: 'SolOnlyMint1',
+          outputMint: SOL_MINT,
+          inAmount: '1000000',
+          outAmount: '2000000000',
+          outUsdValue: 360.5,
+          priceImpactPct: '0.05',
+          transaction: sampleBase64,
+        }),
+        { status: 200 },
+      );
+    };
+    const txDirect = await buildUnsignedSwapTx(
+      {
+        userPublicKey: 'UserPubkey111111111111111111111111111111111',
+        inputMint: 'SolOnlyMint1',
+        amount: '1000000',
+      },
+      { apiKey: 'jup-key', fetchFn: directUsdFetch },
+    );
+    expect(txDirect.outputMint).toBe(SOL_MINT);
+    expect(txDirect.expectedOutUsd).toBe(360.5);
+
+    // Case 2: derives SOL/USD via Jupiter 1 SOL -> USDC quote when outUsdValue & solPriceUsd are absent
+    const derivedRateFetch = async (url: string | URL | Request) => {
+      const parsed = new URL(String(url));
+      const inputMint = parsed.searchParams.get('inputMint');
+      const outputMint = parsed.searchParams.get('outputMint');
+      if (inputMint === SOL_MINT && outputMint === USDC_MINT) {
+        return new Response(
+          JSON.stringify({ outAmount: '185000000', priceImpactPct: '0.0001' }),
+          { status: 200 },
+        );
+      }
+      if (outputMint === USDC_MINT) {
+        return new Response(JSON.stringify({ errorCode: 'NO_ROUTE' }), { status: 404 });
+      }
+      return new Response(
+        JSON.stringify({
+          inputMint: 'SolOnlyMint2',
+          outputMint: SOL_MINT,
+          inAmount: '1000000',
+          outAmount: '2000000000', // 2 SOL * $185 = $370
+          priceImpactPct: '0.05',
+          transaction: sampleBase64,
+        }),
+        { status: 200 },
+      );
+    };
+    const txDerived = await buildUnsignedSwapTx(
+      {
+        userPublicKey: 'UserPubkey111111111111111111111111111111111',
+        inputMint: 'SolOnlyMint2',
+        amount: '1000000',
+      },
+      { apiKey: 'jup-key', fetchFn: derivedRateFetch },
+    );
+    expect(txDerived.outputMint).toBe(SOL_MINT);
+    expect(txDerived.expectedOutUsd).toBe(370);
   });
 });

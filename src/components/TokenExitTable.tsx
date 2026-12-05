@@ -30,6 +30,7 @@ import { TERMS } from '@/lib/copy';
 import {
   formatDetectionMethodLabel,
   formatSpotPrice,
+  isTokenDrained,
 } from '@/lib/trace-utils';
 import {
   type DrainRadarResponse,
@@ -110,11 +111,7 @@ function getRowHaircutUsd(token: TokenExitBreakdown): number {
 
 function isPoolDrained(pool?: PoolDrainSummary): boolean {
   if (!pool) return false;
-  return (
-    pool.isDrained ||
-    pool.status === 'Liquidity Drained' ||
-    pool.drainSeverity === 'CRITICAL'
-  );
+  return isTokenDrained(pool);
 }
 
 function ExitRiskBadge({ risk }: { risk: ExitRiskAssessment }) {
@@ -881,7 +878,7 @@ export function TokenExitTable({
                                       ? 'text-loss'
                                       : impactPct >= 5
                                         ? 'text-warn'
-                                        : 'text-warn'
+                                        : 'text-gain'
                                   }`}
                                 >
                                   Impact -{impactPct.toFixed(1)}%
@@ -1258,6 +1255,7 @@ export function TokenExitTable({
               return (
                 <article
                   key={token.mint}
+                  id={`token-card-${token.mint}`}
                   data-testid={`token-card-${token.mint}`}
                   className={`space-y-3 p-4 ${
                     trapped

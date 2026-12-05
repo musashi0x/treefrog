@@ -6,6 +6,7 @@ import {
   formatCompactUsd,
   formatSpotPrice,
   getExitRiskGridColsClass,
+  isTokenDrained,
   simulateWhatIfExit,
 } from './trace-utils';
 import {
@@ -278,5 +279,72 @@ describe('trace-utils', () => {
     expect(getExitRiskGridColsClass(6)).toBe('sm:grid-cols-2 lg:grid-cols-3');
     expect(getExitRiskGridColsClass(4)).toBe('sm:grid-cols-2 lg:grid-cols-4');
     expect(getExitRiskGridColsClass(7)).toBe('sm:grid-cols-2 lg:grid-cols-4');
+  });
+
+  it('prevents fake cash on trapped curve intervals, extrapolates sellPct < 10%, and avoids trailing double-period', () => {
+    const token = makeToken({
+      paperValueUsd: 5000,
+      realExitValueUsd: 0,
+      lossUsd: 5000,
+      priceImpactPct: 1,
+      routeFound: false,
+      status: 'ILLIQUID_TRAPPED',
+      statusLabel: 'Trapped / No Route',
+    });
+
+    const partialCurve = [
+      { sellPct: 10 as const, rawAmount: '100', expectedOutUsd: 400, priceImpactPct: 0.2, routeAvailable: true },
+      { sellPct: 25 as const, rawAmount: '250', expectedOutUsd: 750, priceImpactPct: 0.4, routeAvailable: true },
+      { sellPct: 50 as const, rawAmount: '500', expectedOutUsd: 0, priceImpactPct: 1, routeAvailable: false },
+      { sellPct: 75 as const, rawAmount: '750', expectedOutUsd: 0, priceImpactPct: 1, routeAvailable: false },
+      { sellPct: 100 as const, rawAmount: '1000', expectedOutUsd: 0, priceImpactPct: 1, routeAvailable: false },
+    ];
+
+    // 90% lies between trapped 75% and 100% -> must remain trapped with $0 cash
+    const sim90 = simulateWhatIfExit(token, 90, partialCurve);
+    expect(sim90.isTrapped).toBe(true);
+    expect(sim90.expectedCashUsd).toBe(0);
+
+    // 5% is below smallest curve point (10%) -> extrapolates half of 10% impact (0.1), not flat 0.2
+    const sim5 = simulateWhatIfExit(token, 5, partialCurve);
+    expect(sim5.isTrapped).toBe(false);
+    expect(sim5.priceImpactPct).toBeCloseTo(0.1, 3);
+    expect(sim5.expectedCashUsd).toBeGreaterThan(200);
+
+    // isTokenDrained works on both TokenExitBreakdown and PoolDrainSummary
+    expect(isTokenDrained({ isDrained: true })).toBe(true);
+    expect(isTokenDrained({ status: 'Liquidity Drained' })).toBe(true);
+    expect(isTokenDrained({ drainSeverity: 'CRITICAL' })).toBe(true);
+    expect(isTokenDrained({ primaryPool: { isDrained: true } })).toBe(true);
+    expect(isTokenDrained({ isDrained: false, status: 'Healthy' })).toBe(false);
+
+    // summarySentence has no trailing ". ." when totalLossUsd >= 1 but sub-components <= 1
+    const smallLossPortfolio = makePortfolio([
+      makeToken({
+        paperValueUsd: 100,
+        realExitValueUsd: 98.5,
+        lossUsd: 0.75,
+        haircutPct: 1.5,
+        priceImpactPct: 0.015,
+        status: 'LIQUID',
+        statusLabel: 'Liquid',
+        primaryPool: undefined,
+      }),
+      makeToken({
+        mint: 'TrappedSmallMint',
+        symbol: 'SMAL',
+        paperValueUsd: 0.75,
+        realExitValueUsd: 0,
+        lossUsd: 0.75,
+        haircutPct: 100,
+        priceImpactPct: 1,
+        routeFound: false,
+        status: 'ILLIQUID_TRAPPED',
+        statusLabel: 'Trapped / No Route',
+        primaryPool: undefined,
+      }),
+    ]);
+    const insights = computePortfolioInsights(smallLossPortfolio);
+    expect(insights.summarySentence).not.toContain('. .');
   });
 });

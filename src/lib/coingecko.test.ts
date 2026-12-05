@@ -608,4 +608,92 @@ describe('coingecko Drain Radar', () => {
     expect(disc.pools[0].decimals).toBe(9);
     expect(disc.pools[0].dex).toBe('PumpSwap');
   });
+
+  it('parses numeric-string timestamps, skips missing timestamps, and evaluates net LP outflow on rebalances', async () => {
+    const { cache } = createMemoryRedis();
+    const now = Date.parse('2026-12-02T12:00:00Z');
+    const oldUnixSec = String(Math.floor(Date.parse('2026-06-01T00:00:00Z') / 1000));
+    const recentUnixSec = String(Math.floor(Date.parse('2026-12-02T11:00:00Z') / 1000));
+
+    const mockFetch = async () =>
+      new Response(
+        JSON.stringify({
+          data: [
+            // 6-month-old numeric-string timestamp must be filtered out
+            {
+              attributes: {
+                tx_hash: 'txOldRemove',
+                kind: 'remove',
+                volume_in_usd: '50000',
+                block_timestamp: oldUnixSec,
+              },
+            },
+            // Missing timestamp must be skipped
+            {
+              attributes: {
+                tx_hash: 'txMissingTs',
+                kind: 'remove',
+                volume_in_usd: '50000',
+              },
+            },
+            // LP rebalance: removed $10k, re-added $12k => net +$2k => Healthy
+            {
+              attributes: {
+                tx_hash: 'txRebalanceRemove',
+                kind: 'remove',
+                volume_in_usd: '10000',
+                block_timestamp: recentUnixSec,
+              },
+            },
+            {
+              attributes: {
+                tx_hash: 'txRebalanceAdd',
+                kind: 'add',
+                volume_in_usd: '12000',
+                block_timestamp: recentUnixSec,
+              },
+            },
+          ],
+        }),
+        { status: 200 },
+      );
+
+    const res = await assessPoolDrain(
+      {
+        poolAddress: 'RebalancePool1',
+        dex: 'PumpSwap',
+        reserveInUsd: 40_000,
+        volume24hUsd: 80_000,
+      },
+      { apiKey: 'cg-key', cache, fetchFn: mockFetch, nowMs: () => now },
+    );
+    expect(res.events).toHaveLength(2);
+    expect(res.isDrained).toBe(false);
+    expect(res.status).toBe('Healthy');
+  });
+
+  it('leaves TokenMetadataInfo.decimals undefined when omitted so SOL_MINT retains 9 decimals', async () => {
+    const { cache } = createMemoryRedis();
+    const mockFetch = async () =>
+      new Response(
+        JSON.stringify({
+          data: {
+            attributes: {
+              address: 'So11111111111111111111111111111111111111112',
+              symbol: 'SOL',
+              name: 'Solana',
+              decimals: null,
+              price_usd: '180',
+            },
+          },
+        }),
+        { status: 200 },
+      );
+
+    const meta = await fetchTokenMetadata(
+      'So11111111111111111111111111111111111111112',
+      { apiKey: 'cg-key', cache, fetchFn: mockFetch },
+    );
+    expect(meta.metadata?.decimals).toBeUndefined();
+  });
 });

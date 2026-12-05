@@ -115,7 +115,7 @@ export async function runLivePortfolioScan(
   );
 
   const pricingStart = Date.now();
-  const spotBatch = await fetchTokenSpotPrices(mintsToPrice);
+  const spotBatch = await fetchTokenSpotPrices(mintsToPrice, { forceRefresh });
   const pricingDurationMs = Math.max(1, Date.now() - pricingStart);
 
   const nativeSolToken = discovered.find((token) => token.mint === SOL_MINT);
@@ -149,8 +149,8 @@ export async function runLivePortfolioScan(
       ]
     >(nonQuoteTokens, POOL_CONCURRENCY, async (token) => {
       const [poolRes, infoRes] = await Promise.all([
-        fetchTokenPools(token.mint),
-        fetchTokenInfo(token.mint),
+        fetchTokenPools(token.mint, { forceRefresh }),
+        fetchTokenInfo(token.mint, { forceRefresh }),
       ]);
       const topPool = poolRes.pools[0];
       if (!topPool) {
@@ -287,7 +287,9 @@ export async function runLivePortfolioScan(
         durationMs: routingDurationMs,
         count: routedCount,
         detail: `${routedCount}/${quotableTokens.length} liquid exit route${quotableTokens.length === 1 ? '' : 's'}`,
-        status: quotes.some((q) => q.degradedRateLimit) ? 'degraded' : 'ok',
+        status: quotes.some((q) => Boolean(q.degradedRateLimit || q.degradedError))
+          ? 'degraded'
+          : 'ok',
       },
       {
         id: 'drain',
@@ -334,6 +336,10 @@ export async function getPortfolioExitValue(
     cacheKey: portfolioKey(walletAddress),
     ttlSeconds: CACHE_TTLS.portfolio,
     forceRefresh,
+    shouldCache: (result) =>
+      !result.scanTrace?.stages.some(
+        (stage) => stage.id === 'routing' && stage.status === 'degraded',
+      ),
     fetcher: async () => {
       if (!env.HELIUS_API_KEY) {
         const demoFallback = getDemoPortfolioFallback(walletAddress);

@@ -1,6 +1,10 @@
 import { describe, expect, it, mock } from 'bun:test';
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import { LiquidityEventTimeline } from '@/components/ui/DrainRadarCharts';
+import {
+  LiquidityEventTimeline,
+  OhlcvSparkline,
+} from '@/components/ui/DrainRadarCharts';
+import { ExitImpactCurveChart } from '@/components/ui/ExitCurveChart';
 import { PortfolioValueFlow } from '@/components/ui/PortfolioValueFlow';
 import { ScanPipelineTracker } from '@/components/ui/ScanPipelineTracker';
 import { SwapRouteDiagram } from '@/components/ui/SwapRouteDiagram';
@@ -408,5 +412,113 @@ describe('Visual Tracing Components', () => {
 
     const grid4 = screen.getByTestId('exit-risk-factors-grid');
     expect(grid4.className).toContain('lg:grid-cols-4');
+  });
+
+  it('does not show -$0 or No LP drain on reserve_delta drained pools and shows Unknown for unknown pool status in TokenTracePanel', () => {
+    const reserveDeltaToken: TokenExitBreakdown = {
+      ...SAMPLE_TOKEN,
+      primaryPool: {
+        ...SAMPLE_TOKEN.primaryPool!,
+        status: 'Liquidity Drained',
+        isDrained: true,
+        drainSeverity: 'CRITICAL',
+        recentRemoveUsd: 0,
+        detectionMethod: 'reserve_delta',
+        reserveDropPct: 52.3,
+      },
+    };
+
+    const { rerender } = render(
+      <TokenTracePanel
+        token={reserveDeltaToken}
+        initialTab="math"
+        onClose={() => {}}
+      />,
+    );
+
+    const mathTab = screen.getByTestId('trace-tab-math');
+    expect(mathTab.textContent).not.toContain('-$0');
+    expect(mathTab.textContent).toContain('52.3%');
+
+    rerender(
+      <TokenTracePanel
+        key="pool-reserve-delta"
+        token={reserveDeltaToken}
+        initialTab="pool"
+        onClose={() => {}}
+      />,
+    );
+    const poolTab = screen.getByTestId('trace-tab-pool');
+    expect(poolTab.textContent).toContain('Reserve drop (no LP feed)');
+    expect(poolTab.textContent).not.toContain('No LP drain');
+
+    const unknownPoolToken: TokenExitBreakdown = {
+      ...SAMPLE_TOKEN,
+      primaryPool: {
+        ...SAMPLE_TOKEN.primaryPool!,
+        status: 'Unknown',
+        isDrained: false,
+        drainSeverity: 'NONE',
+        detectionMethod: 'none',
+      },
+    };
+    rerender(
+      <TokenTracePanel
+        key="pool-unknown"
+        token={unknownPoolToken}
+        initialTab="pool"
+        onClose={() => {}}
+      />,
+    );
+    expect(screen.getByTestId('trace-tab-pool').textContent).toContain(
+      'Drain Status: Unknown',
+    );
+    expect(screen.getByTestId('trace-tab-pool').textContent).not.toContain(
+      'Pool Healthy',
+    );
+  });
+
+  it('formats micro-cap prices without collapsing to $0.000000 and sorts unsorted OHLCV candles chronologically', () => {
+    render(
+      <OhlcvSparkline
+        candles={[
+          // Deliberately newest-first to verify chronological sorting
+          { timestamp: 2000, open: 0.0000004, high: 0.0000005, low: 0.0000003, close: 0.0000004, volumeUsd: 1000 },
+          { timestamp: 1000, open: 0.0000002, high: 0.0000003, low: 0.0000002, close: 0.0000002, volumeUsd: 1000 },
+        ]}
+      />,
+    );
+
+    const spark = screen.getByTestId('drain-ohlcv-sparkline');
+    expect(spark.textContent).not.toContain('$0.000000');
+    // Chronological: 0.0000002 -> 0.0000004 is +100.0%, NOT -50.0%
+    expect(spark.textContent).toContain('+100.0%');
+  });
+
+  it('plots ExitImpactCurveChart X-axis proportionally to sellPct', () => {
+    render(
+      <ExitImpactCurveChart
+        selectedSplits={4}
+        paperValueUsd={10000}
+        curve={[
+          { sellPct: 10, rawAmount: '10', expectedOutUsd: 950, priceImpactPct: 0.05, routeAvailable: true },
+          { sellPct: 25, rawAmount: '25', expectedOutUsd: 2200, priceImpactPct: 0.12, routeAvailable: true },
+          { sellPct: 50, rawAmount: '50', expectedOutUsd: 4000, priceImpactPct: 0.2, routeAvailable: true },
+          { sellPct: 75, rawAmount: '75', expectedOutUsd: 5250, priceImpactPct: 0.3, routeAvailable: true },
+          { sellPct: 100, rawAmount: '100', expectedOutUsd: 6000, priceImpactPct: 0.4, routeAvailable: true },
+        ]}
+      />,
+    );
+
+    const chart = screen.getByTestId('exit-impact-curve');
+    const circles = Array.from(chart.querySelectorAll('circle')).filter(
+      (c) => c.getAttribute('fill') !== 'none',
+    );
+    expect(circles).toHaveLength(5);
+    const xs = circles.map((c) => Number(c.getAttribute('cx')));
+    const gap10to25 = xs[1] - xs[0];
+    const gap25to50 = xs[2] - xs[1];
+    // 15pp gap must be strictly narrower than 25pp gap (ratio 15/25 = 0.6)
+    expect(gap10to25).toBeLessThan(gap25to50 * 0.7);
   });
 });

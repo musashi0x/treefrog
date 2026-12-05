@@ -96,6 +96,16 @@ export function TokenTracePanel({
       return 'Jupiter Swap V2 could not find an exit route under 95% price impact, meaning selling this bag would destroy nearly all value.';
     }
     if (token.primaryPool?.isDrained) {
+      if (
+        token.primaryPool.detectionMethod === 'reserve_delta' ||
+        token.primaryPool.recentRemoveUsd <= 0
+      ) {
+        const dropText =
+          token.primaryPool.reserveDropPct !== undefined
+            ? ` (${token.primaryPool.reserveDropPct.toFixed(1)}% drop)`
+            : '';
+        return `Pool USD reserve fell sharply${dropText} on ${token.primaryPool.dex} (may include token price drop), leaving thin depth for your exit.`;
+      }
       return `Large liquidity removals (-${formatUsdValue(token.primaryPool.recentRemoveUsd)}) drained the ${token.primaryPool.dex} pool, leaving thin reserves for your exit.`;
     }
     if (token.primaryPool?.isPriceCollapsed) {
@@ -162,7 +172,9 @@ export function TokenTracePanel({
   const buyPct24h =
     totalTxns24h > 0 ? Math.round((buys24h / totalTxns24h) * 100) : 50;
   const fdvUsd = matchingDrain?.fdvUsd ?? activePool?.fdvUsd;
-  const reserveDropPct = matchingDrain?.reserveDropPct;
+  const reserveDropPct =
+    matchingDrain?.reserveDropPct ?? activePool?.reserveDropPct;
+  const poolStatus = matchingDrain?.status ?? activePool?.status;
   const turnoverRatio =
     activeReserve > 0 && activeVolume > 0 ? activeVolume / activeReserve : null;
   const bagTier =
@@ -440,6 +452,10 @@ export function TokenTracePanel({
                       <AlertTriangle className="h-3 w-3" aria-hidden="true" />
                       Watch Liquidity
                     </span>
+                  ) : poolStatus === 'Unknown' ? (
+                    <span className="inline-flex items-center gap-1 rounded-md border border-border bg-surface-2 px-2 py-0.5 text-[11px] font-medium text-fg-muted">
+                      Drain Status: Unknown
+                    </span>
                   ) : (
                     <span className="inline-flex items-center gap-1 rounded-md border border-gain/35 bg-gain/10 px-2 py-0.5 text-[11px] font-semibold text-gain">
                       <ShieldCheck className="h-3 w-3" aria-hidden="true" />
@@ -590,7 +606,11 @@ export function TokenTracePanel({
                   <span className="mt-1 block text-[11px] text-fg-muted">
                     {removeCount > 0
                       ? `${removeCount} removal${removeCount === 1 ? '' : 's'} · ${activeMethodLabel}`
-                      : `No LP drain · ${activeMethodLabel}`}
+                      : removeUsd > 0
+                        ? `Recent removals · ${activeMethodLabel}`
+                        : isPoolDrained && activeMethod === 'reserve_delta'
+                          ? `Reserve drop (no LP feed) · ${activeMethodLabel}`
+                          : `No LP drain · ${activeMethodLabel}`}
                   </span>
                 </div>
               </div>

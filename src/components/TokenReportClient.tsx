@@ -579,11 +579,11 @@ export function TokenReportClient({
               </div>
 
               {/* Verdict Headline */}
-              {smartSplit.timeRisk ? (
+              {smartSplit.timeRisk || trapped ? (
                 <div
                   data-testid="token-report-verdict"
                   className={`mt-4 rounded-lg border p-4 text-xs ${
-                    smartSplit.timeRisk.verdict === 'EXIT_NOW' || trapped
+                    smartSplit.timeRisk?.verdict === 'EXIT_NOW' || trapped
                       ? 'border-loss/40 bg-loss/10'
                       : 'border-accent/35 bg-accent/10'
                   }`}
@@ -592,9 +592,9 @@ export function TokenReportClient({
                     <span className="font-display text-sm font-bold text-fg">
                       {trapped
                         ? `${TERMS.TRAPPED} — $0 Real Exit`
-                        : smartSplit.timeRisk.verdict === 'EXIT_NOW'
+                        : smartSplit.timeRisk?.verdict === 'EXIT_NOW'
                           ? 'Verdict: Exit Now Recommended'
-                          : smartSplit.timeRisk.verdict === 'SPLIT_4X'
+                          : smartSplit.timeRisk?.verdict === 'SPLIT_4X'
                             ? 'Verdict: Split 4x Recommended'
                             : 'Verdict: Split 10x Recommended'}
                     </span>
@@ -605,7 +605,7 @@ export function TokenReportClient({
                   <p className="mt-1.5 text-sm text-fg">
                     {trapped
                       ? `Selling ${formatUsd(positionUsd)} of ${token.symbol} fails (>95% price impact or no viable route).`
-                      : smartSplit.timeRisk.reason}
+                      : smartSplit.timeRisk?.reason}
                   </p>
                 </div>
               ) : null}
@@ -913,6 +913,7 @@ export function TokenReportClient({
         open={drawerOpen}
         onOpenChange={setDrawerOpen}
         onClose={() => setDrawerOpen(false)}
+        isSimulatedPosition
       />
     </main>
   );

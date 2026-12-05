@@ -7,6 +7,7 @@ import {
   lockKey,
   poolBaselineKey,
   portfolioKey,
+  smartSplitKey,
   spotPriceKey,
   tokenPoolsKey,
   type RedisLikeClient,
@@ -302,5 +303,61 @@ describe('redis graceful degradation', () => {
     expect(second.cacheHit).toBe(true);
     expect(second.degradedCache).toBe(true);
     expect(fetchCount).toBe(1);
+
+    // del() must also evict from memoryFallback
+    await memClient.del(portfolioKey('WalletMemFallback'));
+    const afterDel = await memClient.get(portfolioKey('WalletMemFallback'));
+    expect(afterDel).toBeNull();
+  });
+
+  it('supports smartSplitKey variant suffix and avoids stale cache on forceRefresh lock contention', async () => {
+    expect(smartSplitKey('MintA', '100')).toBe('exit:smart-split:v1:MintA:100');
+    expect(smartSplitKey('MintA', '100', 'drained-1')).toBe(
+      'exit:smart-split:v1:MintA:100:drained-1',
+    );
+
+    const { client, store } = createMockRedis();
+    const cache = new RedisCacheClient(client);
+    const key = portfolioKey('WalletForceRefresh');
+    store.set(key, { value: { version: 'stale' } });
+    // Simulate another isolate holding the distributed lock
+    store.set(lockKey(key), { value: 'other-isolate-token' });
+
+    const res = await cache.withSingleFlight({
+      cacheKey: key,
+      ttlSeconds: CACHE_TTLS.portfolio,
+      forceRefresh: true,
+      fetcher: async () => ({ version: 'fresh' }),
+    });
+    expect(res.value).toEqual({ version: 'fresh' });
+    expect(res.cacheHit).toBe(false);
+
+    // shouldCache returning false must skip caching degraded results
+    const degradedKey = portfolioKey('WalletDegradedRouting');
+    let degradedCalls = 0;
+    const firstDegraded = await cache.withSingleFlight({
+      cacheKey: degradedKey,
+      ttlSeconds: CACHE_TTLS.portfolio,
+      shouldCache: (val: { routingStatus: string }) => val.routingStatus !== 'degraded',
+      fetcher: async () => {
+        degradedCalls += 1;
+        return { routingStatus: 'degraded' };
+      },
+    });
+    expect(firstDegraded.cacheHit).toBe(false);
+    expect(store.has(degradedKey)).toBe(false);
+
+    const secondDegraded = await cache.withSingleFlight({
+      cacheKey: degradedKey,
+      ttlSeconds: CACHE_TTLS.portfolio,
+      shouldCache: (val: { routingStatus: string }) => val.routingStatus !== 'degraded',
+      fetcher: async () => {
+        degradedCalls += 1;
+        return { routingStatus: 'ok' };
+      },
+    });
+    expect(degradedCalls).toBe(2);
+    expect(secondDegraded.value).toEqual({ routingStatus: 'ok' });
+    expect(store.has(degradedKey)).toBe(true);
   });
 });

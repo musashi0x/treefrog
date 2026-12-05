@@ -7,12 +7,14 @@ import {
   computeExitRiskAssessment,
   computeFractionRawAmount,
   computeLiquidityHaircutPct,
+  computeOhlcvRiskParams,
   computePaperValueUsd,
   computeSmartSplitIntervalMinutes,
   computeSplitChunkRawAmount,
   isTrappedExit,
   sortTokensByLossDesc,
   toPoolDrainSummary,
+  usdToRawBalance,
   valuateTokenExit,
 } from './exit-math';
 import { SOL_MINT, USDC_MINT, type TokenExitBreakdown } from './types';
@@ -595,5 +597,155 @@ describe('exit-math Smart Split formulas', () => {
     expect(split10.recommendedSplits).toBe(10);
     expect(split10.timeRisk?.verdict).toBe('SPLIT_10X');
     expect(split10.options[2].netSavingsUsdVsSingle ?? 0).toBeGreaterThan(0);
+  });
+
+  it('clamps negative haircutPct to 0 and prevents unpriced/stale-spot tokens from erasing real losses', () => {
+    expect(computeLiquidityHaircutPct(1000, 1150)).toBe(0);
+
+    // 4-decimal vs 2-decimal consistency: Paper $10.00 & Real $10.00 => Loss $0
+    const tinySpread = valuateTokenExit({
+      mint: 'TinySpreadMint',
+      symbol: 'TINY',
+      name: 'Tiny',
+      tokenProgram: 'spl-token',
+      decimals: 6,
+      rawBalance: '10004000',
+      uiBalance: 10.004,
+      spotPriceUsd: 1,
+      quote: { routeFound: true, outUsd: 9.996, priceImpactPct: 0.0008 },
+    });
+    expect(tinySpread.paperValueUsd).toBe(10);
+    expect(tinySpread.realExitValueUsd).toBe(10);
+    expect(tinySpread.lossUsd).toBe(0);
+
+    // Unpriced token ($0 paper, $500 real) must not erase a $1000 trapped token's loss
+    const trapped = valuateTokenExit({
+      mint: 'TrappedMint',
+      symbol: 'TRAP',
+      name: 'Trap',
+      tokenProgram: 'spl-token',
+      decimals: 6,
+      rawBalance: '1000000000',
+      uiBalance: 1000,
+      spotPriceUsd: 1,
+      quote: { routeFound: false, outUsd: 0, priceImpactPct: 1 },
+    });
+    const unpriced = valuateTokenExit({
+      mint: 'UnpricedMint',
+      symbol: 'UNP',
+      name: 'Unpriced',
+      tokenProgram: 'spl-token',
+      decimals: 6,
+      rawBalance: '500000000',
+      uiBalance: 500,
+      spotPriceUsd: 0,
+      quote: { routeFound: true, outUsd: 500, priceImpactPct: 0.01 },
+    });
+    const agg = aggregatePortfolioExitValue({
+      walletAddress: 'WalletAccuracy1',
+      tokens: [trapped, unpriced],
+      totalFungibleTokensFound: 2,
+    });
+    expect(agg.totalPaperValueUsd).toBe(1000);
+    expect(agg.totalRealExitValueUsd).toBe(500);
+    expect(agg.totalLossUsd).toBe(1000);
+    expect(agg.liquidityHaircutPct).toBe(100);
+  });
+
+  it('handles NaN decimals, microcap 53-bit overflow, and low-decimal parity in usdToRawBalance', () => {
+    const nanDec = usdToRawBalance(100, 1, Number.NaN);
+    expect(nanDec.rawBalance).toBe('100000000');
+
+    const micro = usdToRawBalance(25_000, 1e-8, 6);
+    expect(micro.rawBalance).toBe('2500000000000000000');
+
+    const zeroDec = usdToRawBalance(100, 150, 0);
+    expect(zeroDec.rawBalance).toBe('1');
+    expect(zeroDec.uiBalance).toBe(1);
+  });
+
+  it('avoids double-rounding drift in Smart Split Time-Risk and emits trapped reason when all options are trapped', () => {
+    const noDrift = buildSmartSplitResponse({
+      inputMint: 'DriftFreeMint',
+      rawBalance: '1000000000',
+      decimals: 6,
+      spotPriceUsd: 0.01,
+      volume24hUsd: 50_000,
+      priceChange24hPct: 5,
+      quotes: [
+        { splits: 1, routeFound: true, perChunkOutUsd: 9.5, priceImpactPct: 0.05 },
+        { splits: 4, routeFound: true, perChunkOutUsd: 2.501, priceImpactPct: 0.02 },
+        { splits: 10, routeFound: true, perChunkOutUsd: 1.004, priceImpactPct: 0.01 },
+      ],
+    });
+    const opt10 = noDrift.options[2];
+    expect(opt10.totalExpectedOutUsd).toBe(10.04);
+    expect(opt10.netExpectedOutUsd).toBe(10.04);
+    expect(opt10.timeRiskCostUsd).toBe(0);
+
+    const allTrapped = buildSmartSplitResponse({
+      inputMint: 'AllTrappedMint',
+      rawBalance: '1000000000',
+      decimals: 6,
+      spotPriceUsd: 1,
+      volume24hUsd: 0,
+      isDrained: true,
+      quotes: [
+        { splits: 1, routeFound: false, perChunkOutUsd: 0, priceImpactPct: 1 },
+        { splits: 4, routeFound: false, perChunkOutUsd: 0, priceImpactPct: 1 },
+        { splits: 10, routeFound: false, perChunkOutUsd: 0, priceImpactPct: 1 },
+      ],
+    });
+    expect(allTrapped.timeRisk?.reason).toContain('No viable exit route');
+  });
+
+  it('enforces CRITICAL risk floor for trapped tokens without CoinGecko metadata and aligns 0.1 impact boundary', () => {
+    const trappedNoMeta = computeExitRiskAssessment({
+      status: 'ILLIQUID_TRAPPED',
+      routeFound: false,
+      priceImpactPct: 1,
+    });
+    expect(trappedNoMeta.score).toBeGreaterThanOrEqual(65);
+    expect(trappedNoMeta.level).toBe('CRITICAL');
+
+    const exactTenPct = computeExitRiskAssessment({
+      status: 'HIGH_IMPACT',
+      routeFound: true,
+      priceImpactPct: 0.1,
+    });
+    const depth = exactTenPct.factors.find((f) => f.id === 'liquidity_depth');
+    expect(depth?.points).toBe(8);
+    expect(depth?.detail).toContain('10.0%');
+  });
+
+  it('uses single-side reserve (reserve/2) for AMM fallback and normalizes OHLCV 24h span & gaps', () => {
+    const pts = computeAmmImpactCurvePoints({
+      paperValueUsd: 5000,
+      realExitValueUsd: 5000,
+      priceImpactPct: 0,
+      reserveInUsd: 10_000,
+      routeFound: true,
+    });
+    expect(pts[4].impactPct).toBeCloseTo(0.5, 3);
+
+    const baseTs = Date.parse('2026-12-01T00:00:00Z');
+    const candles = Array.from({ length: 24 }, (_, i) => ({
+      timestamp: baseTs + i * 3_600_000,
+      open: 1 - (i * 0.48) / 24,
+      high: 1,
+      low: 0.5,
+      close: 1 - ((i + 1) * 0.48) / 24,
+      volumeUsd: 1000,
+    }));
+    const risk = computeOhlcvRiskParams({ ohlcv24h: candles });
+    expect(risk.hourlyDrift).toBeCloseTo(-0.02, 4);
+
+    const gapped = computeOhlcvRiskParams({
+      ohlcv24h: [
+        { timestamp: baseTs, open: 1, high: 1, low: 1, close: 1, volumeUsd: 100 },
+        { timestamp: baseTs + 4 * 3_600_000, open: 1, high: 1.2, low: 1, close: 1.2, volumeUsd: 100 },
+      ],
+    });
+    expect(gapped.hourlyVolatility).toBeCloseTo(0.1, 4);
   });
 });

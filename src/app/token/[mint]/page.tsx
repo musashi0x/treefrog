@@ -33,13 +33,18 @@ export async function generateMetadata({
   const path = buildTokenPath(mint, sizeUsd);
   const ogUrl = `/api/og?mint=${encodeURIComponent(mint)}&size=${sizeUsd}`;
 
+  const title = `Token Exit Report ${shortMint} ($${sizeUsd.toLocaleString()})`;
+  const description = `Simulated $${sizeUsd.toLocaleString()} exit value, CoinGecko Exit Risk score, and Smart Split analysis for Solana token ${shortMint}.`;
+
   return {
-    title: `Token Exit Report ${shortMint} ($${sizeUsd.toLocaleString()})`,
-    description: `Simulated $${sizeUsd.toLocaleString()} exit value, CoinGecko Exit Risk score, and Smart Split analysis for Solana token ${shortMint}.`,
+    title,
+    description,
     alternates: {
       canonical: path,
     },
     openGraph: {
+      title: `${title} · Treefrog`,
+      description,
       url: path,
       images: [
         {
@@ -52,6 +57,8 @@ export async function generateMetadata({
     },
     twitter: {
       card: 'summary_large_image',
+      title: `${title} · Treefrog`,
+      description,
       images: [ogUrl],
     },
   };

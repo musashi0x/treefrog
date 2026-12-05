@@ -60,6 +60,7 @@ export function DashboardClient({
   const [recentWallets, setRecentWallets] = useState<RecentWalletEntry[]>([]);
 
   const scanAbortRef = useRef<AbortController | null>(null);
+  const drainAbortRef = useRef<AbortController | null>(null);
   const scanWalletRef = useRef<
     (address: string, forceRefresh?: boolean) => Promise<void>
   >(async () => {});
@@ -86,6 +87,7 @@ export function DashboardClient({
       if (!trimmed) return;
 
       scanAbortRef.current?.abort();
+      drainAbortRef.current?.abort();
       const controller = new AbortController();
       scanAbortRef.current = controller;
 
@@ -205,6 +207,7 @@ export function DashboardClient({
 
     return () => {
       controller.abort();
+      drainAbortRef.current?.abort();
     };
   }, [scanWallet, walletAddress, toast, recordScannedWallet]);
 
@@ -239,15 +242,19 @@ export function DashboardClient({
   );
 
   const handleInspectDrain = useCallback(
-    async (token: TokenExitBreakdown, pool: PoolDrainSummary) => {
+    async (_token: TokenExitBreakdown, pool: PoolDrainSummary) => {
+      drainAbortRef.current?.abort();
+      const controller = new AbortController();
+      drainAbortRef.current = controller;
+
       setInspectingPoolAddress(pool.poolAddress);
       try {
         const params = new URLSearchParams({
           dex: pool.dex,
-          tokenAddress: token.mint,
         });
         const res = await fetch(
           `/api/pools/${encodeURIComponent(pool.poolAddress)}/drain-radar?${params.toString()}`,
+          { signal: controller.signal },
         );
         if (!res.ok) {
           const errBody = (await res
@@ -259,8 +266,10 @@ export function DashboardClient({
           );
         }
         const data = (await res.json()) as DrainRadarResponse;
+        if (controller.signal.aborted) return;
         setDrainInspection(data);
       } catch (err: unknown) {
+        if (controller.signal.aborted) return;
         const message =
           err instanceof Error ? err.message : 'Unable to fetch drain radar.';
         toast({
@@ -269,7 +278,9 @@ export function DashboardClient({
           description: message,
         });
       } finally {
-        setInspectingPoolAddress(null);
+        if (!controller.signal.aborted) {
+          setInspectingPoolAddress(null);
+        }
       }
     },
     [toast],
@@ -293,8 +304,13 @@ export function DashboardClient({
       }
 
       if (typeof document !== 'undefined') {
-        const rowEl = document.getElementById(`token-row-${mint}`);
-        rowEl?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        const candidates = [
+          document.getElementById(`token-row-${mint}`),
+          document.getElementById(`token-card-${mint}`),
+        ].filter((el): el is HTMLElement => el !== null);
+        const visibleTarget =
+          candidates.find((el) => el.offsetParent !== null) ?? candidates[0];
+        visibleTarget?.scrollIntoView({ behavior: 'smooth', block: 'center' });
       }
 
       if (action === 'drain' && token.primaryPool) {

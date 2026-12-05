@@ -46,15 +46,6 @@ export async function GET(
   }
 
   const searchParams = request.nextUrl.searchParams;
-  const tokenAddress = searchParams.get('tokenAddress')?.trim();
-  if (tokenAddress && !isValidSolanaAddress(tokenAddress)) {
-    const errBody: ApiErrorResponse = {
-      error: 'Invalid tokenAddress query parameter (expected Base58 public key).',
-      code: 'INVALID_TOKEN_ADDRESS',
-    };
-    return NextResponse.json(errBody, { status: 400 });
-  }
-
   const dex = searchParams.get('dex')?.trim() || undefined;
   const forceRefreshParam = searchParams.get('forceRefresh');
   const forceRefresh =
@@ -65,68 +56,79 @@ export async function GET(
   const env = getEnv(process.env);
   const cache = getRedisCache();
 
-  if (!env.COINGECKO_API_KEY) {
-    if (!forceRefresh) {
-      const cached = await cache.getWithStatus<DrainRadarResponse>(
-        drainRadarKey(poolAddress),
-      );
-      if (cached.value) {
-        return NextResponse.json(
-          {
-            ...cached.value,
-            cacheHit: true,
-          } satisfies DrainRadarResponse,
-          { status: 200 },
+  try {
+    if (!env.COINGECKO_API_KEY) {
+      if (!forceRefresh) {
+        const cached = await cache.getWithStatus<DrainRadarResponse>(
+          drainRadarKey(poolAddress),
         );
+        if (cached.value) {
+          return NextResponse.json(
+            {
+              ...cached.value,
+              cacheHit: true,
+            } satisfies DrainRadarResponse,
+            { status: 200 },
+          );
+        }
+      }
+
+      const demoFallback = getDemoDrainRadarFallback(poolAddress);
+      if (demoFallback) {
+        await cache.setWithStatus(
+          drainRadarKey(poolAddress),
+          demoFallback,
+          CACHE_TTLS.drain,
+        );
+        return NextResponse.json(demoFallback, { status: 200 });
       }
     }
 
-    const demoFallback = getDemoDrainRadarFallback(poolAddress);
-    if (demoFallback) {
-      await cache.setWithStatus(
-        drainRadarKey(poolAddress),
-        demoFallback,
-        CACHE_TTLS.drain,
-      );
-      return NextResponse.json(demoFallback, { status: 200 });
+    const [assessment, ohlcv] = await Promise.all([
+      assessPoolDrain({
+        poolAddress,
+        dex,
+        reserveInUsd,
+        volume24hUsd,
+        forceRefresh,
+      }),
+      fetchPoolOhlcv24h(poolAddress, { forceRefresh }),
+    ]);
+
+    if (assessment.degraded && assessment.status === 'Unknown') {
+      const demoFallback = getDemoDrainRadarFallback(poolAddress);
+      if (demoFallback) {
+        await cache.setWithStatus(
+          drainRadarKey(poolAddress),
+          demoFallback,
+          CACHE_TTLS.drain,
+        );
+        return NextResponse.json(demoFallback, { status: 200 });
+      }
     }
+
+    const priceCollapse = assessPriceCollapse({
+      priceChange24hPct: assessment.priceChange24hPct,
+      ohlcv24h: ohlcv.candles,
+    });
+
+    return NextResponse.json(
+      {
+        ...assessment,
+        ...priceCollapse,
+        dataSource: assessment.dataSource ?? 'live',
+        ...(ohlcv.candles.length > 0 ? { ohlcv24h: ohlcv.candles } : {}),
+      } satisfies DrainRadarResponse,
+      { status: 200 },
+    );
+  } catch (error) {
+    const errBody: ApiErrorResponse = {
+      error:
+        error instanceof Error
+          ? error.message
+          : 'Upstream error while evaluating pool Drain Radar.',
+      code: 'UPSTREAM_ERROR',
+    };
+    return NextResponse.json(errBody, { status: 502 });
   }
-
-  const [assessment, ohlcv] = await Promise.all([
-    assessPoolDrain({
-      poolAddress,
-      dex,
-      reserveInUsd,
-      volume24hUsd,
-      forceRefresh,
-    }),
-    fetchPoolOhlcv24h(poolAddress, { forceRefresh }),
-  ]);
-
-  if (assessment.degraded && assessment.status === 'Unknown') {
-    const demoFallback = getDemoDrainRadarFallback(poolAddress);
-    if (demoFallback) {
-      await cache.setWithStatus(
-        drainRadarKey(poolAddress),
-        demoFallback,
-        CACHE_TTLS.drain,
-      );
-      return NextResponse.json(demoFallback, { status: 200 });
-    }
-  }
-
-  const priceCollapse = assessPriceCollapse({
-    priceChange24hPct: assessment.priceChange24hPct,
-    ohlcv24h: ohlcv.candles,
-  });
-
-  return NextResponse.json(
-    {
-      ...assessment,
-      ...priceCollapse,
-      dataSource: assessment.dataSource ?? 'live',
-      ...(ohlcv.candles.length > 0 ? { ohlcv24h: ohlcv.candles } : {}),
-    } satisfies DrainRadarResponse,
-    { status: 200 },
-  );
 }

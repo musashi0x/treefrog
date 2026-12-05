@@ -195,6 +195,12 @@ describe('SmartSplitDrawer', () => {
     expect(screen.getByText('$4,100')).toBeTruthy();
     expect(screen.getByText('$4,850')).toBeTruthy();
     expect(screen.getByText('$5,100')).toBeTruthy();
+    expect(screen.getByTestId('split-option-1x').textContent).toContain(
+      'Now (1 tx)',
+    );
+    expect(screen.getByTestId('split-option-1x').textContent).not.toContain(
+      '0 min (Immediate)',
+    );
     expect(screen.getByText('25 min')).toBeTruthy();
     expect(screen.getByText('10 min')).toBeTruthy();
 
@@ -623,6 +629,98 @@ describe('SmartSplitDrawer', () => {
     expect(verdict.textContent).toContain("Don't split — exit now");
     expect(screen.getByTestId('savings-10x').textContent).toContain(
       'decay > slippage',
+    );
+  });
+
+  it('uses vol risk > slippage for positive-drift non-drained EXIT_NOW and syncs SwapRouteDiagram USD with 1x quote', async () => {
+    globalThis.fetch = (async () =>
+      new Response(
+        JSON.stringify({
+          inputMint: SAMPLE_TOKEN.mint,
+          paperValueUsd: 10000,
+          volume24hUsd: 20000,
+          recommendedSplits: 1,
+          timeRisk: {
+            provider: 'CoinGecko',
+            candlesAnalyzed: 15,
+            hourlyDriftPct: 12.5,
+            hourlyVolatilityPct: 28.4,
+            isDrainedPool: false,
+            verdict: 'EXIT_NOW',
+            reason:
+              "Don't split — exit now: volatility risk over 9h ($1,900) exceeds slippage saved ($1,000).",
+          },
+          options: [
+            {
+              splits: 1,
+              splitPct: 100,
+              chunkRawAmount: '1000000000000',
+              chunkUsdPaper: 10000,
+              perChunkExpectedOutUsd: 4123.45,
+              totalExpectedOutUsd: 4123.45,
+              estimatedPriceImpactPct: 0.5877,
+              intervalMinutes: 0,
+              savingsUsdVsSingle: 0,
+              routeAvailable: true,
+              totalWindowMinutes: 0,
+              timeRiskCostUsd: 0,
+              netExpectedOutUsd: 4123.45,
+              netSavingsUsdVsSingle: 0,
+            },
+            {
+              splits: 4,
+              splitPct: 25,
+              chunkRawAmount: '250000000000',
+              chunkUsdPaper: 2500,
+              perChunkExpectedOutUsd: 1212.5,
+              totalExpectedOutUsd: 4850,
+              estimatedPriceImpactPct: 0.24,
+              intervalMinutes: 60,
+              savingsUsdVsSingle: 726.55,
+              routeAvailable: true,
+              totalWindowMinutes: 180,
+              timeRiskCostUsd: 920,
+              netExpectedOutUsd: 3930,
+              netSavingsUsdVsSingle: -193.45,
+            },
+            {
+              splits: 10,
+              splitPct: 10,
+              chunkRawAmount: '100000000000',
+              chunkUsdPaper: 1000,
+              perChunkExpectedOutUsd: 510,
+              totalExpectedOutUsd: 5100,
+              estimatedPriceImpactPct: 0.12,
+              intervalMinutes: 60,
+              savingsUsdVsSingle: 976.55,
+              routeAvailable: true,
+              totalWindowMinutes: 540,
+              timeRiskCostUsd: 1900,
+              netExpectedOutUsd: 3200,
+              netSavingsUsdVsSingle: -923.45,
+            },
+          ],
+        } satisfies SmartSplitResponse),
+        { status: 200 },
+      )) as unknown as typeof fetch;
+
+    renderWithWallet(
+      <SmartSplitDrawer
+        token={{ ...SAMPLE_TOKEN, realExitValueUsd: 4100 }}
+        mode="smart-split"
+        onClose={() => {}}
+      />,
+    );
+
+    const savings10x = await screen.findByTestId('savings-10x');
+    expect(savings10x.textContent).toContain('vol risk > slippage');
+    expect(savings10x.textContent).not.toContain('decay > slippage');
+
+    expect(screen.getByTestId('split-option-1x').textContent).toContain(
+      '$4,123.45',
+    );
+    expect(screen.getByTestId('swap-route-output-usd').textContent).toBe(
+      '$4,123.45 (USDC)',
     );
   });
 });

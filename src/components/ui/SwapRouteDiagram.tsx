@@ -2,14 +2,71 @@
 
 import { AlertOctagon, ArrowRight, CheckCircle2, ExternalLink, Route } from 'lucide-react';
 import { formatTokenBalance, formatUsdValue } from '@/lib/trace-utils';
-import type { TokenExitBreakdown } from '@/lib/types';
+import type { SwapRouteHop, TokenExitBreakdown } from '@/lib/types';
+
+interface RouteStageVenue {
+  ammKey?: string;
+  dexLabel: string;
+  percent: number;
+}
+
+interface RouteStage {
+  key: string;
+  inputMint: string;
+  outputMint: string;
+  outputSymbol?: string;
+  venues: RouteStageVenue[];
+}
+
+export function groupRouteStages(hops: readonly SwapRouteHop[]): RouteStage[] {
+  const stages: RouteStage[] = [];
+  const stageIndexByKey = new Map<string, number>();
+
+  for (const hop of hops) {
+    const key = `${hop.inputMint}->${hop.outputMint}`;
+    let stageIdx = stageIndexByKey.get(key);
+    if (stageIdx === undefined) {
+      stageIdx = stages.length;
+      stageIndexByKey.set(key, stageIdx);
+      stages.push({
+        key,
+        inputMint: hop.inputMint,
+        outputMint: hop.outputMint,
+        outputSymbol: hop.outputSymbol,
+        venues: [],
+      });
+    }
+
+    const stage = stages[stageIdx];
+    const existingVenue =
+      hop.ammKey !== undefined
+        ? stage.venues.find(
+            (v) => v.ammKey === hop.ammKey && v.dexLabel === hop.dexLabel,
+          )
+        : undefined;
+
+    if (existingVenue) {
+      existingVenue.percent += hop.percent;
+    } else {
+      stage.venues.push({
+        ammKey: hop.ammKey,
+        dexLabel: hop.dexLabel,
+        percent: hop.percent,
+      });
+    }
+  }
+
+  return stages;
+}
 
 export function SwapRouteDiagram({
   token,
   compact = false,
+  displayOutUsd,
 }: {
   token: TokenExitBreakdown;
   compact?: boolean;
+  displayOutUsd?: number;
 }) {
   const trace = token.quoteTrace;
   const isTrapped =
@@ -55,7 +112,14 @@ export function SwapRouteDiagram({
   }
 
   const hops = trace?.hops ?? [];
+  const stages = groupRouteStages(hops);
+  const totalVenues = stages.reduce((sum, s) => sum + s.venues.length, 0);
+  const hasSplitStage = stages.some((s) => s.venues.length > 1);
   const targetSymbol = trace?.outputSymbol ?? 'USDC';
+  const effectiveOutUsd =
+    displayOutUsd !== undefined && Number.isFinite(displayOutUsd)
+      ? displayOutUsd
+      : token.realExitValueUsd;
 
   return (
     <div
@@ -70,8 +134,8 @@ export function SwapRouteDiagram({
           Jupiter Swap V2 Exit Path
         </span>
         <span className="num">
-          {hops.length > 0
-            ? `${hops.length} hop${hops.length === 1 ? '' : 's'}`
+          {stages.length > 0
+            ? `${stages.length} hop${stages.length === 1 ? '' : 's'}${hasSplitStage ? ` · ${totalVenues} venues` : ''}`
             : 'Best routed path'}
         </span>
       </div>
@@ -81,37 +145,81 @@ export function SwapRouteDiagram({
           {formatTokenBalance(token.uiBalance)} {token.symbol}
         </span>
 
-        {hops.length > 0 ? (
-          hops.map((hop, idx) => (
+        {stages.length > 0 ? (
+          stages.map((stage, stageIdx) => (
             <span
-              key={`${hop.dexLabel}-${hop.inputMint}-${hop.outputMint}-${idx}`}
+              key={`${stage.key}-${stageIdx}`}
               className="inline-flex flex-wrap items-center gap-1.5"
             >
               <ArrowRight className="h-3.5 w-3.5 text-fg-subtle" aria-hidden="true" />
-              <span className="inline-flex items-center gap-1 rounded-md border border-accent/40 bg-accent/10 px-2 py-1 text-[11px] font-medium text-accent">
-                <span>{hop.dexLabel}</span>
-                {hop.percent < 100 ? (
-                  <span className="num text-[10px] opacity-80">
-                    ({hop.percent}%)
-                  </span>
-                ) : null}
-                {hop.ammKey ? (
-                  <a
-                    href={`https://solscan.io/account/${encodeURIComponent(hop.ammKey)}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-label={`View ${hop.dexLabel} pool on Solscan`}
-                    className="text-accent/80 hover:text-accent"
-                  >
-                    <ExternalLink className="h-2.5 w-2.5" aria-hidden="true" />
-                  </a>
-                ) : null}
-              </span>
-              {idx < hops.length - 1 ? (
+              {stage.venues.length === 1 ? (
+                (() => {
+                  const venue = stage.venues[0];
+                  const roundedPct = Math.round(venue.percent);
+                  return (
+                    <span className="inline-flex items-center gap-1 rounded-md border border-accent/40 bg-accent/10 px-2 py-1 text-[11px] font-medium text-accent">
+                      <span>{venue.dexLabel}</span>
+                      {roundedPct < 100 ? (
+                        <span className="num text-[10px] opacity-80">
+                          ({roundedPct}%)
+                        </span>
+                      ) : null}
+                      {venue.ammKey ? (
+                        <a
+                          href={`https://solscan.io/account/${encodeURIComponent(venue.ammKey)}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          aria-label={`View ${venue.dexLabel} pool on Solscan`}
+                          className="text-accent/80 hover:text-accent"
+                        >
+                          <ExternalLink className="h-2.5 w-2.5" aria-hidden="true" />
+                        </a>
+                      ) : null}
+                    </span>
+                  );
+                })()
+              ) : (
+                <span
+                  data-testid={`route-split-stage-${stageIdx}`}
+                  className="inline-flex flex-wrap items-center gap-1.5 rounded-md border border-accent/40 bg-accent/10 px-2 py-1 text-[11px] font-medium text-accent"
+                >
+                  {stage.venues.map((venue, vIdx) => (
+                    <span
+                      key={`${venue.dexLabel}-${venue.ammKey ?? vIdx}`}
+                      className="inline-flex items-center gap-1"
+                    >
+                      {vIdx > 0 ? (
+                        <span className="text-accent/60" aria-hidden="true">
+                          ·
+                        </span>
+                      ) : null}
+                      <span>{venue.dexLabel}</span>
+                      <span className="num text-[10px] opacity-85">
+                        {Math.round(venue.percent)}%
+                      </span>
+                      {venue.ammKey ? (
+                        <a
+                          href={`https://solscan.io/account/${encodeURIComponent(venue.ammKey)}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          aria-label={`View ${venue.dexLabel} pool on Solscan`}
+                          className="text-accent/80 hover:text-accent"
+                        >
+                          <ExternalLink className="h-2.5 w-2.5" aria-hidden="true" />
+                        </a>
+                      ) : null}
+                    </span>
+                  ))}
+                </span>
+              )}
+              {stageIdx < stages.length - 1 ? (
                 <>
                   <ArrowRight className="h-3.5 w-3.5 text-fg-subtle" aria-hidden="true" />
-                  <span className="rounded-md border border-border bg-surface-2 px-2 py-1 font-mono text-[11px] text-fg-muted">
-                    {hop.outputSymbol ?? 'SOL'}
+                  <span
+                    data-testid={`route-intermediate-${stageIdx}`}
+                    className="rounded-md border border-border bg-surface-2 px-2 py-1 font-mono text-[11px] text-fg-muted"
+                  >
+                    {stage.outputSymbol ?? 'SOL'}
                   </span>
                 </>
               ) : null}
@@ -129,8 +237,11 @@ export function SwapRouteDiagram({
         )}
 
         <ArrowRight className="h-3.5 w-3.5 text-fg-subtle" aria-hidden="true" />
-        <span className="num rounded-md border border-gain/40 bg-gain/10 px-2 py-1 font-semibold text-gain">
-          {formatUsdValue(token.realExitValueUsd)} ({targetSymbol})
+        <span
+          data-testid="swap-route-output-usd"
+          className="num rounded-md border border-gain/40 bg-gain/10 px-2 py-1 font-semibold text-gain"
+        >
+          {formatUsdValue(effectiveOutUsd)} ({targetSymbol})
         </span>
       </div>
     </div>

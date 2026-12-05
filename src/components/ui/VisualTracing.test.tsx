@@ -199,11 +199,70 @@ describe('Visual Tracing Components', () => {
     expect(screen.getByTestId('trace-tab-pool').textContent).toContain('PumpSwap');
   });
 
-  it('renders SwapRouteDiagram for multi-hop, USDC direct, and trapped tokens', () => {
+  it('renders SwapRouteDiagram for multi-hop, parallel split stages, displayOutUsd, and trapped tokens', () => {
     const { rerender } = render(<SwapRouteDiagram token={SAMPLE_TOKEN} />);
-    expect(screen.getByTestId('swap-route-diagram').textContent).toContain(
-      'PumpSwap',
+    const sequentialDiagram = screen.getByTestId('swap-route-diagram');
+    expect(sequentialDiagram.textContent).toContain('PumpSwap');
+    expect(sequentialDiagram.textContent).toContain('2 hops');
+    expect(
+      within(sequentialDiagram).getByTestId('route-intermediate-0').textContent,
+    ).toBe('SOL');
+
+    // Parallel split legs sharing (SOL -> USDC) group into 1 stage without inserting intermediate USDC
+    const parallelSplitToken: TokenExitBreakdown = {
+      ...SAMPLE_TOKEN,
+      symbol: 'SOL',
+      mint: 'So11111111111111111111111111111111111111112',
+      uiBalance: 10,
+      realExitValueUsd: 1790,
+      quoteTrace: {
+        outputMint: USDC_MINT,
+        outputSymbol: 'USDC',
+        source: 'jupiter_v2',
+        hops: [
+          {
+            ammKey: 'AmmGoonFi11111111111111111111111111111111111',
+            dexLabel: 'GoonFi V2',
+            inputMint: 'So11111111111111111111111111111111111111112',
+            outputMint: USDC_MINT,
+            inputSymbol: 'SOL',
+            outputSymbol: 'USDC',
+            percent: 39.38,
+          },
+          {
+            ammKey: 'AmmQuantum1111111111111111111111111111111111',
+            dexLabel: 'Quantum',
+            inputMint: 'So11111111111111111111111111111111111111112',
+            outputMint: USDC_MINT,
+            inputSymbol: 'SOL',
+            outputSymbol: 'USDC',
+            percent: 60.62,
+          },
+        ],
+      },
+    };
+
+    rerender(
+      <SwapRouteDiagram token={parallelSplitToken} displayOutUsd={1805.4} />,
     );
+    const splitDiagram = screen.getByTestId('swap-route-diagram');
+    expect(splitDiagram.textContent).toContain('1 hop · 2 venues');
+    expect(
+      within(splitDiagram).getByTestId('route-split-stage-0').textContent,
+    ).toContain('GoonFi V2');
+    expect(
+      within(splitDiagram).getByTestId('route-split-stage-0').textContent,
+    ).toContain('39%');
+    expect(
+      within(splitDiagram).getByTestId('route-split-stage-0').textContent,
+    ).toContain('Quantum');
+    expect(
+      within(splitDiagram).getByTestId('route-split-stage-0').textContent,
+    ).toContain('61%');
+    expect(within(splitDiagram).queryByTestId('route-intermediate-0')).toBeNull();
+    expect(
+      within(splitDiagram).getByTestId('swap-route-output-usd').textContent,
+    ).toBe('$1,805.40 (USDC)');
 
     rerender(<SwapRouteDiagram token={TRAPPED_TOKEN} />);
     expect(screen.getByTestId('swap-route-diagram').textContent).toContain(
@@ -300,5 +359,54 @@ describe('Visual Tracing Components', () => {
     expect(container.textContent).not.toContain('No abnormal LP withdrawals detected');
     expect(container.textContent).toContain('No per-tx LP event feed for this DEX');
     expect(container.textContent).toContain('48.5%');
+  });
+
+  it('uses balanced 3-col grid for 5 Exit Risk factors and 4-col grid for 4 factors in TokenTracePanel', () => {
+    const baseFactors = [
+      { id: 'gt_score' as const, label: 'GT', detail: '70/100', points: 0, maxPoints: 25, severity: 'ok' as const },
+      { id: 'top_holders' as const, label: 'Holders', detail: '20%', points: 0, maxPoints: 25, severity: 'ok' as const },
+      { id: 'mint_authority' as const, label: 'Mint', detail: 'Renounced', points: 0, maxPoints: 15, severity: 'ok' as const },
+      { id: 'freeze_authority' as const, label: 'Freeze', detail: 'Renounced', points: 0, maxPoints: 15, severity: 'ok' as const },
+      { id: 'pool_drain' as const, label: 'Drain', detail: 'Healthy', points: 0, maxPoints: 20, severity: 'ok' as const },
+    ];
+
+    const { rerender } = render(
+      <TokenTracePanel
+        token={{
+          ...SAMPLE_TOKEN,
+          exitRisk: {
+            score: 0,
+            level: 'LOW',
+            label: 'Low Risk',
+            provider: 'CoinGecko',
+            factors: baseFactors,
+          },
+        }}
+        onClose={() => {}}
+      />,
+    );
+
+    const grid5 = screen.getByTestId('exit-risk-factors-grid');
+    expect(grid5.className).toContain('lg:grid-cols-3');
+    expect(grid5.className).not.toContain('lg:grid-cols-4');
+
+    rerender(
+      <TokenTracePanel
+        token={{
+          ...SAMPLE_TOKEN,
+          exitRisk: {
+            score: 0,
+            level: 'LOW',
+            label: 'Low Risk',
+            provider: 'CoinGecko',
+            factors: baseFactors.slice(0, 4),
+          },
+        }}
+        onClose={() => {}}
+      />,
+    );
+
+    const grid4 = screen.getByTestId('exit-risk-factors-grid');
+    expect(grid4.className).toContain('lg:grid-cols-4');
   });
 });

@@ -12,11 +12,13 @@ import Link from 'next/link';
 import { useWallet } from '@solana/wallet-adapter-react';
 import { WalletMultiButton } from '@solana/wallet-adapter-react-ui';
 import {
+  AlertTriangle,
   ArrowDownRight,
   ArrowRight,
   Calculator,
   Check,
   CheckCircle2,
+  ChevronDown,
   Clock,
   Copy,
   Database,
@@ -25,11 +27,14 @@ import {
   FlaskConical,
   History,
   Info,
+  Radar,
   RefreshCw,
+  Scissors,
   Search,
   Share2,
   ShieldAlert,
   Wallet,
+  Zap,
 } from 'lucide-react';
 import { Address } from '@/components/ui/Address';
 import { CountUp } from '@/components/ui/CountUp';
@@ -42,8 +47,10 @@ import { TERMS } from '@/lib/copy';
 import { buildWalletPath } from '@/lib/wallet-url';
 import {
   type RecentWalletEntry,
+  type TokenFocusAction,
   buildAuditCsv,
   buildAuditJson,
+  computePortfolioInsights,
   formatPriceSourceLabel,
   formatSpotPrice,
 } from '@/lib/trace-utils';
@@ -416,10 +423,7 @@ export interface ExitSummaryPanelProps {
   portfolio: PortfolioExitValueResponse | null;
   isLoading: boolean;
   onRefresh?: () => void;
-  onFocusToken?: (
-    mint: string,
-    action: 'smart-split' | 'trace' | 'drain',
-  ) => void;
+  onFocusToken?: (mint: string, action: TokenFocusAction) => void;
 }
 
 export function ExitSummaryPanel({
@@ -432,6 +436,7 @@ export function ExitSummaryPanel({
   const { toast } = useToast();
   const [copiedShareLink, setCopiedShareLink] = useState(false);
   const [showMathReceipt, setShowMathReceipt] = useState(false);
+  const [detailsOpen, setDetailsOpen] = useState(false);
 
   const kpis = useMemo(() => {
     const tokens = portfolio?.tokens ?? [];
@@ -443,6 +448,11 @@ export function ExitSummaryPanel({
       drainedCount,
     };
   }, [portfolio]);
+
+  const insights = useMemo(
+    () => (portfolio ? computePortfolioInsights(portfolio) : null),
+    [portfolio],
+  );
 
   if (isLoading && !portfolio) {
     return (
@@ -482,6 +492,12 @@ export function ExitSummaryPanel({
       : 0;
 
   const hasHaircut = paperUsd > 0 && lossUsd > 0 && haircutPct > 0;
+  const exitSeverity: 'gain' | 'warn' | 'loss' =
+    paperUsd > 0 && lossUsd > 0 && haircutPct >= 15
+      ? 'loss'
+      : paperUsd > 0 && lossUsd > 0 && haircutPct >= 5
+        ? 'warn'
+        : 'gain';
   const recoverablePct =
     paperUsd > 0 ? Math.max(0, Math.min(100, 100 - haircutPct)) : 0;
 
@@ -587,14 +603,19 @@ export function ExitSummaryPanel({
           </span>
 
           <span
+            data-testid="freshness-source-pill"
             className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[11px] font-medium ${
-              portfolio.cacheHit
+              portfolio.cacheHit || isSimulatedDemo
                 ? 'border-border bg-surface-2 text-fg-muted'
                 : 'border-accent/40 bg-accent/10 text-accent'
             }`}
           >
             <Database className="h-3 w-3" aria-hidden="true" />
-            {portfolio.cacheHit ? 'Cached' : 'Live'}
+            {portfolio.cacheHit
+              ? 'Cached'
+              : isSimulatedDemo
+                ? 'Preset'
+                : 'Live'}
           </span>
 
           {portfolio.degradedCache ? (
@@ -687,8 +708,118 @@ export function ExitSummaryPanel({
         </div>
       </div>
 
+      {/* Verdict-First Headline & Ranked Actions */}
+      {insights ? (
+        <div
+          data-testid="verdict-banner"
+          className={`mt-4 rounded-lg border p-4 ${
+            insights.rankedActions.some((a) => a.urgency === 'urgent') ||
+            insights.grade === 'D' ||
+            insights.grade === 'F'
+              ? 'border-loss/40 bg-loss/5'
+              : insights.grade === 'C' ||
+                  insights.rankedActions.some((a) => a.urgency === 'warn')
+                ? 'border-warn/35 bg-warn/5'
+                : 'border-accent/35 bg-accent/5'
+          }`}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="rounded border border-border bg-surface-2 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-fg">
+                Verdict
+              </span>
+              <span
+                className={`num rounded border px-1.5 py-0.5 text-[10px] font-semibold ${
+                  insights.grade === 'D' || insights.grade === 'F'
+                    ? 'border-loss/40 bg-loss/15 text-loss'
+                    : insights.grade === 'C'
+                      ? 'border-warn/40 bg-warn/15 text-warn'
+                      : 'border-gain/40 bg-gain/10 text-gain'
+                }`}
+              >
+                Grade {insights.grade} · {insights.gradeLabel}
+              </span>
+            </div>
+            <span className="text-[10px] font-medium text-fg-subtle">
+              Powered by CoinGecko · Jupiter
+            </span>
+          </div>
+
+          <p
+            data-testid="verdict-headline"
+            className="mt-2 font-display text-base font-bold leading-snug text-fg sm:text-lg"
+          >
+            {insights.verdictHeadline}
+          </p>
+
+          <div
+            data-testid="verdict-actions"
+            className="mt-3 grid gap-2 sm:grid-cols-3"
+          >
+            {insights.rankedActions.map((action) => {
+              const tone =
+                action.urgency === 'urgent'
+                  ? 'border-loss/40 bg-bg/90'
+                  : action.urgency === 'warn'
+                    ? 'border-warn/40 bg-bg/90'
+                    : action.urgency === 'good'
+                      ? 'border-gain/35 bg-bg/90'
+                      : 'border-border bg-bg/90';
+
+              const btnTone =
+                action.urgency === 'urgent'
+                  ? 'border-loss/50 bg-loss/15 text-loss hover:bg-loss/25'
+                  : action.urgency === 'warn'
+                    ? 'border-accent/50 bg-accent/15 text-accent hover:bg-accent/25'
+                    : 'border-border bg-surface-2 text-fg hover:border-accent/50 hover:text-accent';
+
+              return (
+                <div
+                  key={action.id}
+                  data-testid={`verdict-action-${action.rank}`}
+                  className={`flex items-center justify-between gap-2.5 rounded-lg border px-3 py-2 text-xs ${tone}`}
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <span className="num text-[10px] font-bold text-fg-subtle">
+                        #{action.rank}
+                      </span>
+                      <span className="truncate font-semibold text-fg">
+                        {action.title}
+                      </span>
+                    </div>
+                    <p className="mt-0.5 line-clamp-2 text-[11px] text-fg-muted">
+                      {action.subtitle}
+                    </p>
+                  </div>
+
+                  {action.tokenMint && action.actionType && onFocusToken ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onFocusToken(action.tokenMint!, action.actionType!)
+                      }
+                      className={`inline-flex shrink-0 items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 ${btnTone}`}
+                    >
+                      {action.actionType === 'exit-now' ? (
+                        <Zap className="h-3 w-3" aria-hidden="true" />
+                      ) : action.actionType === 'smart-split' ? (
+                        <Scissors className="h-3 w-3" aria-hidden="true" />
+                      ) : action.actionType === 'drain' ? (
+                        <Radar className="h-3 w-3" aria-hidden="true" />
+                      ) : null}
+                      <span>{action.verb}</span>
+                    </button>
+                  ) : null}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      ) : null}
+
       {/* Wide Paper -> Real Exit comparison */}
-      <div className="mt-5 grid items-stretch gap-4 lg:grid-cols-[1fr_auto_1fr]">
+      <div className="mt-4 grid items-stretch gap-4 lg:grid-cols-[1fr_auto_1fr]">
         {/* Paper Value */}
         <div className="flex flex-col justify-between rounded-lg border border-border bg-bg p-4 sm:p-5">
           <div className="flex items-center justify-between gap-2">
@@ -723,24 +854,32 @@ export function ExitSummaryPanel({
         <div
           data-testid="real-exit-card"
           className={`flex flex-col justify-between rounded-lg border p-4 transition sm:p-5 ${
-            hasHaircut
+            exitSeverity === 'loss'
               ? 'border-loss/45 bg-loss/5'
-              : 'border-gain/45 bg-gain/5'
+              : exitSeverity === 'warn'
+                ? 'border-warn/45 bg-warn/5'
+                : 'border-gain/45 bg-gain/5'
           }`}
         >
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5">
               <span
                 className={`text-xs font-semibold uppercase tracking-wider ${
-                  hasHaircut ? 'text-loss' : 'text-gain'
+                  exitSeverity === 'loss'
+                    ? 'text-loss'
+                    : exitSeverity === 'warn'
+                      ? 'text-warn'
+                      : 'text-gain'
                 }`}
               >
                 {TERMS.REAL_EXIT_VALUE}
               </span>
               <InfoTip term="REAL_EXIT_VALUE" />
             </div>
-            {hasHaircut ? (
+            {exitSeverity === 'loss' ? (
               <ShieldAlert className="h-4 w-4 text-loss" aria-hidden="true" />
+            ) : exitSeverity === 'warn' ? (
+              <AlertTriangle className="h-4 w-4 text-warn" aria-hidden="true" />
             ) : (
               <CheckCircle2 className="h-4 w-4 text-gain" aria-hidden="true" />
             )}
@@ -749,7 +888,7 @@ export function ExitSummaryPanel({
           <div className="mt-3 flex flex-wrap items-baseline gap-2.5">
             <span
               className={`num text-3xl font-bold tracking-tight sm:text-4xl ${
-                hasHaircut ? 'text-fg' : 'text-gain'
+                exitSeverity === 'gain' ? 'text-gain' : 'text-fg'
               }`}
             >
               <CountUp value={realUsd} format={formatUsd} />
@@ -766,9 +905,11 @@ export function ExitSummaryPanel({
               <span
                 data-testid="haircut-badge"
                 className={`num inline-flex items-center gap-1 rounded border px-2.5 py-0.5 text-xs font-semibold ${
-                  hasHaircut
+                  exitSeverity === 'loss'
                     ? 'border-loss/45 bg-loss/15 text-loss'
-                    : 'border-gain/40 bg-gain/10 text-gain'
+                    : exitSeverity === 'warn'
+                      ? 'border-warn/45 bg-warn/15 text-warn'
+                      : 'border-gain/40 bg-gain/10 text-gain'
                 }`}
               >
                 {hasHaircut ? (
@@ -882,126 +1023,15 @@ export function ExitSummaryPanel({
         </div>
       ) : null}
 
-      {/* Haircut Comparison Bar */}
-      <div className="mt-4 rounded-lg border border-border bg-bg p-4">
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-          <span className="font-display font-semibold text-fg">
-            Real Exit vs. Liquidity Haircut
-          </span>
-          <span className="num text-fg-muted">
-            {formatUsd(realUsd)} recoverable / {formatUsd(lossUsd)} lost to slippage &amp; thin pools
-          </span>
-        </div>
-
-        <div
-          className="mt-2.5 flex h-3.5 w-full overflow-hidden rounded-full bg-surface-2 ring-1 ring-border"
-          role="progressbar"
-          aria-label="Recoverable exit value versus liquidity haircut"
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={Math.round(recoverablePct)}
-        >
-          {paperUsd > 0 ? (
-            <>
-              <div
-                data-testid="haircut-bar-recoverable"
-                className="h-full bg-gain transition-all duration-300"
-                style={{ width: `${recoverablePct}%` }}
-              />
-              <div
-                data-testid="haircut-bar-loss"
-                className="h-full bg-loss transition-all duration-300"
-                style={{ width: `${haircutPct}%` }}
-              />
-            </>
-          ) : (
-            <div
-              data-testid="haircut-bar-empty"
-              className="h-full w-full bg-fg-subtle/30"
-            />
-          )}
-        </div>
-
-        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs">
-          <div className="flex items-center gap-2 text-gain">
-            <span className="inline-block h-2 w-2 rounded-full bg-gain" />
-            <span>
-              {TERMS.REAL_EXIT_VALUE}:{' '}
-              <strong className="num">{recoverablePct.toFixed(1)}%</strong>
-            </span>
-          </div>
-          <div className="flex items-center gap-2 text-loss">
-            <span className="inline-block h-2 w-2 rounded-full bg-loss" />
-            <span>
-              {TERMS.LIQUIDITY_HAIRCUT}:{' '}
-              <strong className="num">{haircutPct.toFixed(1)}%</strong>
-            </span>
-          </div>
-        </div>
-      </div>
-
-      {/* Portfolio Value-Loss Flow & Actionable Insights */}
-      <PortfolioValueFlow portfolio={portfolio} onFocusToken={onFocusToken} />
-
-      {/* 3-KPI strip */}
-      <div className="mt-4 grid grid-cols-3 gap-3">
-        <div className="rounded-lg border border-border bg-bg px-3.5 py-2.5">
-          <p className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-fg-subtle">
-            <span
-              aria-hidden="true"
-              className="h-1.5 w-1.5 rounded-full bg-accent"
-            />
-            Tokens Scanned
-          </p>
-          <p className="num mt-0.5 text-lg font-semibold text-fg" data-testid="kpi-scanned-count">
-            {kpis.scannedCount}
-          </p>
-        </div>
-        <div className="rounded-lg border border-border bg-bg px-3.5 py-2.5">
-          <div className="flex items-center gap-1">
-            <span
-              aria-hidden="true"
-              className={`h-1.5 w-1.5 rounded-full ${
-                kpis.trappedCount > 0 ? 'bg-loss' : 'bg-gain'
-              }`}
-            />
-            <p className="text-[11px] font-medium uppercase tracking-wider text-fg-subtle">
-              Trapped Tokens
-            </p>
-            <InfoTip term="TRAPPED" />
-          </div>
-          <p
-            className={`num mt-0.5 text-lg font-semibold ${
-              kpis.trappedCount > 0 ? 'text-loss' : 'text-fg'
-            }`}
-            data-testid="kpi-trapped-count"
-          >
-            {kpis.trappedCount}
-          </p>
-        </div>
-        <div className="rounded-lg border border-border bg-bg px-3.5 py-2.5">
-          <div className="flex items-center gap-1">
-            <span
-              aria-hidden="true"
-              className={`h-1.5 w-1.5 rounded-full ${
-                kpis.drainedCount > 0 ? 'bg-warn' : 'bg-gain'
-              }`}
-            />
-            <p className="text-[11px] font-medium uppercase tracking-wider text-fg-subtle">
-              Drained Pools
-            </p>
-            <InfoTip term="RECENTLY_DRAINED" />
-          </div>
-          <p
-            className={`num mt-0.5 text-lg font-semibold ${
-              kpis.drainedCount > 0 ? 'text-loss' : 'text-fg'
-            }`}
-            data-testid="kpi-drained-count"
-          >
-            {kpis.drainedCount}
-          </p>
-        </div>
-      </div>
+      {/* Live Scan Pipeline when refreshing */}
+      {isLoading ? (
+        <ScanPipelineTracker
+          isScanning={isLoading}
+          scanTrace={portfolio.scanTrace}
+          cacheHit={portfolio.cacheHit}
+          dataSource={portfolio.dataSource}
+        />
+      ) : null}
 
       {/* Compact inline notices */}
       {portfolio.truncated ? (
@@ -1033,12 +1063,183 @@ export function ExitSummaryPanel({
         </div>
       ) : null}
 
-      <ScanPipelineTracker
-        isScanning={isLoading}
-        scanTrace={portfolio.scanTrace}
-        cacheHit={portfolio.cacheHit}
-        dataSource={portfolio.dataSource}
-      />
+      {/* Collapsed engineering & calculation details */}
+      <details
+        data-testid="calculation-details"
+        open={detailsOpen}
+        onToggle={(e) => setDetailsOpen(e.currentTarget.open)}
+        className="group mt-4 rounded-lg border border-border bg-bg/60"
+      >
+        <summary
+          data-testid="calculation-details-summary"
+          aria-expanded={detailsOpen}
+          className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-xs font-medium text-fg-muted transition hover:text-fg"
+        >
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-semibold text-fg">How we calculated this</span>
+            <span className="num rounded border border-border bg-surface px-1.5 py-0.5 text-[10px]">
+              {kpis.scannedCount} token{kpis.scannedCount === 1 ? '' : 's'}
+            </span>
+            <span
+              className={`num rounded border px-1.5 py-0.5 text-[10px] ${
+                kpis.trappedCount > 0
+                  ? 'border-loss/35 bg-loss/10 text-loss'
+                  : 'border-border bg-surface text-fg-muted'
+              }`}
+            >
+              {kpis.trappedCount} trapped
+            </span>
+            <span
+              className={`num rounded border px-1.5 py-0.5 text-[10px] ${
+                kpis.drainedCount > 0
+                  ? 'border-warn/35 bg-warn/10 text-warn'
+                  : 'border-border bg-surface text-fg-muted'
+              }`}
+            >
+              {kpis.drainedCount} drained
+            </span>
+          </div>
+          <span className="inline-flex items-center gap-1 text-[11px] text-accent">
+            <span>Breakdown &amp; Pipeline</span>
+            <ChevronDown
+              className="h-3.5 w-3.5 transition-transform group-open:rotate-180"
+              aria-hidden="true"
+            />
+          </span>
+        </summary>
+
+        <div className="border-t border-border px-3.5 pb-3.5 pt-1">
+          {/* Haircut Comparison Bar */}
+          <div className="mt-3 rounded-lg border border-border bg-bg p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="font-display font-semibold text-fg">
+                Real Exit vs. Liquidity Haircut
+              </span>
+              <span className="num text-fg-muted">
+                {formatUsd(realUsd)} recoverable / {formatUsd(lossUsd)} lost to slippage &amp; thin pools
+              </span>
+            </div>
+
+            <div
+              className="mt-2.5 flex h-3.5 w-full overflow-hidden rounded-full bg-surface-2 ring-1 ring-border"
+              role="progressbar"
+              aria-label="Recoverable exit value versus liquidity haircut"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={Math.round(recoverablePct)}
+            >
+              {paperUsd > 0 ? (
+                <>
+                  <div
+                    data-testid="haircut-bar-recoverable"
+                    className="h-full bg-gain transition-all duration-300"
+                    style={{ width: `${recoverablePct}%` }}
+                  />
+                  <div
+                    data-testid="haircut-bar-loss"
+                    className="h-full bg-loss transition-all duration-300"
+                    style={{ width: `${haircutPct}%` }}
+                  />
+                </>
+              ) : (
+                <div
+                  data-testid="haircut-bar-empty"
+                  className="h-full w-full bg-fg-subtle/30"
+                />
+              )}
+            </div>
+
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex items-center gap-2 text-gain">
+                <span className="inline-block h-2 w-2 rounded-full bg-gain" />
+                <span>
+                  {TERMS.REAL_EXIT_VALUE}:{' '}
+                  <strong className="num">{recoverablePct.toFixed(1)}%</strong>
+                </span>
+              </div>
+              <div className="flex items-center gap-2 text-loss">
+                <span className="inline-block h-2 w-2 rounded-full bg-loss" />
+                <span>
+                  {TERMS.LIQUIDITY_HAIRCUT}:{' '}
+                  <strong className="num">{haircutPct.toFixed(1)}%</strong>
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* Portfolio Value-Loss Flow & Actionable Insights */}
+          <PortfolioValueFlow portfolio={portfolio} onFocusToken={onFocusToken} />
+
+          {/* 3-KPI strip */}
+          <div className="mt-4 grid grid-cols-3 gap-3">
+            <div className="rounded-lg border border-border bg-bg px-3.5 py-2.5">
+              <p className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-fg-subtle">
+                <span
+                  aria-hidden="true"
+                  className="h-1.5 w-1.5 rounded-full bg-accent"
+                />
+                Tokens Scanned
+              </p>
+              <p className="num mt-0.5 text-lg font-semibold text-fg" data-testid="kpi-scanned-count">
+                {kpis.scannedCount}
+              </p>
+            </div>
+            <div className="rounded-lg border border-border bg-bg px-3.5 py-2.5">
+              <div className="flex items-center gap-1">
+                <span
+                  aria-hidden="true"
+                  className={`h-1.5 w-1.5 rounded-full ${
+                    kpis.trappedCount > 0 ? 'bg-loss' : 'bg-gain'
+                  }`}
+                />
+                <p className="text-[11px] font-medium uppercase tracking-wider text-fg-subtle">
+                  Trapped Tokens
+                </p>
+                <InfoTip term="TRAPPED" />
+              </div>
+              <p
+                className={`num mt-0.5 text-lg font-semibold ${
+                  kpis.trappedCount > 0 ? 'text-loss' : 'text-fg'
+                }`}
+                data-testid="kpi-trapped-count"
+              >
+                {kpis.trappedCount}
+              </p>
+            </div>
+            <div className="rounded-lg border border-border bg-bg px-3.5 py-2.5">
+              <div className="flex items-center gap-1">
+                <span
+                  aria-hidden="true"
+                  className={`h-1.5 w-1.5 rounded-full ${
+                    kpis.drainedCount > 0 ? 'bg-warn' : 'bg-gain'
+                  }`}
+                />
+                <p className="text-[11px] font-medium uppercase tracking-wider text-fg-subtle">
+                  Drained Pools
+                </p>
+                <InfoTip term="RECENTLY_DRAINED" />
+              </div>
+              <p
+                className={`num mt-0.5 text-lg font-semibold ${
+                  kpis.drainedCount > 0 ? 'text-loss' : 'text-fg'
+                }`}
+                data-testid="kpi-drained-count"
+              >
+                {kpis.drainedCount}
+              </p>
+            </div>
+          </div>
+
+          {!isLoading ? (
+            <ScanPipelineTracker
+              isScanning={false}
+              scanTrace={portfolio.scanTrace}
+              cacheHit={portfolio.cacheHit}
+              dataSource={portfolio.dataSource}
+            />
+          ) : null}
+        </div>
+      </details>
     </section>
   );
 }
@@ -1046,10 +1247,7 @@ export function ExitSummaryPanel({
 export interface WowHeroCardsProps extends TopBarProps {
   portfolio: PortfolioExitValueResponse | null;
   onRefresh?: () => void;
-  onFocusToken?: (
-    mint: string,
-    action: 'smart-split' | 'trace' | 'drain',
-  ) => void;
+  onFocusToken?: (mint: string, action: TokenFocusAction) => void;
 }
 
 export function WowHeroCards({

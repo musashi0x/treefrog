@@ -600,6 +600,9 @@ export function SmartSplitDrawer({
                     ? opt.netExpectedOutUsd!
                     : opt.totalExpectedOutUsd;
                   const netSavings = opt.netSavingsUsdVsSingle ?? 0;
+                  const isVolatilityDrivenTimeRisk =
+                    (simulation.timeRisk?.hourlyDriftPct ?? 0) >= 0 &&
+                    !simulation.timeRisk?.isDrainedPool;
 
                   return (
                     <button
@@ -667,15 +670,15 @@ export function SmartSplitDrawer({
                           </span>
                         </div>
 
-                        <div className="mt-1 flex items-center justify-between text-xs text-fg-muted">
-                          <span>Interval</span>
-                          <span className="num inline-flex items-center gap-1 text-fg">
+                        <div className="mt-1 flex items-center justify-between gap-2 text-xs text-fg-muted">
+                          <span className="shrink-0">Interval</span>
+                          <span className="num inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-fg">
                             <Clock
-                              className="h-3 w-3 text-fg-muted"
+                              className="h-3 w-3 shrink-0 text-fg-muted"
                               aria-hidden="true"
                             />
                             {opt.intervalMinutes === 0
-                              ? '0 min (Immediate)'
+                              ? 'Now (1 tx)'
                               : `${opt.intervalMinutes} min`}
                           </span>
                         </div>
@@ -699,7 +702,11 @@ export function SmartSplitDrawer({
                               data-testid={`savings-${opt.splits}x`}
                               className="num inline-flex items-center rounded border border-loss/40 bg-loss/10 px-2 py-0.5 text-[11px] font-semibold text-loss"
                             >
-                              {formatUsd(netSavings)} net vs 1x (decay &gt; slippage)
+                              {formatUsd(netSavings)} net vs 1x (
+                              {isVolatilityDrivenTimeRisk
+                                ? 'vol risk > slippage'
+                                : 'decay > slippage'}
+                              )
                             </span>
                           ) : (
                             <span className="text-xs text-fg-subtle">
@@ -728,7 +735,11 @@ export function SmartSplitDrawer({
 
                 {/* Route preview & optional What-If custom sell slider */}
                 <div className="mt-3 space-y-2.5">
-                  <SwapRouteDiagram token={token} compact />
+                  <SwapRouteDiagram
+                    token={token}
+                    compact
+                    displayOutUsd={simulation.options[0]?.totalExpectedOutUsd}
+                  />
 
                   <div>
                     <button

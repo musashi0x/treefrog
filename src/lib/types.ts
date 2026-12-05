@@ -32,35 +32,35 @@ export const DEMO_WALLET_PRESETS: readonly DemoWalletPreset[] = [
     label: 'Heavy Meme Bag',
     address: 'G5DWbYaRv3JnhWNAWKH3JxHqxSg7gqy221saYTa93R39',
     description:
-      'Live mainnet PumpSwap memecoin bag (~$34k paper -> ~$19k real exit, -43% slippage haircut).',
+      'Live mainnet PumpSwap memecoin position showing real AMM slippage haircut vs. paper value.',
   },
   {
     id: 'drained-liquidity-pool',
     label: 'Drained Liquidity Pool',
     address: '14XzRH71Qb5KBGktunQMJMtL7kzHYHcV97KcjwvoFJ35',
     description:
-      'Live holder of PumpSwap BUFFETTINU with 5 recent liquidity removals totaling $461.9k.',
+      'Live mainnet PumpSwap holder illustrating pool reserve depth and recent LP withdrawals.',
   },
   {
     id: 'long-tail-portfolio',
     label: 'Long-Tail Portfolio',
     address: 'GooabfPAN3qF6RTiz72xfCxDLJ3xPfcu1MwTzg4gViC4',
     description:
-      'Active 92-token mainnet wallet (top 25 analyzed) mixing liquid bags with 17 trapped tokens.',
+      'Active multi-token mainnet wallet (top 25 analyzed) mixing liquid bags with trapped positions.',
   },
   {
     id: 'meteora-drained-bag',
     label: 'Meteora Drained Bag',
     address: '6QJV79KqdBxntDqmsCHqvZTyENiJjP5iWzhknuabB7Kd',
     description:
-      '40-token mainnet wallet holding drained PumpSwap and Meteora DAMM v2 positions.',
+      'Multi-token mainnet wallet holding PumpSwap and Meteora DAMM v2 long-tail positions.',
   },
   {
     id: 'meme-trencher',
     label: 'Meme Trencher',
     address: '7PSfe7RfpnddugK9MKiYqsxpMi37uqCZ4DTZtj5E4jnQ',
     description:
-      '33-token trencher wallet with ~33.6% liquidity haircut and 21 trapped long-tail bags.',
+      'Active trencher wallet combining liquid SOL/memecoin bags with illiquid long-tail tokens.',
   },
 ] as const;
 
@@ -346,4 +346,44 @@ export interface ApiErrorResponse {
   error: string;
   code?: string;
   details?: Record<string, unknown>;
+}
+
+export type DiscoveryPoolKind = 'trending' | 'new';
+
+export interface DiscoveredSolanaPool {
+  poolAddress: string;
+  mint: string;
+  symbol: string;
+  name: string;
+  logoUri?: string;
+  decimals: number;
+  dex: string;
+  priceUsd: number;
+  reserveInUsd: number;
+  volume24hUsd: number;
+  priceChange24hPct?: number;
+  poolCreatedAt?: string;
+}
+
+export interface DiscoveryPoolsResponse {
+  kind: DiscoveryPoolKind;
+  pools: DiscoveredSolanaPool[];
+  dataSource: PortfolioDataSource;
+  cacheHit: boolean;
+}
+
+export interface TokenExitReportRequest {
+  mint: string;
+  positionUsd: number;
+  forceRefresh?: boolean;
+}
+
+export interface TokenExitReportResponse {
+  mint: string;
+  positionUsd: number;
+  scannedAt: string;
+  dataSource: PortfolioDataSource;
+  token: TokenExitBreakdown;
+  smartSplit: SmartSplitResponse;
+  ohlcv24h?: OhlcvCandle[];
 }

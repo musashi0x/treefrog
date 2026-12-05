@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'bun:test';
 import {
   assessPoolDrain,
+  fetchDiscoveryPools,
   fetchPoolOhlcv24h,
   fetchTokenInfo,
+  fetchTokenMetadata,
   fetchTokenPools,
   fetchTokenSpotPrices,
   type FetchLike,
@@ -514,5 +516,96 @@ describe('coingecko Drain Radar', () => {
     expect(drain.isPriceCollapsed).toBe(true);
     expect(drain.priceCollapseSeverity).toBe('CRITICAL');
     expect(drain.priceDrop24hPct).toBe(65);
+  });
+
+  it('fetches token metadata and trending discovery pools while filtering SOL/USDC', async () => {
+    const { cache } = createMemoryRedis();
+    const mockFetch: FetchLike = async (input) => {
+      const url = String(input);
+      if (url.includes('trending_pools')) {
+        return new Response(
+          JSON.stringify({
+            data: [
+              {
+                attributes: {
+                  address: 'PoolSolIgnore1111111111111111111111111111111',
+                  name: 'SOL / USDC',
+                  reserve_in_usd: '9000000',
+                  base_token_price_usd: '180',
+                  volume_usd: { h24: '20000000' },
+                },
+                relationships: {
+                  dex: { data: { id: 'raydium' } },
+                  base_token: {
+                    data: { id: 'solana_So11111111111111111111111111111111111111112' },
+                  },
+                },
+              },
+              {
+                attributes: {
+                  address: 'PoolLongTail11111111111111111111111111111111',
+                  name: 'TAIL / SOL',
+                  reserve_in_usd: '42000',
+                  base_token_price_usd: '0.004',
+                  volume_usd: { h24: '95000' },
+                  price_change_percentage: { h24: '-28.4' },
+                },
+                relationships: {
+                  dex: { data: { id: 'pumpswap' } },
+                  base_token: {
+                    data: { id: 'solana_TailMint111111111111111111111111111111' },
+                  },
+                },
+              },
+            ],
+            included: [
+              { id: 'pumpswap', type: 'dex', attributes: { name: 'PumpSwap' } },
+              {
+                id: 'solana_TailMint111111111111111111111111111111',
+                type: 'token',
+                attributes: {
+                  address: 'TailMint111111111111111111111111111111',
+                  symbol: 'TAIL',
+                  name: 'Long Tail',
+                  decimals: 9,
+                },
+              },
+            ],
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          data: {
+            attributes: {
+              address: 'TailMint111111111111111111111111111111',
+              symbol: 'TAIL',
+              name: 'Long Tail',
+              decimals: 9,
+              price_usd: '0.004',
+            },
+          },
+        }),
+        { status: 200 },
+      );
+    };
+
+    const meta = await fetchTokenMetadata(
+      'TailMint111111111111111111111111111111',
+      { apiKey: 'cg-key', cache, fetchFn: mockFetch },
+    );
+    expect(meta.metadata?.decimals).toBe(9);
+    expect(meta.metadata?.symbol).toBe('TAIL');
+
+    const disc = await fetchDiscoveryPools('trending', {
+      apiKey: 'cg-key',
+      cache,
+      fetchFn: mockFetch,
+    });
+    expect(disc.pools).toHaveLength(1);
+    expect(disc.pools[0].mint).toBe('TailMint111111111111111111111111111111');
+    expect(disc.pools[0].decimals).toBe(9);
+    expect(disc.pools[0].dex).toBe('PumpSwap');
   });
 });

@@ -25,6 +25,7 @@ import {
   formatSpotPrice,
   formatTokenBalance,
   formatUsdValue,
+  getExitRiskGridColsClass,
 } from '@/lib/trace-utils';
 import type {
   DrainRadarResponse,
@@ -361,7 +362,10 @@ export function TokenTracePanel({
                 </span>
               </div>
 
-              <div className="mt-2.5 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+              <div
+                data-testid="exit-risk-factors-grid"
+                className={`mt-2.5 grid gap-2 ${getExitRiskGridColsClass(token.exitRisk.factors.length)}`}
+              >
                 {token.exitRisk.factors.map((factor) => {
                   const tone =
                     factor.severity === 'danger'

@@ -186,6 +186,31 @@ describe('POST /api/exit/smart-split', () => {
     const data = (await res.json()) as SmartSplitResponse;
     expect(data.options).toHaveLength(3);
     expect(data.options[2].savingsUsdVsSingle).toBeGreaterThan(0);
+    expect(data.options[0].totalExpectedOutUsd).toBe(1853.2);
+
+    // Scales dynamically across $1k, $5k, and $25k rawBalance inputs
+    const sizes = [
+      { rawBalance: '500000000000', usd: 1000 },
+      { rawBalance: '2500000000000', usd: 5000 },
+      { rawBalance: '12500000000000', usd: 25000 },
+    ];
+    const impacts: number[] = [];
+    for (const size of sizes) {
+      const sizedRes = await POST(
+        makeRequest({
+          inputMint: DEMO_MINT_ADDRESSES.FROGWIF,
+          decimals: 6,
+          rawBalance: size.rawBalance,
+          spotPriceUsd: 0.002,
+          volume24hUsd: 28800,
+        }),
+      );
+      expect(sizedRes.status).toBe(200);
+      const sizedData = (await sizedRes.json()) as SmartSplitResponse;
+      impacts.push(sizedData.options[0].estimatedPriceImpactPct);
+    }
+    expect(impacts[0]).toBeLessThan(impacts[1]);
+    expect(impacts[1]).toBeLessThan(impacts[2]);
   });
 
   it('uses CoinGecko pool OHLCV to flip recommendedSplits to 1 (EXIT_NOW) when price is crashing', async () => {

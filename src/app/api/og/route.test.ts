@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, spyOn } from 'bun:test';
 import { NextRequest } from 'next/server';
 import { GET } from './route';
+import { DEMO_MINT_ADDRESSES } from '@/lib/demo-wallets';
 import * as redisModule from '@/lib/redis';
 import { RedisCacheClient } from '@/lib/redis';
 import { DEMO_WALLET_PRESETS } from '@/lib/types';
@@ -52,5 +53,19 @@ describe('GET /api/og', () => {
     expect(res.headers.get('content-disposition')).toBeNull();
     const bytes = new Uint8Array(await res.arrayBuffer());
     expect(bytes.length).toBeGreaterThan(500);
+  });
+
+  it('returns 200 image/png for a valid Token Mode / Blink mint query', async () => {
+    const req = new NextRequest(
+      `http://localhost:3000/api/og?mint=${DEMO_MINT_ADDRESSES.FROGWIF}&size=5000`,
+    );
+    const res = await GET(req);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toContain('image/png');
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    expect(bytes[0]).toBe(0x89);
+    expect(bytes[1]).toBe(0x50);
+    expect(bytes[2]).toBe(0x4e);
+    expect(bytes[3]).toBe(0x47);
   });
 });

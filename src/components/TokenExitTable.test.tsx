@@ -464,4 +464,85 @@ describe('TokenExitTable', () => {
       screen.getAllByTestId(`token-trace-panel-${DRAINED_MEME.mint}`).length,
     ).toBeGreaterThan(0);
   });
+
+  it('elevates Exit Now and shows Exit now recommended for drained or collapsing rows while keeping Split recommended for healthy high-impact rows', () => {
+    const healthyHighImpact: TokenExitBreakdown = {
+      mint: 'HealthyHigh11111111111111111111111111111111',
+      symbol: 'HIGH',
+      name: 'High Impact Token',
+      tokenProgram: 'spl-token',
+      decimals: 6,
+      rawBalance: '500000000000',
+      uiBalance: 500000,
+      spotPriceUsd: 0.01,
+      paperValueUsd: 5000,
+      realExitValueUsd: 3250,
+      lossUsd: 1750,
+      haircutPct: 35,
+      priceImpactPct: 0.35,
+      routeFound: true,
+      status: 'HIGH_IMPACT',
+      statusLabel: 'High Price Impact',
+      primaryPool: {
+        poolAddress: 'PoolHigh11111111111111111111111111111111111',
+        dex: 'PumpSwap',
+        reserveInUsd: 24000,
+        volume24hUsd: 80000,
+        status: 'Healthy',
+        isDrained: false,
+        drainSeverity: 'NONE',
+        recentRemoveUsd: 0,
+        detectionMethod: 'liquidity_events',
+        isPriceCollapsed: false,
+      },
+    };
+
+    const collapsedToken: TokenExitBreakdown = {
+      ...healthyHighImpact,
+      mint: 'Collapsed11111111111111111111111111111111111',
+      symbol: 'DROP',
+      lossUsd: 2500,
+      primaryPool: {
+        ...healthyHighImpact.primaryPool!,
+        poolAddress: 'PoolDrop11111111111111111111111111111111111',
+        isPriceCollapsed: true,
+        priceCollapseSeverity: 'CRITICAL',
+        priceDrop24hPct: 72.4,
+      },
+    };
+
+    render(
+      <TokenExitTable
+        tokens={[DRAINED_MEME, collapsedToken, healthyHighImpact]}
+        onSelectSmartSplit={() => {}}
+        onSelectExitNow={() => {}}
+      />,
+    );
+
+    const drainedRow = screen.getByTestId(`token-row-${DRAINED_MEME.mint}`);
+    expect(within(drainedRow).getByText('Exit now recommended')).toBeTruthy();
+    expect(within(drainedRow).queryByText('Split recommended')).toBeNull();
+    expect(
+      within(drainedRow).getByRole('button', { name: 'Exit Now' }).className,
+    ).toContain('border-loss');
+    expect(
+      within(drainedRow).getByRole('button', { name: 'Smart Split' }).className,
+    ).toContain('text-fg-muted');
+
+    const collapsedRow = screen.getByTestId(`token-row-${collapsedToken.mint}`);
+    expect(within(collapsedRow).getByText('Exit now recommended')).toBeTruthy();
+    expect(
+      within(collapsedRow).getByRole('button', { name: 'Exit Now' }).className,
+    ).toContain('border-loss');
+
+    const healthyRow = screen.getByTestId(
+      `token-row-${healthyHighImpact.mint}`,
+    );
+    expect(within(healthyRow).getByText('Split recommended')).toBeTruthy();
+    const highImpactBadge = within(healthyRow).getByText('High Impact');
+    expect(highImpactBadge.className).toContain('whitespace-nowrap');
+    expect(
+      within(healthyRow).getByRole('button', { name: 'Smart Split' }).className,
+    ).toContain('border-accent');
+  });
 });

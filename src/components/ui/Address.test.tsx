@@ -28,7 +28,10 @@ describe('Address', () => {
 
     render(<Address address={sampleMint} type="token" label="USDC" />);
 
-    expect(screen.getByText('EPjF…Dt1v')).toBeTruthy();
+    const truncated = screen.getByText('EPjF…Dt1v');
+    expect(truncated).toBeTruthy();
+    expect(truncated.className).toContain('whitespace-nowrap');
+    expect(truncated.parentElement?.className).toContain('whitespace-nowrap');
 
     const copyBtn = screen.getByRole('button', {
       name: 'Copy USDC address',

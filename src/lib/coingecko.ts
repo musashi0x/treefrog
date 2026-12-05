@@ -3,17 +3,23 @@ import { assessPriceCollapse, roundTo } from './exit-math';
 import {
   CACHE_TTLS,
   RedisCacheClient,
+  discoveryPoolsKey,
   drainRadarKey,
   getRedisCache,
   poolBaselineKey,
   poolOhlcvKey,
   spotPriceKey,
   tokenInfoKey,
+  tokenMetaKey,
   tokenPoolsKey,
 } from './redis';
 import {
   COINGECKO_PRICE_BATCH_SIZE,
+  SOL_MINT,
+  USDC_MINT,
   type CoinGeckoTokenSecurity,
+  type DiscoveredSolanaPool,
+  type DiscoveryPoolKind,
   type DrainDetectionMethod,
   type DrainRadarResponse,
   type DrainSeverity,
@@ -136,6 +142,7 @@ interface RawPoolRecord {
     pool_created_at?: string | null;
     fdv_usd?: string | number | null;
     reserve_in_usd?: string | number | null;
+    base_token_price_usd?: string | number | null;
     volume_usd?: {
       h24?: string | number | null;
     };
@@ -160,6 +167,11 @@ interface RawPoolRecord {
         id?: string;
       };
     };
+    base_token?: {
+      data?: {
+        id?: string;
+      };
+    };
   };
 }
 
@@ -168,6 +180,10 @@ interface RawIncludedItem {
   type?: string;
   attributes?: {
     name?: string;
+    address?: string;
+    symbol?: string;
+    decimals?: number | string | null;
+    image_url?: string | null;
   };
 }
 
@@ -1093,5 +1109,255 @@ export async function fetchTokenInfo(
     return { security, cacheHit: false, degraded };
   } catch {
     return { security: null, cacheHit: false, degraded: true };
+  }
+}
+
+export interface TokenMetadataInfo {
+  mint: string;
+  symbol: string;
+  name: string;
+  decimals: number;
+  logoUri?: string;
+  priceUsd?: number;
+}
+
+export async function fetchTokenMetadata(
+  mint: string,
+  options: CoinGeckoClientOptions = {},
+): Promise<{
+  metadata: TokenMetadataInfo | null;
+  cacheHit: boolean;
+  degraded: boolean;
+}> {
+  const env = getEnv(process.env);
+  const apiKey = options.apiKey ?? env.COINGECKO_API_KEY;
+  const baseUrl = (
+    options.baseUrl ??
+    process.env.COINGECKO_API_BASE_URL ??
+    DEFAULT_COINGECKO_BASE_URL
+  ).replace(/\/$/, '');
+  const timeoutMs = options.timeoutMs ?? DEFAULT_COINGECKO_TIMEOUT_MS;
+  const fetchImpl = options.fetchFn ?? fetch;
+  const cache = options.cache ?? getRedisCache();
+
+  const cached = await cache.getWithStatus<{
+    metadata: TokenMetadataInfo | null;
+  }>(tokenMetaKey(mint));
+  if (cached.value !== null) {
+    return {
+      metadata: cached.value.metadata,
+      cacheHit: true,
+      degraded: cached.degraded,
+    };
+  }
+
+  if (!apiKey) {
+    return { metadata: null, cacheHit: false, degraded: true };
+  }
+
+  let degraded = cached.degraded;
+  const url = `${baseUrl}/onchain/networks/solana/tokens/${encodeURIComponent(mint)}`;
+
+  try {
+    const response = await fetchImpl(url, {
+      method: 'GET',
+      headers: buildHeaders(apiKey, baseUrl),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+
+    if (!response.ok) {
+      return {
+        metadata: null,
+        cacheHit: false,
+        degraded: response.status !== 404,
+      };
+    }
+
+    const payload = (await response.json()) as {
+      data?: {
+        attributes?: {
+          address?: string;
+          symbol?: string;
+          name?: string;
+          decimals?: number | string | null;
+          image_url?: string | null;
+          price_usd?: string | number | null;
+        };
+      };
+    };
+
+    const attrs = payload.data?.attributes;
+    if (!attrs) {
+      return { metadata: null, cacheHit: false, degraded };
+    }
+
+    const rawDecimals = toOptionalFiniteNumber(attrs.decimals);
+    const rawPrice = toOptionalFiniteNumber(attrs.price_usd);
+    const metadata: TokenMetadataInfo = {
+      mint: attrs.address?.trim() || mint,
+      symbol: attrs.symbol?.trim() || mint.slice(0, 6),
+      name: attrs.name?.trim() || attrs.symbol?.trim() || 'Solana Token',
+      decimals:
+        rawDecimals !== undefined
+          ? Math.min(18, Math.max(0, Math.round(rawDecimals)))
+          : 6,
+      ...(attrs.image_url?.trim() ? { logoUri: attrs.image_url.trim() } : {}),
+      ...(rawPrice !== undefined && rawPrice > 0 ? { priceUsd: rawPrice } : {}),
+    };
+
+    const write = await cache.setWithStatus(
+      tokenMetaKey(mint),
+      { metadata },
+      CACHE_TTLS.tokenMeta,
+    );
+    if (write.degraded) {
+      degraded = true;
+    }
+
+    return { metadata, cacheHit: false, degraded };
+  } catch {
+    return { metadata: null, cacheHit: false, degraded: true };
+  }
+}
+
+export async function fetchDiscoveryPools(
+  kind: DiscoveryPoolKind,
+  options: CoinGeckoClientOptions = {},
+): Promise<{
+  pools: DiscoveredSolanaPool[];
+  cacheHit: boolean;
+  degraded: boolean;
+}> {
+  const env = getEnv(process.env);
+  const apiKey = options.apiKey ?? env.COINGECKO_API_KEY;
+  const baseUrl = (
+    options.baseUrl ??
+    process.env.COINGECKO_API_BASE_URL ??
+    DEFAULT_COINGECKO_BASE_URL
+  ).replace(/\/$/, '');
+  const timeoutMs = options.timeoutMs ?? DEFAULT_COINGECKO_TIMEOUT_MS;
+  const fetchImpl = options.fetchFn ?? fetch;
+  const cache = options.cache ?? getRedisCache();
+
+  const cached = await cache.getWithStatus<DiscoveredSolanaPool[]>(
+    discoveryPoolsKey(kind),
+  );
+  if (cached.value !== null) {
+    return {
+      pools: cached.value,
+      cacheHit: true,
+      degraded: cached.degraded,
+    };
+  }
+
+  if (!apiKey) {
+    return { pools: [], cacheHit: false, degraded: true };
+  }
+
+  let degraded = cached.degraded;
+  const endpoint = kind === 'new' ? 'new_pools' : 'trending_pools';
+  const url = `${baseUrl}/onchain/networks/solana/${endpoint}?include=base_token,dex`;
+
+  try {
+    const response = await fetchImpl(url, {
+      method: 'GET',
+      headers: buildHeaders(apiKey, baseUrl),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+
+    if (!response.ok) {
+      return { pools: [], cacheHit: false, degraded: true };
+    }
+
+    const payload = (await response.json()) as {
+      data?: RawPoolRecord[];
+      included?: RawIncludedItem[];
+    };
+
+    const includedDexNames = new Map<string, string>();
+    const includedTokens = new Map<string, RawIncludedItem['attributes']>();
+    for (const inc of payload.included ?? []) {
+      if (!inc.id) continue;
+      if (inc.type === 'token') {
+        includedTokens.set(inc.id, inc.attributes);
+      } else if (inc.attributes?.name) {
+        includedDexNames.set(inc.id, inc.attributes.name);
+      }
+    }
+
+    const seenMints = new Set<string>();
+    const pools: DiscoveredSolanaPool[] = [];
+
+    for (const item of payload.data ?? []) {
+      const base = parsePoolRecord(item, includedDexNames);
+      if (!base) continue;
+
+      const baseTokenId = item.relationships?.base_token?.data?.id;
+      const tokenAttrs = baseTokenId ? includedTokens.get(baseTokenId) : undefined;
+      const mint =
+        tokenAttrs?.address?.trim() ||
+        baseTokenId?.replace(/^solana_/, '').trim() ||
+        '';
+      if (
+        !mint ||
+        mint === SOL_MINT ||
+        mint === USDC_MINT ||
+        seenMints.has(mint)
+      ) {
+        continue;
+      }
+      seenMints.add(mint);
+
+      const rawPrice = toOptionalFiniteNumber(
+        item.attributes?.base_token_price_usd,
+      );
+      const rawDecimals = toOptionalFiniteNumber(tokenAttrs?.decimals);
+      const nameParts = base.name?.split('/')[0]?.trim();
+
+      pools.push({
+        poolAddress: base.poolAddress,
+        mint,
+        symbol: tokenAttrs?.symbol?.trim() || nameParts || mint.slice(0, 6),
+        name:
+          tokenAttrs?.name?.trim() ||
+          tokenAttrs?.symbol?.trim() ||
+          nameParts ||
+          'Solana Token',
+        ...(tokenAttrs?.image_url?.trim()
+          ? { logoUri: tokenAttrs.image_url.trim() }
+          : {}),
+        decimals:
+          rawDecimals !== undefined
+            ? Math.min(18, Math.max(0, Math.round(rawDecimals)))
+            : 6,
+        dex: base.dex,
+        priceUsd: rawPrice !== undefined && rawPrice > 0 ? rawPrice : 0,
+        reserveInUsd: roundTo(base.reserveInUsd, 2),
+        volume24hUsd: roundTo(base.volume24hUsd, 2),
+        ...(base.priceChange24hPct !== undefined
+          ? { priceChange24hPct: base.priceChange24hPct }
+          : {}),
+        ...(base.poolCreatedAt ? { poolCreatedAt: base.poolCreatedAt } : {}),
+      });
+
+      if (pools.length >= 8) {
+        break;
+      }
+    }
+
+    if (pools.length > 0) {
+      const write = await cache.setWithStatus(
+        discoveryPoolsKey(kind),
+        pools,
+        CACHE_TTLS.discoveryPools,
+      );
+      if (write.degraded) {
+        degraded = true;
+      }
+    }
+
+    return { pools, cacheHit: false, degraded };
+  } catch {
+    return { pools: [], cacheHit: false, degraded: true };
   }
 }

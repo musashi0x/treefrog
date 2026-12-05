@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { AlertCircle, ArrowLeft, RefreshCw } from 'lucide-react';
 import {
   type RecentWalletEntry,
+  type TokenFocusAction,
   clearRecentWallets,
   computePortfolioInsights,
   loadRecentWallets,
@@ -275,9 +276,15 @@ export function DashboardClient({
   );
 
   const handleFocusToken = useCallback(
-    (mint: string, action: 'smart-split' | 'trace' | 'drain') => {
+    (mint: string, action: TokenFocusAction) => {
       const token = portfolio?.tokens.find((t) => t.mint === mint);
       if (!token) return;
+
+      if (action === 'exit-now') {
+        setDrawerMode('exit-now');
+        setDrawerToken(token);
+        return;
+      }
 
       if (action === 'smart-split') {
         setDrawerMode('smart-split');

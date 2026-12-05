@@ -5,6 +5,7 @@ import {
   computeFractionRawAmount,
   roundTo,
   toPoolDrainSummary,
+  usdToRawBalance,
   valuateTokenExit,
   type CurveQuoteSample,
   type SmartSplitQuoteSample,
@@ -22,15 +23,20 @@ import {
 import {
   DEMO_WALLET_PRESETS,
   SOL_MINT,
+  TRAPPED_PRICE_IMPACT_THRESHOLD,
   USDC_MINT,
   type DemoWalletId,
   type DemoWalletPreset,
+  type DiscoveredSolanaPool,
+  type DiscoveryPoolKind,
   type DrainRadarResponse,
+  type LiquidityRemoveEvent,
   type OhlcvCandle,
   type PortfolioExitValueResponse,
   type PortfolioScanTrace,
   type SmartSplitRequest,
   type SmartSplitResponse,
+  type TokenExitReportResponse,
 } from './types';
 
 export { DEMO_WALLET_PRESETS };
@@ -151,12 +157,98 @@ function buildDeterministicOhlcv24h(params: {
   return candles;
 }
 
+function summarizeRemovalEvents(events: LiquidityRemoveEvent[]): {
+  recentRemoveCount: number;
+  recentRemoveTotalUsd: number;
+} {
+  const removes = events.filter((e) => e.type === 'remove');
+  return {
+    recentRemoveCount: removes.length,
+    recentRemoveTotalUsd: roundTo(
+      removes.reduce((sum, e) => sum + e.amountUsd, 0),
+      2,
+    ),
+  };
+}
+
 function buildDemoDrainMap(nowIso: string): Record<string, DrainRadarResponse> {
   const nowMs = Date.parse(nowIso);
   const tMinus1h = new Date(nowMs - 60 * 60 * 1000).toISOString();
   const tMinus3h = new Date(nowMs - 3 * 60 * 60 * 1000).toISOString();
+  const tMinus6h = new Date(nowMs - 6 * 60 * 60 * 1000).toISOString();
   const daysAgo = (days: number) =>
     new Date(nowMs - days * 24 * 60 * 60 * 1000).toISOString();
+
+  const frogEvents: LiquidityRemoveEvent[] = [
+    {
+      txHash: 'demoFrogAdd1',
+      timestamp: tMinus3h,
+      type: 'add',
+      amountUsd: 1800,
+    },
+    {
+      txHash: 'demoFrogRem1',
+      timestamp: tMinus1h,
+      type: 'remove',
+      amountUsd: 420,
+    },
+  ];
+  const rugPepeEvents: LiquidityRemoveEvent[] = [
+    {
+      txHash: 'demoRugRem1',
+      timestamp: tMinus1h,
+      type: 'remove',
+      amountUsd: 26500,
+    },
+    {
+      txHash: 'demoRugRem2',
+      timestamp: tMinus3h,
+      type: 'remove',
+      amountUsd: 14000,
+    },
+    {
+      txHash: 'demoRugRem3',
+      timestamp: tMinus6h,
+      type: 'remove',
+      amountUsd: 8000,
+    },
+  ];
+  const dammDogEvents: LiquidityRemoveEvent[] = [
+    {
+      txHash: 'demoDammRem1',
+      timestamp: tMinus1h,
+      type: 'remove',
+      amountUsd: 21400,
+    },
+    {
+      txHash: 'demoDammRem2',
+      timestamp: tMinus3h,
+      type: 'remove',
+      amountUsd: 9800,
+    },
+  ];
+  const ghostEvents: LiquidityRemoveEvent[] = [
+    {
+      txHash: 'demoGhostRem1',
+      timestamp: tMinus1h,
+      type: 'remove',
+      amountUsd: 12800,
+    },
+    {
+      txHash: 'demoGhostRem2',
+      timestamp: tMinus3h,
+      type: 'remove',
+      amountUsd: 6600,
+    },
+  ];
+  const tailXEvents: LiquidityRemoveEvent[] = [
+    {
+      txHash: 'demoTailAdd1',
+      timestamp: tMinus3h,
+      type: 'add',
+      amountUsd: 4200,
+    },
+  ];
 
   return {
     [DEMO_POOL_ADDRESSES.FROGWIF_PUMPSWAP]: {
@@ -169,22 +261,8 @@ function buildDemoDrainMap(nowIso: string): Record<string, DrainRadarResponse> {
       reserveInUsd: 14200,
       reserveUsd: 14200,
       volume24hUsd: 28800,
-      recentRemoveCount: 1,
-      recentRemoveTotalUsd: 420,
-      events: [
-        {
-          txHash: 'demoFrogAdd1',
-          timestamp: tMinus3h,
-          type: 'add',
-          amountUsd: 1800,
-        },
-        {
-          txHash: 'demoFrogRem1',
-          timestamp: tMinus1h,
-          type: 'remove',
-          amountUsd: 420,
-        },
-      ],
+      ...summarizeRemovalEvents(frogEvents),
+      events: frogEvents,
       dataSource: 'demo_fallback',
       poolCreatedAt: daysAgo(45),
       priceChange24hPct: 4.2,
@@ -240,22 +318,8 @@ function buildDemoDrainMap(nowIso: string): Record<string, DrainRadarResponse> {
       reserveInUsd: 3200,
       reserveUsd: 3200,
       volume24hUsd: 12400,
-      recentRemoveCount: 3,
-      recentRemoveTotalUsd: 48500,
-      events: [
-        {
-          txHash: 'demoRugRem1',
-          timestamp: tMinus1h,
-          type: 'remove',
-          amountUsd: 32000,
-        },
-        {
-          txHash: 'demoRugRem2',
-          timestamp: tMinus3h,
-          type: 'remove',
-          amountUsd: 16500,
-        },
-      ],
+      ...summarizeRemovalEvents(rugPepeEvents),
+      events: rugPepeEvents,
       dataSource: 'demo_fallback',
       poolCreatedAt: daysAgo(2),
       priceChange24hPct: -68.4,
@@ -282,22 +346,8 @@ function buildDemoDrainMap(nowIso: string): Record<string, DrainRadarResponse> {
       reserveInUsd: 9800,
       reserveUsd: 9800,
       volume24hUsd: 19600,
-      recentRemoveCount: 2,
-      recentRemoveTotalUsd: 31200,
-      events: [
-        {
-          txHash: 'demoDammRem1',
-          timestamp: tMinus1h,
-          type: 'remove',
-          amountUsd: 21400,
-        },
-        {
-          txHash: 'demoDammRem2',
-          timestamp: tMinus3h,
-          type: 'remove',
-          amountUsd: 9800,
-        },
-      ],
+      ...summarizeRemovalEvents(dammDogEvents),
+      events: dammDogEvents,
       dataSource: 'demo_fallback',
       poolCreatedAt: daysAgo(5),
       priceChange24hPct: -51.2,
@@ -324,16 +374,8 @@ function buildDemoDrainMap(nowIso: string): Record<string, DrainRadarResponse> {
       reserveInUsd: 180,
       reserveUsd: 180,
       volume24hUsd: 0,
-      recentRemoveCount: 2,
-      recentRemoveTotalUsd: 19400,
-      events: [
-        {
-          txHash: 'demoGhostRem1',
-          timestamp: tMinus1h,
-          type: 'remove',
-          amountUsd: 19400,
-        },
-      ],
+      ...summarizeRemovalEvents(ghostEvents),
+      events: ghostEvents,
       dataSource: 'demo_fallback',
       poolCreatedAt: daysAgo(3),
       priceChange24hPct: -92.5,
@@ -391,16 +433,8 @@ function buildDemoDrainMap(nowIso: string): Record<string, DrainRadarResponse> {
       reserveInUsd: 34000,
       reserveUsd: 34000,
       volume24hUsd: 54000,
-      recentRemoveCount: 0,
-      recentRemoveTotalUsd: 0,
-      events: [
-        {
-          txHash: 'demoTailAdd1',
-          timestamp: tMinus3h,
-          type: 'add',
-          amountUsd: 4200,
-        },
-      ],
+      ...summarizeRemovalEvents(tailXEvents),
+      events: tailXEvents,
       dataSource: 'demo_fallback',
       poolCreatedAt: daysAgo(31),
       priceChange24hPct: 6.4,
@@ -437,10 +471,10 @@ function buildPresetTokenInputs(
         priceSource: 'coingecko',
         quote: {
           routeFound: true,
-          outUsd: 1850,
+          outUsd: 1853.2,
           priceImpactPct: 0.774,
           outputMint: USDC_MINT,
-          outAmount: '1850000000',
+          outAmount: '1853200000',
           routeHops: [
             {
               ammKey: DEMO_POOL_ADDRESSES.FROGWIF_PUMPSWAP,
@@ -485,10 +519,10 @@ function buildPresetTokenInputs(
         priceSource: 'coingecko',
         quote: {
           routeFound: true,
-          outUsd: 1150,
+          outUsd: 1150.1,
           priceImpactPct: 0.629,
           outputMint: USDC_MINT,
-          outAmount: '1150000000',
+          outAmount: '1150100000',
           routeHops: [
             {
               ammKey: DEMO_POOL_ADDRESSES.BONKCAT_RAYDIUM,
@@ -595,10 +629,10 @@ function buildPresetTokenInputs(
         priceSource: 'coingecko',
         quote: {
           routeFound: true,
-          outUsd: 920,
+          outUsd: 919.6,
           priceImpactPct: 0.758,
           outputMint: USDC_MINT,
-          outAmount: '920000000',
+          outAmount: '919600000',
           routeHops: [
             {
               ammKey: DEMO_POOL_ADDRESSES.DAMMDOG_METEORA,
@@ -722,10 +756,10 @@ function buildPresetTokenInputs(
       priceSource: 'coingecko',
       quote: {
         routeFound: true,
-        outUsd: 890,
+        outUsd: 890.4,
         priceImpactPct: 0.364,
         outputMint: USDC_MINT,
-        outAmount: '890000000',
+        outAmount: '890400000',
         routeHops: [
           {
             ammKey: DEMO_POOL_ADDRESSES.TAILX_METEORA,
@@ -876,6 +910,7 @@ export function getDemoDrainRadarFallback(
 const DEMO_SMART_SPLIT_FACTORS: Record<
   string,
   {
+    baseUsd: number;
     impact1x: number;
     impact4x: number;
     impact10x: number;
@@ -883,44 +918,115 @@ const DEMO_SMART_SPLIT_FACTORS: Record<
   }
 > = {
   [DEMO_MINT_ADDRESSES.FROGWIF]: {
+    baseUsd: 8200,
     impact1x: 0.774,
     impact4x: 0.42,
     impact10x: 0.21,
   },
   [DEMO_MINT_ADDRESSES.BONKCAT]: {
+    baseUsd: 3100,
     impact1x: 0.629,
     impact4x: 0.31,
     impact10x: 0.14,
   },
   [DEMO_MINT_ADDRESSES.RUGPEPE]: {
+    baseUsd: 5400,
     impact1x: 0.967,
     impact4x: 0.962,
     impact10x: 0.955,
     trapped: true,
   },
   [DEMO_MINT_ADDRESSES.DAMMDOG]: {
+    baseUsd: 3800,
     impact1x: 0.758,
     impact4x: 0.44,
     impact10x: 0.23,
   },
   [DEMO_MINT_ADDRESSES.GHOST]: {
+    baseUsd: 4200,
     impact1x: 1,
     impact4x: 1,
     impact10x: 1,
     trapped: true,
   },
   [DEMO_MINT_ADDRESSES.MICRO99]: {
+    baseUsd: 1950,
     impact1x: 0.977,
     impact4x: 0.96,
     impact10x: 0.955,
     trapped: true,
   },
   [DEMO_MINT_ADDRESSES.TAILX]: {
+    baseUsd: 1400,
     impact1x: 0.364,
     impact4x: 0.14,
     impact10x: 0.06,
   },
 };
+
+function computeDemoScaledCurve(
+  profile: (typeof DEMO_SMART_SPLIT_FACTORS)[string],
+  paperUsd: number,
+): {
+  trapped: boolean;
+  impact1x: number;
+  impact4x: number;
+  impact10x: number;
+  impactForFraction: (sellPct: 10 | 25 | 50 | 75 | 100) => number;
+} {
+  if (profile.trapped || !Number.isFinite(paperUsd) || paperUsd <= 0) {
+    return {
+      trapped: true,
+      impact1x: profile.impact1x,
+      impact4x: profile.impact4x,
+      impact10x: profile.impact10x,
+      impactForFraction: () => profile.impact1x,
+    };
+  }
+
+  if (Math.abs(paperUsd - profile.baseUsd) <= 1) {
+    const impact50 = roundTo(
+      profile.impact4x + (profile.impact1x - profile.impact4x) * 0.42,
+      4,
+    );
+    const impact75 = roundTo(
+      profile.impact4x + (profile.impact1x - profile.impact4x) * 0.74,
+      4,
+    );
+    const impacts: Record<10 | 25 | 50 | 75 | 100, number> = {
+      10: profile.impact10x,
+      25: profile.impact4x,
+      50: impact50,
+      75: impact75,
+      100: profile.impact1x,
+    };
+    return {
+      trapped: false,
+      impact1x: profile.impact1x,
+      impact4x: profile.impact4x,
+      impact10x: profile.impact10x,
+      impactForFraction: (sellPct) => impacts[sellPct],
+    };
+  }
+
+  const depthUsd =
+    profile.baseUsd *
+    ((1 - profile.impact1x) / Math.max(0.0001, profile.impact1x));
+  const ammImpact = (chunkUsd: number) =>
+    roundTo(chunkUsd / (depthUsd + chunkUsd), 4);
+
+  const impact1x = ammImpact(paperUsd);
+  const impact4x = ammImpact(paperUsd / 4);
+  const impact10x = ammImpact(paperUsd / 10);
+
+  return {
+    trapped: impact1x > TRAPPED_PRICE_IMPACT_THRESHOLD,
+    impact1x,
+    impact4x,
+    impact10x,
+    impactForFraction: (sellPct) => ammImpact(paperUsd * (sellPct / 100)),
+  };
+}
 
 export function getDemoSmartSplitFallback(
   req: SmartSplitRequest,
@@ -940,6 +1046,7 @@ export function getDemoSmartSplitFallback(
     uiBalance = 0;
   }
   const paperUsd = uiBalance * Math.max(0, req.spotPriceUsd);
+  const scaled = computeDemoScaledCurve(profile, paperUsd);
 
   const quotes: SmartSplitQuoteSample[] = profile.trapped
     ? [
@@ -950,21 +1057,30 @@ export function getDemoSmartSplitFallback(
     : [
         {
           splits: 1,
-          routeFound: true,
-          perChunkOutUsd: paperUsd * (1 - profile.impact1x),
-          priceImpactPct: profile.impact1x,
+          routeFound: scaled.impact1x <= TRAPPED_PRICE_IMPACT_THRESHOLD,
+          perChunkOutUsd:
+            scaled.impact1x <= TRAPPED_PRICE_IMPACT_THRESHOLD
+              ? paperUsd * (1 - scaled.impact1x)
+              : 0,
+          priceImpactPct: scaled.impact1x,
         },
         {
           splits: 4,
-          routeFound: true,
-          perChunkOutUsd: (paperUsd / 4) * (1 - profile.impact4x),
-          priceImpactPct: profile.impact4x,
+          routeFound: scaled.impact4x <= TRAPPED_PRICE_IMPACT_THRESHOLD,
+          perChunkOutUsd:
+            scaled.impact4x <= TRAPPED_PRICE_IMPACT_THRESHOLD
+              ? (paperUsd / 4) * (1 - scaled.impact4x)
+              : 0,
+          priceImpactPct: scaled.impact4x,
         },
         {
           splits: 10,
-          routeFound: true,
-          perChunkOutUsd: (paperUsd / 10) * (1 - profile.impact10x),
-          priceImpactPct: profile.impact10x,
+          routeFound: scaled.impact10x <= TRAPPED_PRICE_IMPACT_THRESHOLD,
+          perChunkOutUsd:
+            scaled.impact10x <= TRAPPED_PRICE_IMPACT_THRESHOLD
+              ? (paperUsd / 10) * (1 - scaled.impact10x)
+              : 0,
+          priceImpactPct: scaled.impact10x,
         },
       ];
 
@@ -976,33 +1092,17 @@ export function getDemoSmartSplitFallback(
         outUsd: 0,
         priceImpactPct: 1,
       }))
-    : (() => {
-        const impact50 = roundTo(
-          profile.impact4x + (profile.impact1x - profile.impact4x) * 0.42,
-          4,
-        );
-        const impact75 = roundTo(
-          profile.impact4x + (profile.impact1x - profile.impact4x) * 0.74,
-          4,
-        );
-        const impacts: Record<10 | 25 | 50 | 75 | 100, number> = {
-          10: profile.impact10x,
-          25: profile.impact4x,
-          50: impact50,
-          75: impact75,
-          100: profile.impact1x,
+    : ([10, 25, 50, 75, 100] as const).map((sellPct) => {
+        const impact = scaled.impactForFraction(sellPct);
+        const routeAvailable = impact <= TRAPPED_PRICE_IMPACT_THRESHOLD;
+        return {
+          sellPct,
+          rawAmount: computeFractionRawAmount(req.rawBalance, sellPct),
+          routeFound: routeAvailable,
+          outUsd: routeAvailable ? paperUsd * (sellPct / 100) * (1 - impact) : 0,
+          priceImpactPct: impact,
         };
-        return ([10, 25, 50, 75, 100] as const).map((sellPct) => {
-          const impact = impacts[sellPct];
-          return {
-            sellPct,
-            rawAmount: computeFractionRawAmount(req.rawBalance, sellPct),
-            routeFound: true,
-            outUsd: (paperUsd * (sellPct / 100)) * (1 - impact),
-            priceImpactPct: impact,
-          };
-        });
-      })();
+      });
 
   const demoPool = req.poolAddress
     ? getDemoDrainRadarFallback(req.poolAddress)
@@ -1143,5 +1243,110 @@ export async function warmDemoWalletCache(options?: {
     degradedCache: anyDegraded,
     warmedAt: nowIso,
     results,
+  };
+}
+
+export function getDemoDiscoveryPools(
+  kind: DiscoveryPoolKind,
+): DiscoveredSolanaPool[] {
+  const drainMap = buildDemoDrainMap(new Date().toISOString());
+  const allPresets = [
+    ...buildPresetTokenInputs('heavy-meme-bag', drainMap),
+    ...buildPresetTokenInputs('drained-liquidity-pool', drainMap),
+    ...buildPresetTokenInputs('long-tail-portfolio', drainMap),
+  ];
+
+  const unique = new Map<string, DiscoveredSolanaPool>();
+  for (const item of allPresets) {
+    if (item.mint === SOL_MINT || item.mint === USDC_MINT || !item.primaryPool) {
+      continue;
+    }
+    if (unique.has(item.mint)) continue;
+    unique.set(item.mint, {
+      poolAddress: item.primaryPool.poolAddress,
+      mint: item.mint,
+      symbol: item.symbol,
+      name: item.name,
+      decimals: item.decimals,
+      dex: item.primaryPool.dex,
+      priceUsd: item.spotPriceUsd,
+      reserveInUsd: item.primaryPool.reserveInUsd,
+      volume24hUsd: item.primaryPool.volume24hUsd,
+      priceChange24hPct: item.primaryPool.priceChange24hPct,
+      poolCreatedAt: item.primaryPool.poolCreatedAt,
+    });
+  }
+
+  const list = Array.from(unique.values());
+  return kind === 'new' ? [...list].reverse().slice(0, 5) : list.slice(0, 5);
+}
+
+export function getDemoTokenExitReport(
+  mint: string,
+  positionUsd: number,
+): TokenExitReportResponse | null {
+  const drainMap = buildDemoDrainMap(new Date().toISOString());
+  const allPresets = [
+    ...buildPresetTokenInputs('heavy-meme-bag', drainMap),
+    ...buildPresetTokenInputs('drained-liquidity-pool', drainMap),
+    ...buildPresetTokenInputs('long-tail-portfolio', drainMap),
+  ];
+  const match = allPresets.find((t) => t.mint === mint);
+  if (!match) {
+    return null;
+  }
+
+  const { uiBalance, rawBalance } = usdToRawBalance(
+    positionUsd,
+    match.spotPriceUsd,
+    match.decimals,
+  );
+
+  const smartSplit = getDemoSmartSplitFallback({
+    inputMint: mint,
+    decimals: match.decimals,
+    rawBalance,
+    spotPriceUsd: match.spotPriceUsd,
+    poolAddress: match.primaryPool?.poolAddress,
+    volume24hUsd: match.primaryPool?.volume24hUsd ?? 0,
+    reserveInUsd: match.primaryPool?.reserveInUsd,
+    priceChange24hPct: match.primaryPool?.priceChange24hPct,
+    isDrained: match.primaryPool?.isDrained,
+  });
+
+  if (!smartSplit) {
+    return null;
+  }
+
+  const opt1 = smartSplit.options[0];
+  const trapped = !opt1.routeAvailable;
+  const impact1x = opt1.estimatedPriceImpactPct;
+  const realOutUsd = trapped ? 0 : opt1.totalExpectedOutUsd;
+
+  const token = valuateTokenExit({
+    ...match,
+    rawBalance,
+    uiBalance,
+    quote: {
+      routeFound: !trapped,
+      outUsd: realOutUsd,
+      priceImpactPct: impact1x,
+      outputMint: USDC_MINT,
+      routeHops: match.quote?.routeHops,
+    },
+  });
+
+  const drainEntry = match.primaryPool
+    ? getDemoDrainRadarFallback(match.primaryPool.poolAddress)
+    : null;
+
+  return {
+    mint,
+    positionUsd,
+    scannedAt: new Date().toISOString(),
+    dataSource: 'demo_fallback',
+    token,
+    smartSplit,
+    ...(drainEntry?.ohlcv24h ? { ohlcv24h: drainEntry.ohlcv24h } : {}),
   };
 }

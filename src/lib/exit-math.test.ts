@@ -533,10 +533,43 @@ describe('exit-math Smart Split formulas', () => {
     expect(exitNow.timeRisk?.verdict).toBe('EXIT_NOW');
     expect(exitNow.timeRisk?.provider).toBe('CoinGecko');
     expect(exitNow.timeRisk?.reason).toContain("Don't split — exit now");
+    expect(exitNow.timeRisk?.reason).toContain('expected decay');
     expect(exitNow.options[2].timeRiskCostUsd ?? 0).toBeGreaterThan(
       exitNow.options[2].savingsUsdVsSingle,
     );
     expect(exitNow.options[2].netSavingsUsdVsSingle ?? 0).toBeLessThan(0);
+
+    // Positive-drift, high-volatility, non-drained token -> uses "volatility risk" instead of "expected decay"
+    const volatilePositiveOhlcv = Array.from({ length: 15 }, (_, h) => {
+      const base = 0.0065 * (1 + 0.04 * h);
+      const swing = h % 2 === 0 ? 1.35 : 0.72;
+      const close = base * swing;
+      return {
+        timestamp: 1_764_700_000_000 + h * 3_600_000,
+        open: base,
+        high: Math.max(base, close) * 1.05,
+        low: Math.min(base, close) * 0.95,
+        close,
+        volumeUsd: 100_000,
+      };
+    });
+
+    const volatileExitNow = buildSmartSplitResponse({
+      inputMint: 'VolMint111111111111111111111111111111111111',
+      rawBalance: '1000000000000',
+      decimals: 6,
+      spotPriceUsd: 0.0065,
+      volume24hUsd: 5_000,
+      quotes: baseQuotes,
+      ohlcv24h: volatilePositiveOhlcv,
+      isDrained: false,
+    });
+
+    expect(volatileExitNow.recommendedSplits).toBe(1);
+    expect(volatileExitNow.timeRisk?.verdict).toBe('EXIT_NOW');
+    expect(volatileExitNow.timeRisk?.hourlyDriftPct ?? -1).toBeGreaterThanOrEqual(0);
+    expect(volatileExitNow.timeRisk?.reason).toContain('volatility risk');
+    expect(volatileExitNow.timeRisk?.reason).not.toContain('expected decay');
 
     // Flat/stable OHLCV -> Split 10x stays recommended with positive net savings
     const stableOhlcv = Array.from({ length: 15 }, (_, h) => ({

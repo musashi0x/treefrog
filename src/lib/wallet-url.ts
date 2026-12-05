@@ -55,6 +55,37 @@ export function parseWalletQueryParam(
   };
 }
 
+export const DEFAULT_TOKEN_POSITION_USD = 5000;
+export const TOKEN_POSITION_PRESETS = [1000, 5000, 25000] as const;
+
+/**
+ * Build the canonical Token Mode route path (`/token/[mint]?size=...`).
+ */
+export function buildTokenPath(
+  mint: string,
+  positionUsd = DEFAULT_TOKEN_POSITION_USD,
+): string {
+  const clamped = Number.isFinite(positionUsd)
+    ? Math.min(10_000_000, Math.max(10, Math.round(positionUsd)))
+    : DEFAULT_TOKEN_POSITION_USD;
+  return `/token/${encodeURIComponent(mint.trim())}?size=${clamped}`;
+}
+
+/**
+ * Parse `?size=` position USD parameter into [10, 10_000_000].
+ */
+export function parseTokenPositionUsd(raw?: string | string[]): number {
+  const first = Array.isArray(raw) ? raw[0] : raw;
+  if (!first) {
+    return DEFAULT_TOKEN_POSITION_USD;
+  }
+  const parsed = Number(first.trim());
+  if (!Number.isFinite(parsed) || parsed <= 0) {
+    return DEFAULT_TOKEN_POSITION_USD;
+  }
+  return Math.min(10_000_000, Math.max(10, Math.round(parsed)));
+}
+
 /**
  * Build the canonical wallet detail route path.
  */

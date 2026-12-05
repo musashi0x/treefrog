@@ -1,7 +1,12 @@
 import { ImageResponse } from 'next/og';
 import type { NextRequest } from 'next/server';
 import { getPortfolioForShareCard, isValidSolanaAddress } from '@/lib/portfolio-scan';
-import type { PortfolioExitValueResponse } from '@/lib/types';
+import { getTokenExitReportForCard } from '@/lib/token-report';
+import { parseTokenPositionUsd } from '@/lib/wallet-url';
+import type {
+  PortfolioExitValueResponse,
+  TokenExitReportResponse,
+} from '@/lib/types';
 
 export const runtime = 'nodejs';
 
@@ -475,28 +480,184 @@ function renderWalletReportCard(portfolio: PortfolioExitValueResponse) {
   );
 }
 
+function renderTokenReportCard(report: TokenExitReportResponse) {
+  const { token, smartSplit, positionUsd } = report;
+  const trapped =
+    token.status === 'ILLIQUID_TRAPPED' ||
+    !token.routeFound ||
+    token.priceImpactPct > 0.95;
+  const riskScore = token.exitRisk?.score ?? 0;
+  const riskLabel = token.exitRisk?.label ?? 'Checked';
+
+  return (
+    <div
+      style={{
+        width: '100%',
+        height: '100%',
+        display: 'flex',
+        flexDirection: 'column',
+        justifyContent: 'space-between',
+        backgroundColor: '#050907',
+        backgroundImage:
+          'radial-gradient(circle at 15% 0%, rgba(101, 232, 88, 0.14), transparent 55%), radial-gradient(circle at 85% 20%, rgba(45, 212, 191, 0.12), transparent 50%)',
+        padding: '48px 56px',
+        color: '#edf4ef',
+        fontFamily: 'sans-serif',
+      }}
+    >
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+          <TreefrogSvgMark />
+          <span style={{ fontSize: 30, fontWeight: 700, letterSpacing: '-0.02em' }}>
+            Treefrog · {token.symbol} Exit Blink
+          </span>
+        </div>
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 10,
+            padding: '8px 18px',
+            borderRadius: 999,
+            border: '1px solid #2b4435',
+            backgroundColor: '#0b120e',
+            fontSize: 20,
+            color: riskScore >= 40 ? '#f43f5e' : '#65e858',
+            fontWeight: 700,
+          }}
+        >
+          CoinGecko Risk {riskScore}/100 ({riskLabel})
+        </div>
+      </div>
+
+      <div style={{ display: 'flex', gap: 24, alignItems: 'stretch' }}>
+        <div
+          style={{
+            flex: 1,
+            display: 'flex',
+            flexDirection: 'column',
+            justifyContent: 'space-between',
+            padding: '26px 30px',
+            borderRadius: 20,
+            backgroundColor: '#0b120e',
+            border: '1px solid #1d2f25',
+          }}
+        >
+          <span style={{ fontSize: 18, color: '#93ab9c', textTransform: 'uppercase' }}>
+            Simulated Position (Paper)
+          </span>
+          <span style={{ fontSize: 54, fontWeight: 800, marginTop: 10 }}>
+            {formatOgUsd(positionUsd)}
+          </span>
+          <span style={{ fontSize: 18, color: '#93ab9c', marginTop: 10 }}>
+            {token.name} ({truncateAddress(token.mint)})
+          </span>
+        </div>
+
+        <div
+          style={{
+            flex: 1,
+            display: 'flex',
+            flexDirection: 'column',
+            justifyContent: 'space-between',
+            padding: '26px 30px',
+            borderRadius: 20,
+            backgroundColor: trapped ? '#1b0d12' : '#0b1812',
+            border: `2px solid ${trapped ? '#f43f5e' : '#22c55e'}`,
+          }}
+        >
+          <span
+            style={{
+              fontSize: 18,
+              color: trapped ? '#f43f5e' : '#22c55e',
+              textTransform: 'uppercase',
+              fontWeight: 700,
+            }}
+          >
+            Real Exit Value (Jupiter V2)
+          </span>
+          <span style={{ fontSize: 54, fontWeight: 800, marginTop: 10 }}>
+            {trapped ? '$0' : formatOgUsd(token.realExitValueUsd)}
+          </span>
+          <span
+            style={{
+              fontSize: 20,
+              color: trapped || token.haircutPct > 0 ? '#f43f5e' : '#22c55e',
+              fontWeight: 700,
+              marginTop: 10,
+            }}
+          >
+            {trapped
+              ? 'Trapped / No Route (>95% impact)'
+              : `-${formatOgUsd(token.lossUsd)} (-${token.haircutPct.toFixed(1)}% Liquidity Haircut)`}
+          </span>
+        </div>
+      </div>
+
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          padding: '16px 22px',
+          borderRadius: 14,
+          backgroundColor: '#0b120e',
+          border: '1px solid #1d2f25',
+          fontSize: 20,
+          color: '#cbd5e1',
+        }}
+      >
+        <span>
+          {smartSplit.timeRisk?.reason ??
+            `Primary Pool: ${token.primaryPool?.dex ?? 'Jupiter V2'} · Reserve ${formatOgUsd(token.primaryPool?.reserveInUsd ?? 0)}`}
+        </span>
+      </div>
+    </div>
+  );
+}
+
 export async function GET(request: NextRequest) {
   const wallet = request.nextUrl.searchParams.get('wallet')?.trim() ?? '';
+  const mint = request.nextUrl.searchParams.get('mint')?.trim() ?? '';
+  const sizeUsd = parseTokenPositionUsd(
+    request.nextUrl.searchParams.get('size') ?? undefined,
+  );
   const downloadParam = request.nextUrl.searchParams.get('download');
   const isDownload = downloadParam === '1' || downloadParam === 'true';
 
+  const tokenReport =
+    !wallet && mint && isValidSolanaAddress(mint)
+      ? await getTokenExitReportForCard(mint, sizeUsd, 3000)
+      : null;
+
   const portfolio =
-    wallet && isValidSolanaAddress(wallet)
+    !tokenReport && wallet && isValidSolanaAddress(wallet)
       ? await getPortfolioForShareCard(wallet, 3000)
       : null;
 
-  const element = portfolio
-    ? renderWalletReportCard(portfolio)
-    : renderDefaultBrandedCard();
+  const element = tokenReport
+    ? renderTokenReportCard(tokenReport)
+    : portfolio
+      ? renderWalletReportCard(portfolio)
+      : renderDefaultBrandedCard();
 
   const headers: Record<string, string> = {
     'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=300',
   };
 
   if (isDownload) {
-    const slug = wallet && isValidSolanaAddress(wallet)
-      ? wallet.slice(0, 6)
-      : 'solana';
+    const slug =
+      mint && isValidSolanaAddress(mint)
+        ? mint.slice(0, 6)
+        : wallet && isValidSolanaAddress(wallet)
+          ? wallet.slice(0, 6)
+          : 'solana';
     headers['Content-Disposition'] =
       `attachment; filename="treefrog-exit-report-${slug}.png"`;
   }

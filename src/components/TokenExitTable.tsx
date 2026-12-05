@@ -767,6 +767,9 @@ export function TokenExitTable({
                   const trapped = isTokenTrapped(token);
                   const isUsdc = token.mint === USDC_MINT;
                   const drained = isPoolDrained(token.primaryPool);
+                  const isUrgentExit =
+                    !trapped &&
+                    (drained || Boolean(token.primaryPool?.isPriceCollapsed));
                   const haircutUsd = getRowHaircutUsd(token);
                   const impactPct = Number.isFinite(token.priceImpactPct)
                     ? token.priceImpactPct * 100
@@ -976,7 +979,7 @@ export function TokenExitTable({
 
                               {drained ? (
                                 <div className="flex flex-col items-start gap-1 pt-0.5">
-                                  <span className="inline-flex items-center gap-1 rounded border border-loss/50 bg-loss/15 px-2 py-0.5 text-xs font-semibold text-loss">
+                                  <span className="inline-flex items-center gap-1 whitespace-nowrap rounded border border-loss/50 bg-loss/15 px-2 py-0.5 text-xs font-semibold text-loss">
                                     <Flame className="h-3.5 w-3.5" aria-hidden="true" />
                                     Liquidity Drained
                                   </span>
@@ -989,16 +992,16 @@ export function TokenExitTable({
                                   </span>
                                 </div>
                               ) : token.primaryPool.drainSeverity === 'WARNING' ? (
-                                <span className="inline-flex items-center gap-1 rounded border border-warn/45 bg-warn/10 px-2 py-0.5 text-[11px] font-medium text-warn">
+                                <span className="inline-flex items-center gap-1 whitespace-nowrap rounded border border-warn/45 bg-warn/10 px-2 py-0.5 text-[11px] font-medium text-warn">
                                   <AlertTriangle className="h-3 w-3" aria-hidden="true" />
                                   Thin Pool / Drain Risk
                                 </span>
                               ) : token.primaryPool.status === 'Unknown' ? (
-                                <span className="inline-flex items-center rounded border border-border bg-surface-2 px-2 py-0.5 text-[11px] text-fg-muted">
+                                <span className="inline-flex items-center whitespace-nowrap rounded border border-border bg-surface-2 px-2 py-0.5 text-[11px] text-fg-muted">
                                   Drain Status: Unknown
                                 </span>
                               ) : (
-                                <span className="inline-flex items-center rounded border border-gain/40 bg-gain/10 px-2 py-0.5 text-[11px] text-gain">
+                                <span className="inline-flex items-center whitespace-nowrap rounded border border-gain/40 bg-gain/10 px-2 py-0.5 text-[11px] text-gain">
                                   Pool Healthy
                                 </span>
                               )}
@@ -1037,7 +1040,7 @@ export function TokenExitTable({
                         <td className="px-4 py-4 align-top">
                           {trapped ? (
                             <div className="flex flex-col items-start gap-1.5">
-                              <span className="inline-flex items-center gap-1 rounded border border-loss/50 bg-loss/15 px-2 py-0.5 text-xs font-semibold text-loss">
+                              <span className="inline-flex items-center gap-1 whitespace-nowrap rounded border border-loss/50 bg-loss/15 px-2 py-0.5 text-xs font-semibold text-loss">
                                 <AlertOctagon className="h-3.5 w-3.5" aria-hidden="true" />
                                 {TERMS.TRAPPED}
                                 <InfoTip term="TRAPPED" />
@@ -1046,9 +1049,25 @@ export function TokenExitTable({
                                 $0 Real Exit
                               </span>
                             </div>
+                          ) : isUrgentExit ? (
+                            <div className="flex flex-col items-start gap-1">
+                              {token.status === 'HIGH_IMPACT' || impactPct >= 5 ? (
+                                <span className="inline-flex items-center gap-1 whitespace-nowrap rounded border border-warn/45 bg-warn/10 px-2 py-0.5 text-xs font-semibold text-warn">
+                                  <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
+                                  High Impact
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center whitespace-nowrap rounded border border-gain/40 bg-gain/10 px-2 py-0.5 text-xs font-semibold text-gain">
+                                  Liquid
+                                </span>
+                              )}
+                              <span className="whitespace-nowrap text-[11px] font-medium text-loss">
+                                Exit now recommended
+                              </span>
+                            </div>
                           ) : token.status === 'HIGH_IMPACT' || impactPct >= 5 ? (
                             <div className="flex flex-col items-start gap-1">
-                              <span className="inline-flex items-center gap-1 rounded border border-warn/45 bg-warn/10 px-2 py-0.5 text-xs font-semibold text-warn">
+                              <span className="inline-flex items-center gap-1 whitespace-nowrap rounded border border-warn/45 bg-warn/10 px-2 py-0.5 text-xs font-semibold text-warn">
                                 <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
                                 High Impact
                               </span>
@@ -1057,7 +1076,7 @@ export function TokenExitTable({
                               </span>
                             </div>
                           ) : (
-                            <span className="inline-flex items-center rounded border border-gain/40 bg-gain/10 px-2 py-0.5 text-xs font-semibold text-gain">
+                            <span className="inline-flex items-center whitespace-nowrap rounded border border-gain/40 bg-gain/10 px-2 py-0.5 text-xs font-semibold text-gain">
                               Liquid
                             </span>
                           )}
@@ -1096,7 +1115,11 @@ export function TokenExitTable({
                                       ? 'Already held in USDC'
                                       : 'Simulate 1x / 4x / 10x Smart Split Exit'
                                 }
-                                className="inline-flex items-center gap-1.5 rounded-md border border-accent/50 bg-accent/15 px-3 py-1.5 text-xs font-semibold text-accent transition hover:bg-accent/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 disabled:cursor-not-allowed disabled:border-border disabled:bg-surface-2 disabled:text-fg-subtle"
+                                className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 disabled:cursor-not-allowed disabled:border-border disabled:bg-surface-2 disabled:text-fg-subtle ${
+                                  isUrgentExit
+                                    ? 'border-border bg-surface-2 text-fg-muted hover:border-accent/50 hover:text-accent'
+                                    : 'border-accent/50 bg-accent/15 text-accent hover:bg-accent/25'
+                                }`}
                               >
                                 <Scissors className="h-3.5 w-3.5" aria-hidden="true" />
                                 Smart Split
@@ -1113,7 +1136,11 @@ export function TokenExitTable({
                                       ? 'Already held in USDC'
                                       : 'Prepare 1x Exit Now swap transaction'
                                 }
-                                className="inline-flex items-center gap-1.5 rounded-md border border-warn/50 bg-warn/15 px-3 py-1.5 text-xs font-semibold text-warn transition hover:bg-warn/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-warn/60 disabled:cursor-not-allowed disabled:border-border disabled:bg-surface-2 disabled:text-fg-subtle"
+                                className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 disabled:cursor-not-allowed disabled:border-border disabled:bg-surface-2 disabled:text-fg-subtle ${
+                                  isUrgentExit
+                                    ? 'border-loss/55 bg-loss/15 text-loss hover:bg-loss/25 focus-visible:ring-loss/60'
+                                    : 'border-warn/50 bg-warn/15 text-warn hover:bg-warn/25 focus-visible:ring-warn/60'
+                                }`}
                               >
                                 <Zap className="h-3.5 w-3.5" aria-hidden="true" />
                                 Exit Now
@@ -1211,6 +1238,9 @@ export function TokenExitTable({
               const trapped = isTokenTrapped(token);
               const isUsdc = token.mint === USDC_MINT;
               const drained = isPoolDrained(token.primaryPool);
+              const isUrgentExit =
+                !trapped &&
+                (drained || Boolean(token.primaryPool?.isPriceCollapsed));
               const haircutUsd = getRowHaircutUsd(token);
               const impactPct = Number.isFinite(token.priceImpactPct)
                 ? token.priceImpactPct * 100
@@ -1264,18 +1294,23 @@ export function TokenExitTable({
 
                     <div className="shrink-0 text-right">
                       {trapped ? (
-                        <span className="inline-flex items-center gap-1 rounded border border-loss/50 bg-loss/15 px-2 py-0.5 text-[11px] font-semibold text-loss">
+                        <span className="inline-flex items-center gap-1 whitespace-nowrap rounded border border-loss/50 bg-loss/15 px-2 py-0.5 text-[11px] font-semibold text-loss">
                           {TERMS.TRAPPED}
                         </span>
                       ) : token.status === 'HIGH_IMPACT' || impactPct >= 5 ? (
-                        <span className="inline-flex items-center gap-1 rounded border border-warn/45 bg-warn/10 px-2 py-0.5 text-[11px] font-semibold text-warn">
+                        <span className="inline-flex items-center gap-1 whitespace-nowrap rounded border border-warn/45 bg-warn/10 px-2 py-0.5 text-[11px] font-semibold text-warn">
                           High Impact
                         </span>
                       ) : (
-                        <span className="inline-flex items-center rounded border border-gain/40 bg-gain/10 px-2 py-0.5 text-[11px] font-semibold text-gain">
+                        <span className="inline-flex items-center whitespace-nowrap rounded border border-gain/40 bg-gain/10 px-2 py-0.5 text-[11px] font-semibold text-gain">
                           Liquid
                         </span>
                       )}
+                      {isUrgentExit ? (
+                        <span className="mt-1 block whitespace-nowrap text-[11px] font-medium text-loss">
+                          Exit now recommended
+                        </span>
+                      ) : null}
                     </div>
                   </div>
 
@@ -1420,7 +1455,11 @@ export function TokenExitTable({
                       type="button"
                       onClick={() => onSelectSmartSplit(token)}
                       disabled={actionsDisabled}
-                      className="inline-flex items-center justify-center gap-1.5 rounded-md border border-accent/50 bg-accent/15 px-3 py-2 text-xs font-semibold text-accent transition hover:bg-accent/25 disabled:cursor-not-allowed disabled:border-border disabled:bg-surface-2 disabled:text-fg-subtle"
+                      className={`inline-flex items-center justify-center gap-1.5 rounded-md border px-3 py-2 text-xs font-semibold transition disabled:cursor-not-allowed disabled:border-border disabled:bg-surface-2 disabled:text-fg-subtle ${
+                        isUrgentExit
+                          ? 'border-border bg-surface-2 text-fg-muted'
+                          : 'border-accent/50 bg-accent/15 text-accent hover:bg-accent/25'
+                      }`}
                     >
                       <Scissors className="h-3.5 w-3.5" aria-hidden="true" />
                       Smart Split
@@ -1429,7 +1468,11 @@ export function TokenExitTable({
                       type="button"
                       onClick={() => onSelectExitNow(token)}
                       disabled={actionsDisabled}
-                      className="inline-flex items-center justify-center gap-1.5 rounded-md border border-warn/50 bg-warn/15 px-3 py-2 text-xs font-semibold text-warn transition hover:bg-warn/25 disabled:cursor-not-allowed disabled:border-border disabled:bg-surface-2 disabled:text-fg-subtle"
+                      className={`inline-flex items-center justify-center gap-1.5 rounded-md border px-3 py-2 text-xs font-semibold transition disabled:cursor-not-allowed disabled:border-border disabled:bg-surface-2 disabled:text-fg-subtle ${
+                        isUrgentExit
+                          ? 'border-loss/55 bg-loss/15 text-loss hover:bg-loss/25'
+                          : 'border-warn/50 bg-warn/15 text-warn hover:bg-warn/25'
+                      }`}
                     >
                       <Zap className="h-3.5 w-3.5" aria-hidden="true" />
                       Exit Now

@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import {
   type PortfolioGrade,
+  type TokenFocusAction,
   computePortfolioInsights,
   formatUsdValue,
 } from '@/lib/trace-utils';
@@ -54,10 +55,7 @@ function getGradeStyles(grade: PortfolioGrade): {
 
 export interface PortfolioValueFlowProps {
   portfolio: PortfolioExitValueResponse;
-  onFocusToken?: (
-    mint: string,
-    action: 'smart-split' | 'trace' | 'drain',
-  ) => void;
+  onFocusToken?: (mint: string, action: TokenFocusAction) => void;
 }
 
 export function PortfolioValueFlow({

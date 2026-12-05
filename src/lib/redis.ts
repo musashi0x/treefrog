@@ -11,6 +11,8 @@ export const CACHE_TTLS = {
   smartSplit: 30,
   poolOhlcv: 120,
   tokenInfo: 300,
+  discoveryPools: 60,
+  tokenMeta: 300,
 } as const;
 
 export const REDIS_OP_TIMEOUT_MS = 800;
@@ -51,6 +53,14 @@ export function poolOhlcvKey(poolAddress: string): string {
 
 export function tokenInfoKey(mint: string): string {
   return `exit:token-info:v1:${mint}`;
+}
+
+export function discoveryPoolsKey(kind: 'trending' | 'new'): string {
+  return `exit:discovery-pools:v1:${kind}`;
+}
+
+export function tokenMetaKey(mint: string): string {
+  return `exit:token-meta:v1:${mint}`;
 }
 
 export interface RedisSetOptions {

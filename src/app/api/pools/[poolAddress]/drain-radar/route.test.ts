@@ -186,6 +186,25 @@ describe('GET /api/pools/[poolAddress]/drain-radar', () => {
     expect(demoData.isDrained).toBe(true);
     expect(demoData.dataSource).toBe('demo_fallback');
     expect(demoData.ohlcv24h?.length).toBe(24);
+    const rugRemoves = demoData.events.filter((e) => e.type === 'remove');
+    expect(demoData.recentRemoveCount).toBe(rugRemoves.length);
+    expect(demoData.recentRemoveTotalUsd).toBe(
+      rugRemoves.reduce((sum, e) => sum + e.amountUsd, 0),
+    );
+    expect(demoData.recentRemoveCount).toBe(3);
+    expect(demoData.recentRemoveTotalUsd).toBe(48500);
+
+    const [ghostReq, ghostCtx] = makeGetRequest(DEMO_POOL_ADDRESSES.GHOST_PUMPSWAP);
+    const ghostRes = await GET(ghostReq, ghostCtx);
+    expect(ghostRes.status).toBe(200);
+    const ghostData = (await ghostRes.json()) as DrainRadarResponse;
+    const ghostRemoves = ghostData.events.filter((e) => e.type === 'remove');
+    expect(ghostData.recentRemoveCount).toBe(ghostRemoves.length);
+    expect(ghostData.recentRemoveTotalUsd).toBe(
+      ghostRemoves.reduce((sum, e) => sum + e.amountUsd, 0),
+    );
+    expect(ghostData.recentRemoveCount).toBe(2);
+    expect(ghostData.recentRemoveTotalUsd).toBe(19400);
 
     const [otherReq, otherCtx] = makeGetRequest(VALID_POOL);
     const otherRes = await GET(otherReq, otherCtx);

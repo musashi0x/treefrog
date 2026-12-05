@@ -8,6 +8,18 @@ import {
 } from './types';
 
 export type PortfolioGrade = 'A' | 'B' | 'C' | 'D' | 'F';
+export type TokenFocusAction = 'exit-now' | 'smart-split' | 'trace' | 'drain';
+
+export interface RankedVerdictAction {
+  id: string;
+  rank: 1 | 2 | 3;
+  urgency: 'urgent' | 'warn' | 'info' | 'good';
+  verb: 'Exit Now' | 'Split Exit' | 'Inspect Drain' | 'View Trace' | 'Hold';
+  title: string;
+  subtitle: string;
+  tokenMint?: string;
+  actionType?: TokenFocusAction;
+}
 
 export interface PortfolioInsightItem {
   id: string;
@@ -15,7 +27,7 @@ export interface PortfolioInsightItem {
   title: string;
   description: string;
   tokenMint?: string;
-  actionType?: 'smart-split' | 'trace' | 'drain';
+  actionType?: TokenFocusAction;
   actionLabel?: string;
 }
 
@@ -32,7 +44,9 @@ export interface PortfolioInsightsSummary {
   highImpactCount: number;
   healthyCount: number;
   summarySentence: string;
+  verdictHeadline: string;
   insights: PortfolioInsightItem[];
+  rankedActions: RankedVerdictAction[];
 }
 
 export interface WhatIfSimulationResult {
@@ -113,6 +127,44 @@ export function formatUsdValue(amount: number): string {
   return `${sign}${formattedSmall}`;
 }
 
+export function formatCompactUsd(amount: number): string {
+  if (!Number.isFinite(amount) || Number.isNaN(amount)) {
+    return '$0';
+  }
+  const abs = Math.abs(amount);
+  if (abs < 0.0001) {
+    return '$0';
+  }
+  if (abs < 1_000) {
+    return formatUsdValue(amount);
+  }
+  const sign = amount < 0 ? '-' : '';
+  const fmt = (n: number) => (Number.isInteger(n) ? n.toFixed(0) : n.toFixed(1));
+
+  if (abs >= 1_000_000_000) {
+    const scaled = Math.round((abs / 1_000_000_000) * 10) / 10;
+    return `${sign}$${fmt(scaled)}B`;
+  }
+  if (abs >= 1_000_000) {
+    const scaled = Math.round((abs / 1_000_000) * 10) / 10;
+    if (scaled >= 1_000) {
+      return `${sign}$1B`;
+    }
+    return `${sign}$${fmt(scaled)}M`;
+  }
+  const scaled = Math.round((abs / 1_000) * 10) / 10;
+  if (scaled >= 1_000) {
+    return `${sign}$1M`;
+  }
+  return `${sign}$${fmt(scaled)}k`;
+}
+
+export function getExitRiskGridColsClass(factorCount: number): string {
+  return factorCount === 3 || factorCount === 5 || factorCount === 6
+    ? 'sm:grid-cols-2 lg:grid-cols-3'
+    : 'sm:grid-cols-2 lg:grid-cols-4';
+}
+
 export function formatTokenBalance(amount: number): string {
   if (!Number.isFinite(amount) || Number.isNaN(amount) || amount <= 0) {
     return '0';
@@ -187,8 +239,10 @@ export function computePortfolioInsights(
   let healthyCount = 0;
 
   let topSplitCandidate: TokenExitBreakdown | null = null;
+  let topNonUrgentSplitCandidate: TokenExitBreakdown | null = null;
   let topDrainedToken: TokenExitBreakdown | null = null;
   let topTrappedToken: TokenExitBreakdown | null = null;
+  let topUrgentExitToken: TokenExitBreakdown | null = null;
 
   for (const token of portfolio.tokens) {
     const trapped = isTokenTrappedSafe(token);
@@ -197,6 +251,7 @@ export function computePortfolioInsights(
         token.primaryPool?.status === 'Liquidity Drained' ||
         token.primaryPool?.drainSeverity === 'CRITICAL',
     );
+    const collapsed = Boolean(token.primaryPool?.isPriceCollapsed);
     const tokenLoss = Math.max(
       0,
       Number.isFinite(token.lossUsd)
@@ -212,10 +267,26 @@ export function computePortfolioInsights(
       }
     } else {
       slippageLossUsd += tokenLoss;
+      if ((drained || collapsed) && token.realExitValueUsd > 0) {
+        if (
+          !topUrgentExitToken ||
+          token.realExitValueUsd > topUrgentExitToken.realExitValueUsd
+        ) {
+          topUrgentExitToken = token;
+        }
+      }
       if (token.status === 'HIGH_IMPACT' || token.priceImpactPct >= 0.05) {
         highImpactCount += 1;
         if (!topSplitCandidate || tokenLoss > topSplitCandidate.lossUsd) {
           topSplitCandidate = token;
+        }
+        if (
+          !drained &&
+          !collapsed &&
+          (!topNonUrgentSplitCandidate ||
+            tokenLoss > topNonUrgentSplitCandidate.lossUsd)
+        ) {
+          topNonUrgentSplitCandidate = token;
         }
       } else {
         healthyCount += 1;
@@ -358,6 +429,116 @@ export function computePortfolioInsights(
     });
   }
 
+  let verdictHeadline = '';
+  if (paperUsd <= 0) {
+    verdictHeadline =
+      'No priced token balances found — $0 exit slippage risk.';
+  } else if (topUrgentExitToken) {
+    const reasonWord = topUrgentExitToken.primaryPool?.isPriceCollapsed
+      ? 'collapsing'
+      : 'draining';
+    verdictHeadline = `You can actually get ${formatCompactUsdInline(realUsd)} of your ${formatCompactUsdInline(paperUsd)} — ${topUrgentExitToken.symbol} is ${reasonWord}: exit now.`;
+  } else if (topTrappedToken && topSplitCandidate) {
+    verdictHeadline = `You can actually get ${formatCompactUsdInline(realUsd)} of your ${formatCompactUsdInline(paperUsd)} — ${topTrappedToken.symbol} is trapped ($0 exit) and ${topSplitCandidate.symbol} needs a split exit.`;
+  } else if (topSplitCandidate) {
+    verdictHeadline = `You can actually get ${formatCompactUsdInline(realUsd)} of your ${formatCompactUsdInline(paperUsd)} — split ${topSplitCandidate.symbol} to cut slippage.`;
+  } else if (topTrappedToken) {
+    verdictHeadline = `You can actually get ${formatCompactUsdInline(realUsd)} of your ${formatCompactUsdInline(paperUsd)} — ${trappedCount} trapped token${trappedCount === 1 ? '' : 's'} cannot be sold.`;
+  } else {
+    verdictHeadline = `You can actually get ${formatCompactUsdInline(realUsd)} of your ${formatCompactUsdInline(paperUsd)} — liquidity is healthy across all positions.`;
+  }
+
+  const rawActions: Array<Omit<RankedVerdictAction, 'rank'>> = [];
+  const seenKeys = new Set<string>();
+  const pushAction = (item: Omit<RankedVerdictAction, 'rank'>) => {
+    const dedupeKey = `${item.tokenMint ?? 'none'}:${item.actionType ?? item.verb}`;
+    if (seenKeys.has(dedupeKey) || rawActions.length >= 3) return;
+    seenKeys.add(dedupeKey);
+    rawActions.push(item);
+  };
+
+  if (topUrgentExitToken) {
+    const pool = topUrgentExitToken.primaryPool;
+    const reasonText = pool?.isPriceCollapsed
+      ? `Price collapsed${pool.priceDrop24hPct ? ` -${pool.priceDrop24hPct.toFixed(1)}%` : ''} · ${formatCompactUsdInline(topUrgentExitToken.realExitValueUsd)} executable`
+      : `Pool draining${pool?.recentRemoveUsd ? ` (-${formatCompactUsdInline(pool.recentRemoveUsd)})` : ''} · ${formatCompactUsdInline(topUrgentExitToken.realExitValueUsd)} executable`;
+    pushAction({
+      id: `verdict-exit-${topUrgentExitToken.mint}`,
+      urgency: 'urgent',
+      verb: 'Exit Now',
+      title: `Exit ${topUrgentExitToken.symbol} now`,
+      subtitle: reasonText,
+      tokenMint: topUrgentExitToken.mint,
+      actionType: 'exit-now',
+    });
+  }
+
+  const splitPick =
+    topNonUrgentSplitCandidate && topNonUrgentSplitCandidate.lossUsd >= 10
+      ? topNonUrgentSplitCandidate
+      : !topUrgentExitToken && topSplitCandidate && topSplitCandidate.lossUsd >= 10
+        ? topSplitCandidate
+        : null;
+
+  if (splitPick) {
+    pushAction({
+      id: `verdict-split-${splitPick.mint}`,
+      urgency: 'warn',
+      verb: 'Split Exit',
+      title: `Split ${splitPick.symbol} exit`,
+      subtitle: `Cut ${(splitPick.priceImpactPct * 100).toFixed(1)}% impact (-${formatCompactUsdInline(splitPick.lossUsd)} vs spot)`,
+      tokenMint: splitPick.mint,
+      actionType: 'smart-split',
+    });
+  }
+
+  if (
+    topDrainedToken &&
+    topDrainedToken.primaryPool &&
+    topDrainedToken.mint !== topUrgentExitToken?.mint
+  ) {
+    const removed = topDrainedToken.primaryPool.recentRemoveUsd;
+    pushAction({
+      id: `verdict-drain-${topDrainedToken.mint}`,
+      urgency: 'urgent',
+      verb: 'Inspect Drain',
+      title: `Inspect ${topDrainedToken.symbol} pool`,
+      subtitle:
+        removed > 0
+          ? `${formatCompactUsdInline(removed)} LP removed on ${topDrainedToken.primaryPool.dex}`
+          : `Abnormal drain detected on ${topDrainedToken.primaryPool.dex}`,
+      tokenMint: topDrainedToken.mint,
+      actionType: 'drain',
+    });
+  }
+
+  if (topTrappedToken) {
+    pushAction({
+      id: `verdict-trapped-${topTrappedToken.mint}`,
+      urgency: 'info',
+      verb: 'View Trace',
+      title: `${topTrappedToken.symbol} trapped ($0 exit)`,
+      subtitle: `${formatCompactUsdInline(topTrappedToken.paperValueUsd)} paper · no liquid route <95% impact`,
+      tokenMint: topTrappedToken.mint,
+      actionType: 'trace',
+    });
+  }
+
+  if (rawActions.length === 0) {
+    pushAction({
+      id: 'verdict-hold-healthy',
+      urgency: 'good',
+      verb: 'Hold',
+      title: 'Hold or exit anytime',
+      subtitle: 'Deep pool liquidity with minimal slippage across your holdings.',
+    });
+  }
+
+  const rankedActions: RankedVerdictAction[] = rawActions.map((item, index) => ({
+    ...item,
+    rank: (index + 1) as 1 | 2 | 3,
+  }));
+
   return {
     grade,
     gradeLabel,
@@ -371,7 +552,9 @@ export function computePortfolioInsights(
     highImpactCount,
     healthyCount,
     summarySentence,
+    verdictHeadline,
     insights: insights.slice(0, 3),
+    rankedActions,
   };
 }
 

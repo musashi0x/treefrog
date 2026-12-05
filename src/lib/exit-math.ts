@@ -521,6 +521,36 @@ export function aggregatePortfolioExitValue(params: {
   };
 }
 
+export function usdToRawBalance(
+  positionUsd: number,
+  spotPriceUsd: number,
+  decimals: number,
+): { uiBalance: number; rawBalance: string } {
+  if (
+    !Number.isFinite(positionUsd) ||
+    !Number.isFinite(spotPriceUsd) ||
+    positionUsd <= 0 ||
+    spotPriceUsd <= 0
+  ) {
+    return { uiBalance: 0, rawBalance: '0' };
+  }
+
+  const safeDecimals = Math.min(18, Math.max(0, Math.round(decimals)));
+  const uiBalance = positionUsd / spotPriceUsd;
+  let raw: bigint;
+  if (safeDecimals >= 6) {
+    const scaled = BigInt(Math.max(1, Math.round(uiBalance * 1_000_000)));
+    raw = scaled * 10n ** BigInt(safeDecimals - 6);
+  } else {
+    raw = BigInt(Math.max(1, Math.round(uiBalance * 10 ** safeDecimals)));
+  }
+
+  return {
+    uiBalance: roundTo(uiBalance, 6),
+    rawBalance: raw.toString(),
+  };
+}
+
 export function computeFractionRawAmount(
   rawBalance: string,
   pct: 10 | 25 | 50 | 75 | 100,
@@ -919,7 +949,11 @@ export function buildSmartSplitResponse(params: {
         (a, b) => b.savingsUsdVsSingle - a.savingsUsdVsSingle,
       )[0];
       if (bestRawSplit && (bestRawSplit.timeRiskCostUsd ?? 0) > 0) {
-        reason = `Don't split — exit now: expected decay over ${formatDurationCompact(bestRawSplit.totalWindowMinutes ?? 0)} ($${Math.round(bestRawSplit.timeRiskCostUsd ?? 0).toLocaleString()}) exceeds slippage saved ($${Math.round(bestRawSplit.savingsUsdVsSingle).toLocaleString()}).`;
+        const isVolatilityDrivenOnly = adverseDriftPerHour <= 0 && !isDrainedPool;
+        const riskNoun = isVolatilityDrivenOnly
+          ? 'volatility risk'
+          : 'expected decay';
+        reason = `Don't split — exit now: ${riskNoun} over ${formatDurationCompact(bestRawSplit.totalWindowMinutes ?? 0)} ($${Math.round(bestRawSplit.timeRiskCostUsd ?? 0).toLocaleString()}) exceeds slippage saved ($${Math.round(bestRawSplit.savingsUsdVsSingle).toLocaleString()}).`;
       } else {
         reason =
           'Exit now: single order already minimizes both slippage and waiting risk.';

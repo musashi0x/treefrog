@@ -3,7 +3,9 @@ import {
   buildAuditCsv,
   buildAuditJson,
   computePortfolioInsights,
+  formatCompactUsd,
   formatSpotPrice,
+  getExitRiskGridColsClass,
   simulateWhatIfExit,
 } from './trace-utils';
 import {
@@ -196,5 +198,85 @@ describe('trace-utils', () => {
     expect(formatSpotPrice(0.0024)).toBe('$0.002400');
     expect(formatSpotPrice(0.000018)).toBe('$1.80e-5');
     expect(formatSpotPrice(0)).toBe('$0.00');
+  });
+
+  it('produces verdictHeadline and rankedActions prioritizing collapsing/draining exits, splits, and healthy holds', () => {
+    const collapsing = makeToken({
+      mint: 'CollapseMint1111111111111111111111111111111',
+      symbol: 'CLAUDIA',
+      paperValueUsd: 6500,
+      realExitValueUsd: 4900,
+      lossUsd: 1600,
+      haircutPct: 24.6,
+      priceImpactPct: 0.24,
+      primaryPool: {
+        poolAddress: 'PoolC11111111111111111111111111111111111111',
+        dex: 'PumpSwap',
+        reserveInUsd: 40000,
+        volume24hUsd: 500000,
+        isDrained: false,
+        drainSeverity: 'NONE',
+        recentRemoveUsd: 0,
+        detectionMethod: 'liquidity_events',
+        isPriceCollapsed: true,
+        priceCollapseSeverity: 'CRITICAL',
+        priceDrop24hPct: 73.8,
+      },
+    });
+    const splitSecond = makeToken({
+      mint: 'SplitMint2222222222222222222222222222222222',
+      symbol: 'BONKCAT',
+      paperValueUsd: 3000,
+      realExitValueUsd: 2100,
+      lossUsd: 900,
+      haircutPct: 30,
+      priceImpactPct: 0.3,
+    });
+
+    const urgentVerdict = computePortfolioInsights(
+      makePortfolio([collapsing, splitSecond]),
+    );
+    expect(urgentVerdict.verdictHeadline).toContain('CLAUDIA is collapsing: exit now');
+    expect(urgentVerdict.rankedActions[0].rank).toBe(1);
+    expect(urgentVerdict.rankedActions[0].verb).toBe('Exit Now');
+    expect(urgentVerdict.rankedActions[0].actionType).toBe('exit-now');
+    expect(urgentVerdict.rankedActions[1].verb).toBe('Split Exit');
+
+    const healthy = computePortfolioInsights(
+      makePortfolio([
+        makeToken({
+          mint: USDC_MINT,
+          symbol: 'USDC',
+          paperValueUsd: 5000,
+          realExitValueUsd: 5000,
+          lossUsd: 0,
+          haircutPct: 0,
+          priceImpactPct: 0,
+          status: 'LIQUID',
+          statusLabel: 'Liquid',
+          primaryPool: undefined,
+        }),
+      ]),
+    );
+    expect(healthy.verdictHeadline).toContain('liquidity is healthy');
+    expect(healthy.rankedActions).toHaveLength(1);
+    expect(healthy.rankedActions[0].verb).toBe('Hold');
+  });
+
+  it('formats compact USD reserves and picks balanced Exit Risk grid column classes', () => {
+    expect(formatCompactUsd(0)).toBe('$0');
+    expect(formatCompactUsd(850)).toBe('$850');
+    expect(formatCompactUsd(149_800)).toBe('$149.8k');
+    expect(formatCompactUsd(593_442.02)).toBe('$593.4k');
+    expect(formatCompactUsd(999_990)).toBe('$1M');
+    expect(formatCompactUsd(1_200_000)).toBe('$1.2M');
+    expect(formatCompactUsd(2_500_000_000)).toBe('$2.5B');
+    expect(formatCompactUsd(-149_800)).toBe('-$149.8k');
+
+    expect(getExitRiskGridColsClass(3)).toBe('sm:grid-cols-2 lg:grid-cols-3');
+    expect(getExitRiskGridColsClass(5)).toBe('sm:grid-cols-2 lg:grid-cols-3');
+    expect(getExitRiskGridColsClass(6)).toBe('sm:grid-cols-2 lg:grid-cols-3');
+    expect(getExitRiskGridColsClass(4)).toBe('sm:grid-cols-2 lg:grid-cols-4');
+    expect(getExitRiskGridColsClass(7)).toBe('sm:grid-cols-2 lg:grid-cols-4');
   });
 });

@@ -374,4 +374,188 @@ describe('WowHeroCards', () => {
     expect(receipt.textContent).toContain('Portfolio Math Receipt');
     expect(receipt.textContent).toContain('CoinGecko Onchain');
   });
+
+  it('renders verdict-first banner with ranked actions and collapses calculation details by default', () => {
+    const onFocusToken = mock(() => {});
+
+    renderWithWallet(
+      <WowHeroCards
+        walletInput={DEMO_WALLET_PRESETS[0].address}
+        onWalletInputChange={() => {}}
+        onScan={() => {}}
+        onSelectDemo={() => {}}
+        onFocusToken={onFocusToken}
+        portfolio={makePortfolio({
+          totalPaperValueUsd: 6533,
+          totalRealExitValueUsd: 4892,
+          totalLossUsd: 1641,
+          liquidityHaircutPct: 25.1,
+          tokens: [
+            {
+              mint: 'CollapseMint1111111111111111111111111111111',
+              symbol: 'S-CLAUDIA',
+              name: 'Santa Claudia',
+              tokenProgram: 'token-2022',
+              decimals: 6,
+              rawBalance: '1000000',
+              uiBalance: 1000,
+              spotPriceUsd: 6.533,
+              priceSource: 'coingecko',
+              paperValueUsd: 6533,
+              realExitValueUsd: 4892,
+              lossUsd: 1641,
+              haircutPct: 25.1,
+              priceImpactPct: 0.251,
+              routeFound: true,
+              status: 'HIGH_IMPACT',
+              statusLabel: 'High Price Impact',
+              primaryPool: {
+                poolAddress: 'PoolCollapse1111111111111111111111111111111',
+                dex: 'PumpSwap',
+                reserveInUsd: 39768,
+                volume24hUsd: 2980000,
+                isDrained: false,
+                drainSeverity: 'NONE',
+                recentRemoveUsd: 0,
+                detectionMethod: 'liquidity_events',
+                isPriceCollapsed: true,
+                priceCollapseSeverity: 'CRITICAL',
+                priceDrop24hPct: 73.8,
+              },
+            },
+          ],
+        })}
+        isLoading={false}
+      />,
+    );
+
+    const banner = screen.getByTestId('verdict-banner');
+    expect(banner).toBeTruthy();
+    expect(screen.getByTestId('verdict-headline').textContent).toContain(
+      'S-CLAUDIA is collapsing: exit now',
+    );
+
+    const details = screen.getByTestId(
+      'calculation-details',
+    ) as HTMLDetailsElement;
+    const summary = screen.getByTestId('calculation-details-summary');
+    expect(details.open).toBe(false);
+    expect(summary.getAttribute('aria-expanded')).toBe('false');
+
+    fireEvent.click(summary);
+    expect(details.open).toBe(true);
+    expect(summary.getAttribute('aria-expanded')).toBe('true');
+
+    fireEvent.click(summary);
+    expect(details.open).toBe(false);
+    expect(summary.getAttribute('aria-expanded')).toBe('false');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Exit Now' }));
+    expect(onFocusToken).toHaveBeenCalledWith(
+      'CollapseMint1111111111111111111111111111111',
+      'exit-now',
+    );
+  });
+
+  it('suppresses Live freshness pill during Simulated Demo and applies 3-tier Real Exit Value severity', () => {
+    const { rerender } = renderWithWallet(
+      <WowHeroCards
+        walletInput={DEMO_WALLET_PRESETS[0].address}
+        onWalletInputChange={() => {}}
+        onScan={() => {}}
+        onSelectDemo={() => {}}
+        portfolio={makePortfolio({
+          dataSource: 'demo_fallback',
+          cacheHit: false,
+          totalPaperValueUsd: 10000,
+          totalRealExitValueUsd: 9790,
+          totalLossUsd: 210,
+          liquidityHaircutPct: 2.1,
+        })}
+        isLoading={false}
+      />,
+    );
+
+    expect(screen.getByTestId('data-source-badge').textContent).toContain(
+      'Simulated Demo',
+    );
+    const freshnessPill = screen.getByTestId('freshness-source-pill');
+    expect(freshnessPill.textContent).toBe('Preset');
+    expect(screen.getByTestId('scan-freshness').textContent).not.toContain(
+      'Live',
+    );
+    // < 5% haircut -> healthy gain styling
+    expect(screen.getByTestId('real-exit-card').className).toContain(
+      'border-gain',
+    );
+    expect(screen.getByTestId('haircut-badge').className).toContain('text-gain');
+
+    // Demo cached -> Cached pill
+    rerender(
+      <WalletContext.Provider value={makeWalletContext()}>
+        <WalletModalContext.Provider
+          value={{ visible: false, setVisible: () => {} }}
+        >
+          <WowHeroCards
+            walletInput={DEMO_WALLET_PRESETS[0].address}
+            onWalletInputChange={() => {}}
+            onScan={() => {}}
+            onSelectDemo={() => {}}
+            portfolio={makePortfolio({
+              dataSource: 'demo_fallback',
+              cacheHit: true,
+              totalPaperValueUsd: 10000,
+              totalRealExitValueUsd: 9050,
+              totalLossUsd: 950,
+              liquidityHaircutPct: 9.5,
+            })}
+            isLoading={false}
+          />
+        </WalletModalContext.Provider>
+      </WalletContext.Provider>,
+    );
+
+    expect(screen.getByTestId('freshness-source-pill').textContent).toBe(
+      'Cached',
+    );
+    // 5%-15% haircut -> amber warn styling
+    expect(screen.getByTestId('real-exit-card').className).toContain(
+      'border-warn',
+    );
+    expect(screen.getByTestId('haircut-badge').className).toContain('text-warn');
+
+    // Live uncached -> Live pill + >=15% loss styling
+    rerender(
+      <WalletContext.Provider value={makeWalletContext()}>
+        <WalletModalContext.Provider
+          value={{ visible: false, setVisible: () => {} }}
+        >
+          <WowHeroCards
+            walletInput={DEMO_WALLET_PRESETS[0].address}
+            onWalletInputChange={() => {}}
+            onScan={() => {}}
+            onSelectDemo={() => {}}
+            portfolio={makePortfolio({
+              dataSource: 'live',
+              cacheHit: false,
+              totalPaperValueUsd: 10000,
+              totalRealExitValueUsd: 3310,
+              totalLossUsd: 6690,
+              liquidityHaircutPct: 66.9,
+            })}
+            isLoading={false}
+          />
+        </WalletModalContext.Provider>
+      </WalletContext.Provider>,
+    );
+
+    expect(screen.getByTestId('data-source-badge').textContent).toContain(
+      'Live Mainnet',
+    );
+    expect(screen.getByTestId('freshness-source-pill').textContent).toBe('Live');
+    expect(screen.getByTestId('real-exit-card').className).toContain(
+      'border-loss',
+    );
+    expect(screen.getByTestId('haircut-badge').className).toContain('text-loss');
+  });
 });

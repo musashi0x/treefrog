@@ -58,15 +58,17 @@ export function Address({
 
   return (
     <span
-      className={`inline-flex items-center gap-1 font-mono text-xs text-fg-muted ${className}`}
+      className={`inline-flex items-center gap-1 whitespace-nowrap font-mono text-xs text-fg-muted ${className}`}
     >
-      <span title={address}>{truncateAddress(address)}</span>
+      <span className="whitespace-nowrap" title={address}>
+        {truncateAddress(address)}
+      </span>
       <button
         type="button"
         onClick={() => void handleCopy()}
         aria-label={`Copy ${displayName} address`}
         title={copied ? 'Copied' : `Copy ${address}`}
-        className="inline-flex items-center gap-1 rounded px-1 py-0.5 text-[11px] text-fg-subtle transition hover:bg-surface-2 hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+        className="inline-flex shrink-0 items-center gap-1 rounded px-1 py-0.5 text-[11px] text-fg-subtle transition hover:bg-surface-2 hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
       >
         {copied ? (
           <>
@@ -86,7 +88,7 @@ export function Address({
           rel="noopener noreferrer"
           aria-label={`View ${displayName} on Solscan`}
           title="Open in Solscan"
-          className="inline-flex items-center rounded p-0.5 text-fg-subtle transition hover:bg-surface-2 hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+          className="inline-flex shrink-0 items-center rounded p-0.5 text-fg-subtle transition hover:bg-surface-2 hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
         >
           <ExternalLink className="h-3 w-3" aria-hidden="true" />
         </a>

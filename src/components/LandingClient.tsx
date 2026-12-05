@@ -13,6 +13,9 @@ import { WalletMultiButton } from '@solana/wallet-adapter-react-ui';
 import {
   AlertTriangle,
   ArrowRight,
+  Coins,
+  Flame,
+  FlaskConical,
   History,
   Radar,
   Scissors,
@@ -25,10 +28,23 @@ import { TreefrogLogo } from '@/components/ui/TreefrogLogo';
 import {
   type RecentWalletEntry,
   clearRecentWallets,
+  formatCompactUsd,
   loadRecentWallets,
 } from '@/lib/trace-utils';
-import { DEMO_WALLET_PRESETS } from '@/lib/types';
-import { buildWalletPath, isValidSolanaAddress } from '@/lib/wallet-url';
+import {
+  DEMO_WALLET_PRESETS,
+  type DiscoveredSolanaPool,
+  type DiscoveryPoolKind,
+  type DiscoveryPoolsResponse,
+  type PortfolioDataSource,
+} from '@/lib/types';
+import {
+  DEFAULT_TOKEN_POSITION_USD,
+  TOKEN_POSITION_PRESETS,
+  buildTokenPath,
+  buildWalletPath,
+  isValidSolanaAddress,
+} from '@/lib/wallet-url';
 
 const emptySubscribe = () => () => {};
 
@@ -51,18 +67,84 @@ export function LandingClient({
     () => false,
   );
 
+  const [scanMode, setScanMode] = useState<'wallet' | 'token'>('wallet');
   const [walletInput, setWalletInput] = useState('');
+  const [mintInput, setMintInput] = useState('');
+  const [positionUsd, setPositionUsd] = useState<number>(
+    DEFAULT_TOKEN_POSITION_USD,
+  );
   const [inputHint, setInputHint] = useState<string | null>(null);
   const [isNavigating, setIsNavigating] = useState(false);
   const [recentWallets, setRecentWallets] = useState<RecentWalletEntry[]>([]);
+
+  const [discoveryKind, setDiscoveryKind] =
+    useState<DiscoveryPoolKind>('trending');
+  const [discoveredPools, setDiscoveredPools] = useState<
+    DiscoveredSolanaPool[]
+  >([]);
+  const [discoveryDataSource, setDiscoveryDataSource] =
+    useState<PortfolioDataSource | null>(null);
+  const [isLoadingDiscovery, setIsLoadingDiscovery] = useState(false);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setRecentWallets(loadRecentWallets());
   }, []);
 
+  useEffect(() => {
+    if (typeof fetch !== 'function') {
+      return;
+    }
+    const controller = new AbortController();
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setIsLoadingDiscovery(true);
+
+    fetch(`/api/tokens/discovery?kind=${discoveryKind}`, {
+      signal: controller.signal,
+    })
+      .then(async (res) => {
+        if (!res.ok) return null;
+        return (await res.json()) as DiscoveryPoolsResponse;
+      })
+      .then((data) => {
+        if (controller.signal.aborted || !data?.pools) return;
+        setDiscoveredPools(data.pools);
+        setDiscoveryDataSource(data.dataSource ?? null);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setIsLoadingDiscovery(false);
+        }
+      });
+
+    return () => {
+      controller.abort();
+    };
+  }, [discoveryKind]);
+
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+    if (scanMode === 'token') {
+      const trimmedMint = mintInput.trim();
+      if (!trimmedMint) {
+        setInputHint(
+          'Enter or paste a Solana token mint address, or pick a CoinGecko pool below.',
+        );
+        return;
+      }
+      if (!isValidSolanaAddress(trimmedMint)) {
+        setInputHint(
+          'Invalid Solana token mint address. Paste a valid Base58 mint.',
+        );
+        return;
+      }
+      setInputHint(null);
+      setIsNavigating(true);
+      router.push(buildTokenPath(trimmedMint, positionUsd));
+      return;
+    }
+
     const trimmed = walletInput.trim();
     if (!trimmed) {
       setInputHint(
@@ -182,36 +264,121 @@ export function LandingClient({
             and split large exits cleanly.
           </p>
 
+          {/* Mode Switcher: Wallet Scan vs Token Mode */}
+          <div
+            role="tablist"
+            aria-label="Scan mode"
+            className="mt-5 inline-flex rounded-lg border border-border bg-bg p-1"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={scanMode === 'wallet'}
+              data-testid="mode-tab-wallet"
+              onClick={() => {
+                setScanMode('wallet');
+                setInputHint(null);
+              }}
+              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition ${
+                scanMode === 'wallet'
+                  ? 'bg-accent text-accent-fg shadow-xs'
+                  : 'text-fg-muted hover:text-fg'
+              }`}
+            >
+              <Wallet className="h-3.5 w-3.5" aria-hidden="true" />
+              Wallet Scan
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={scanMode === 'token'}
+              data-testid="mode-tab-token"
+              onClick={() => {
+                setScanMode('token');
+                setInputHint(null);
+              }}
+              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition ${
+                scanMode === 'token'
+                  ? 'bg-accent text-accent-fg shadow-xs'
+                  : 'text-fg-muted hover:text-fg'
+              }`}
+            >
+              <Coins className="h-3.5 w-3.5" aria-hidden="true" />
+              Token Mode (No Wallet)
+            </button>
+          </div>
+
           <form
             onSubmit={handleSubmit}
-            className="mt-6 flex flex-col gap-2.5 sm:flex-row sm:items-center"
+            className="mt-4 flex flex-col gap-2.5 sm:flex-row sm:items-center"
           >
             <div className="relative flex-1">
               <Search
                 className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-fg-subtle"
                 aria-hidden="true"
               />
-              <input
-                type="text"
-                value={walletInput}
-                onChange={(e) => {
-                  setInputHint(null);
-                  setWalletInput(e.target.value);
-                }}
-                aria-label="Solana wallet address"
-                placeholder="Paste any Solana wallet address (read-only)..."
-                className="h-11 w-full rounded-lg border border-border bg-bg pr-3.5 pl-10 font-mono text-xs text-fg placeholder-fg-subtle transition focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25 sm:text-sm"
-              />
+              {scanMode === 'wallet' ? (
+                <input
+                  type="text"
+                  value={walletInput}
+                  onChange={(e) => {
+                    setInputHint(null);
+                    setWalletInput(e.target.value);
+                  }}
+                  aria-label="Solana wallet address"
+                  placeholder="Paste any Solana wallet address (read-only)..."
+                  className="h-11 w-full rounded-lg border border-border bg-bg pr-3.5 pl-10 font-mono text-xs text-fg placeholder-fg-subtle transition focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25 sm:text-sm"
+                />
+              ) : (
+                <input
+                  type="text"
+                  value={mintInput}
+                  onChange={(e) => {
+                    setInputHint(null);
+                    setMintInput(e.target.value);
+                  }}
+                  aria-label="Solana token mint address"
+                  placeholder="Paste any Solana token mint address (no wallet needed)..."
+                  className="h-11 w-full rounded-lg border border-border bg-bg pr-3.5 pl-10 font-mono text-xs text-fg placeholder-fg-subtle transition focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25 sm:text-sm"
+                />
+              )}
             </div>
             <button
               type="submit"
               disabled={isNavigating}
               className="inline-flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-accent px-5 text-sm font-semibold text-accent-fg transition hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 disabled:cursor-not-allowed disabled:opacity-60"
             >
-              {isNavigating ? 'Opening...' : 'Scan Exit Value'}
+              {isNavigating
+                ? 'Opening...'
+                : scanMode === 'token'
+                  ? 'Simulate Token Exit'
+                  : 'Scan Exit Value'}
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </button>
           </form>
+
+          {scanMode === 'token' ? (
+            <div
+              data-testid="landing-token-size-presets"
+              className="mt-3 flex flex-wrap items-center gap-2 text-xs"
+            >
+              <span className="text-fg-muted">Simulated position:</span>
+              {TOKEN_POSITION_PRESETS.map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() => setPositionUsd(preset)}
+                  className={`num rounded-md border px-2.5 py-1 font-semibold transition ${
+                    positionUsd === preset
+                      ? 'border-accent bg-accent/15 text-accent'
+                      : 'border-border bg-bg text-fg-muted hover:border-fg-subtle hover:text-fg'
+                  }`}
+                >
+                  {formatUsd(preset)}
+                </button>
+              ))}
+            </div>
+          ) : null}
 
           {inputHint ? (
             <p className="mt-2.5 text-xs text-warn" role="alert">
@@ -219,6 +386,129 @@ export function LandingClient({
             </p>
           ) : null}
         </section>
+
+        {/* Live CoinGecko Long-Tail Pool Discovery */}
+        {discoveredPools.length > 0 || isLoadingDiscovery ? (
+          <section
+            aria-label="Live CoinGecko Pool Discovery"
+            data-testid="landing-trending-tokens"
+            className="space-y-3"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="inline-flex items-center gap-1.5 font-display text-sm font-semibold uppercase tracking-wider text-fg-muted">
+                  <Flame className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
+                  Instant Token Exit Simulator
+                </h2>
+                <span className="rounded border border-border bg-surface-2 px-1.5 py-0.5 text-[10px] font-medium text-fg-muted">
+                  Powered by CoinGecko Onchain
+                </span>
+                {discoveryDataSource === 'demo_fallback' ? (
+                  <span
+                    data-testid="discovery-demo-badge"
+                    className="inline-flex items-center gap-1 rounded border border-warn/45 bg-warn/10 px-1.5 py-0.5 text-[10px] font-semibold text-warn"
+                  >
+                    <FlaskConical className="h-2.5 w-2.5" aria-hidden="true" />
+                    Simulated Demo
+                  </span>
+                ) : null}
+                {isLoadingDiscovery && discoveredPools.length > 0 ? (
+                  <span
+                    data-testid="discovery-updating-indicator"
+                    role="status"
+                    className="animate-pulse rounded border border-accent/35 bg-accent/10 px-1.5 py-0.5 text-[10px] font-medium text-accent"
+                  >
+                    Updating pools...
+                  </span>
+                ) : null}
+              </div>
+
+              <div className="inline-flex rounded-lg border border-border bg-surface p-0.5 text-[11px]">
+                <button
+                  type="button"
+                  onClick={() => setDiscoveryKind('trending')}
+                  className={`rounded-md px-2.5 py-1 font-semibold transition ${
+                    discoveryKind === 'trending'
+                      ? 'bg-accent/15 text-accent'
+                      : 'text-fg-muted hover:text-fg'
+                  }`}
+                >
+                  Trending Pools
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDiscoveryKind('new')}
+                  className={`rounded-md px-2.5 py-1 font-semibold transition ${
+                    discoveryKind === 'new'
+                      ? 'bg-accent/15 text-accent'
+                      : 'text-fg-muted hover:text-fg'
+                  }`}
+                >
+                  New Pools
+                </button>
+              </div>
+            </div>
+
+            {isLoadingDiscovery && discoveredPools.length === 0 ? (
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                {[0, 1, 2, 3].map((idx) => (
+                  <div
+                    key={idx}
+                    className="h-24 animate-pulse rounded-xl border border-border bg-surface p-4"
+                  />
+                ))}
+              </div>
+            ) : (
+              <div
+                data-testid="discovery-pools-grid"
+                aria-busy={isLoadingDiscovery}
+                className={`grid gap-3 transition-opacity duration-150 sm:grid-cols-2 lg:grid-cols-4 ${
+                  isLoadingDiscovery ? 'pointer-events-none opacity-60' : ''
+                }`}
+              >
+                {discoveredPools.slice(0, 4).map((pool) => (
+                  <Link
+                    key={`${pool.poolAddress}-${pool.mint}`}
+                    href={buildTokenPath(pool.mint, positionUsd)}
+                    className="group flex flex-col justify-between rounded-xl border border-border bg-surface p-3.5 transition hover:border-accent/55 hover:bg-surface-2/60"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <span className="block truncate font-display text-sm font-bold text-fg group-hover:text-accent">
+                          {pool.symbol}
+                        </span>
+                        <span className="mt-0.5 block truncate text-[11px] text-fg-subtle">
+                          {pool.dex}
+                        </span>
+                      </div>
+                      {pool.priceChange24hPct !== undefined ? (
+                        <span
+                          className={`num shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                            pool.priceChange24hPct >= 0
+                              ? 'bg-gain/10 text-gain'
+                              : 'bg-loss/10 text-loss'
+                          }`}
+                        >
+                          {pool.priceChange24hPct >= 0 ? '+' : ''}
+                          {pool.priceChange24hPct.toFixed(1)}%
+                        </span>
+                      ) : null}
+                    </div>
+
+                    <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-border/60 pt-2 text-[11px]">
+                      <span className="num whitespace-nowrap text-fg-muted">
+                        Liq: {formatCompactUsd(pool.reserveInUsd)}
+                      </span>
+                      <span className="shrink-0 whitespace-nowrap font-medium text-accent">
+                        Simulate {formatUsd(positionUsd)} →
+                      </span>
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            )}
+          </section>
+        ) : null}
 
         {/* Demo Wallets Grid */}
         <section

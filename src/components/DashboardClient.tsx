@@ -337,14 +337,15 @@ export function DashboardClient({
         onClearRecentWallets={() => setRecentWallets(clearRecentWallets())}
       />
 
-      <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-5 px-4 py-6 sm:px-6 lg:px-8">
+      <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-4 px-4 py-4 sm:gap-5 sm:px-6 sm:py-6 lg:px-8">
         <div>
           <Link
             href="/"
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-fg-muted transition hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+            aria-label="Back to Scanner"
+            title="Back to Scanner"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-border/90 bg-surface text-fg-muted transition hover:border-accent/60 hover:bg-surface-2 hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
           >
-            <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-            Back to Scanner
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
           </Link>
         </div>
 
@@ -375,11 +376,12 @@ export function DashboardClient({
             </div>
             <button
               type="button"
+              aria-label="Retry Scan"
+              title="Retry Scan"
               onClick={() => void scanWallet(activeAddress, true)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-loss/50 bg-loss/15 px-3 py-1.5 text-xs font-semibold text-loss transition hover:bg-loss/25"
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-loss/50 bg-loss/15 text-loss transition hover:bg-loss/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
             >
-              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-              Retry Scan
+              <RefreshCw className="h-4 w-4" aria-hidden="true" />
             </button>
           </div>
         ) : null}

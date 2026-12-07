@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { Scissors, SlidersHorizontal } from 'lucide-react';
+import { SlidersHorizontal, Split } from 'lucide-react';
 import {
   formatTokenBalance,
   formatUsdValue,
@@ -30,12 +30,37 @@ export function WhatIfExitSlider({
   );
 
   const impactPct = sim.priceImpactPct * 100;
-  const impactTone =
+  const severity: 'loss' | 'warn' | 'gain' =
     sim.isTrapped || impactPct >= 20
-      ? 'text-loss'
+      ? 'loss'
       : impactPct >= 5
+        ? 'warn'
+        : 'gain';
+  const impactTone =
+    severity === 'loss'
+      ? 'text-loss'
+      : severity === 'warn'
         ? 'text-warn'
         : 'text-gain';
+  const severityColorVar =
+    severity === 'loss'
+      ? 'var(--color-loss)'
+      : severity === 'warn'
+        ? 'var(--color-warn)'
+        : 'var(--color-gain)';
+  const severityTrackGradient =
+    severity === 'loss'
+      ? 'linear-gradient(90deg, var(--color-gain) 0%, var(--color-warn) 45%, var(--color-loss) 100%)'
+      : severity === 'warn'
+        ? 'linear-gradient(90deg, var(--color-gain) 0%, var(--color-warn) 100%)'
+        : 'linear-gradient(90deg, var(--color-gain) 0%, var(--color-accent) 100%)';
+  const pillActiveClass =
+    severity === 'loss'
+      ? 'border-loss/60 bg-loss/15 text-loss shadow-xs shadow-loss/15'
+      : severity === 'warn'
+        ? 'border-warn/60 bg-warn/15 text-warn shadow-xs shadow-warn/15'
+        : 'border-accent bg-accent/15 text-accent shadow-xs shadow-accent/15';
+  const fillPct = Math.min(100, Math.max(0, ((sellPct - 10) / 90) * 100));
 
   return (
     <div
@@ -47,7 +72,9 @@ export function WhatIfExitSlider({
           <SlidersHorizontal className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
           <span>Interactive &ldquo;What-If&rdquo; Sell Size Simulator</span>
         </div>
-        <span className="num rounded border border-accent/40 bg-accent/10 px-2 py-0.5 text-[11px] font-semibold text-accent">
+        <span
+          className={`num rounded border px-2 py-0.5 text-[11px] font-semibold ${pillActiveClass}`}
+        >
           Selling {sim.sellPct}% of bag
         </span>
       </div>
@@ -56,19 +83,57 @@ export function WhatIfExitSlider({
         Drag the slider to see how selling smaller chunks shrinks pool slippage and keeps more cash.
       </p>
 
-      {/* Slider + Preset Pills */}
-      <div className="mt-3 space-y-2">
-        <input
-          type="range"
-          min={10}
-          max={100}
-          step={5}
-          value={sellPct}
-          onChange={(e) => setSellPct(Number(e.target.value))}
-          aria-label={`Simulate selling percentage of ${token.symbol}`}
-          data-testid="what-if-range"
-          className="h-2 w-full cursor-pointer accent-[var(--color-accent)]"
-        />
+      {/* Custom Severity-Colored Slider + Preset Pills */}
+      <div className="mt-3.5 space-y-2.5">
+        <div className="relative flex h-6 items-center">
+          {/* Visual track */}
+          <div className="pointer-events-none relative h-2.5 w-full overflow-hidden rounded-full border border-border/80 bg-bg">
+            <div
+              data-testid="what-if-track-fill"
+              className="h-full rounded-full transition-[width] duration-100"
+              style={{
+                width: `${fillPct}%`,
+                background: severityTrackGradient,
+              }}
+            />
+            {/* Subtle tick marks for 25%, 50%, 75% */}
+            {[25, 50, 75].map((tick) => {
+              const tickLeft = ((tick - 10) / 90) * 100;
+              return (
+                <span
+                  key={tick}
+                  aria-hidden="true"
+                  className="absolute top-0 bottom-0 w-px bg-bg/60"
+                  style={{ left: `${tickLeft}%` }}
+                />
+              );
+            })}
+          </div>
+
+          {/* Native accessible range input layered on top */}
+          <input
+            type="range"
+            min={10}
+            max={100}
+            step={5}
+            value={sellPct}
+            onChange={(e) => setSellPct(Number(e.target.value))}
+            aria-label={`Simulate selling percentage of ${token.symbol}`}
+            data-testid="what-if-range"
+            className="peer absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0"
+          />
+
+          {/* Visual thumb aligned with fillPct */}
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute top-1/2 z-0 h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 bg-bg shadow-md transition-transform peer-hover:scale-110 peer-focus-visible:ring-2 peer-focus-visible:ring-accent/70"
+            style={{
+              left: `${fillPct}%`,
+              borderColor: severityColorVar,
+              boxShadow: `0 0 10px color-mix(in srgb, ${severityColorVar} 45%, transparent)`,
+            }}
+          />
+        </div>
 
         <div className="flex flex-wrap items-center justify-between gap-1.5">
           <div className="flex flex-wrap gap-1.5">
@@ -76,10 +141,11 @@ export function WhatIfExitSlider({
               <button
                 key={pct}
                 type="button"
+                aria-pressed={sellPct === pct}
                 onClick={() => setSellPct(pct)}
-                className={`num rounded border px-2 py-0.5 text-[11px] font-medium transition ${
+                className={`num rounded-md border px-2.5 py-0.5 text-[11px] font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 ${
                   sellPct === pct
-                    ? 'border-accent bg-accent/15 text-accent'
+                    ? pillActiveClass
                     : 'border-border bg-bg text-fg-muted hover:border-fg-subtle hover:text-fg'
                 }`}
               >
@@ -164,10 +230,11 @@ export function WhatIfExitSlider({
           <button
             type="button"
             onClick={onOpenSmartSplit}
-            className="inline-flex items-center gap-1.5 rounded-md border border-accent/50 bg-accent/15 px-3 py-1.5 text-xs font-semibold text-accent transition hover:bg-accent/25"
+            aria-label="Compare 1x / 4x / 10x in Smart Split"
+            title="Compare 1x / 4x / 10x in Smart Split"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-accent/50 bg-accent/15 text-accent transition hover:bg-accent/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
           >
-            <Scissors className="h-3.5 w-3.5" aria-hidden="true" />
-            Compare 1x / 4x / 10x in Smart Split
+            <Split className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
       ) : null}

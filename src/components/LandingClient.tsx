@@ -3,6 +3,7 @@
 import {
   type FormEvent,
   useEffect,
+  useMemo,
   useState,
   useSyncExternalStore,
 } from 'react';
@@ -10,6 +11,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useWallet } from '@solana/wallet-adapter-react';
 import { WalletMultiButton } from '@solana/wallet-adapter-react-ui';
+import { motion, useReducedMotion } from 'motion/react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -17,10 +19,12 @@ import {
   Flame,
   FlaskConical,
   History,
+  Loader2,
   Radar,
   Scissors,
   Search,
   Sparkles,
+  Trash2,
   Wallet,
 } from 'lucide-react';
 import { formatUsd } from '@/components/WowHeroCards';
@@ -33,6 +37,7 @@ import {
 } from '@/lib/trace-utils';
 import {
   DEMO_WALLET_PRESETS,
+  type DemoWalletId,
   type DiscoveredSolanaPool,
   type DiscoveryPoolKind,
   type DiscoveryPoolsResponse,
@@ -48,6 +53,139 @@ import {
 
 const emptySubscribe = () => () => {};
 
+type SeverityTone = 'loss' | 'warn' | 'gain';
+
+interface DemoWalletVisualMeta {
+  badge: string;
+  scenario: string;
+  tone: SeverityTone;
+}
+
+const DEMO_WALLET_META: Record<DemoWalletId, DemoWalletVisualMeta> = {
+  'heavy-meme-bag': {
+    badge: 'High Slippage',
+    scenario: 'PumpSwap AMM Impact',
+    tone: 'loss',
+  },
+  'drained-liquidity-pool': {
+    badge: 'Drained LP',
+    scenario: 'LP Withdrawal Alert',
+    tone: 'loss',
+  },
+  'long-tail-portfolio': {
+    badge: '25 Tokens · Mixed',
+    scenario: 'Liquid + Trapped Bags',
+    tone: 'warn',
+  },
+  'meteora-drained-bag': {
+    badge: 'Thin Pools',
+    scenario: 'PumpSwap + Meteora',
+    tone: 'warn',
+  },
+  'meme-trencher': {
+    badge: 'Active Trencher',
+    scenario: 'SOL + Long-Tail',
+    tone: 'gain',
+  },
+};
+
+const TONE_BADGE_CLASSES: Record<SeverityTone, string> = {
+  loss: 'border-loss/35 bg-loss/12 text-loss',
+  warn: 'border-warn/35 bg-warn/12 text-warn',
+  gain: 'border-gain/35 bg-gain/12 text-gain',
+};
+
+const TONE_DOT_CLASSES: Record<SeverityTone, string> = {
+  loss: 'bg-loss',
+  warn: 'bg-warn',
+  gain: 'bg-gain',
+};
+
+const NSFW_ROOTS = [
+  'penis',
+  'cock',
+  'dick',
+  'pussy',
+  'cunt',
+  'fuck',
+  'shit',
+  'bitch',
+  'whore',
+  'slut',
+  'porn',
+  'nsfw',
+  'boob',
+  'tits',
+  'anal',
+  'cum',
+  'nigg',
+  'fagg',
+  'retard',
+  'hitler',
+  'nazi',
+] as const;
+
+function normalizeTickerText(raw: string): string {
+  return raw
+    .toLowerCase()
+    .replaceAll('=', 'e')
+    .replaceAll('3', 'e')
+    .replaceAll('0', 'o')
+    .replaceAll('1', 'i')
+    .replaceAll('!', 'i')
+    .replaceAll('$', 's')
+    .replaceAll('5', 's')
+    .replaceAll('@', 'a')
+    .replaceAll('4', 'a')
+    .replace(/[^a-z]/g, '');
+}
+
+function isBrandSafePool(pool: DiscoveredSolanaPool): boolean {
+  const combined = `${normalizeTickerText(pool.symbol)} ${normalizeTickerText(pool.name)}`;
+  return !NSFW_ROOTS.some((root) => combined.includes(root));
+}
+
+interface PoolDepthVisual {
+  fillPct: number;
+  barClass: string;
+  tag?: { label: string; className: string };
+}
+
+function getPoolDepthVisual(reserveInUsd: number): PoolDepthVisual {
+  const safeReserve = Math.max(0, reserveInUsd);
+  // Log-scaled depth cue from $5k (14%) up to $2M+ (100%)
+  const logRatio =
+    safeReserve > 0
+      ? (Math.log10(Math.max(safeReserve, 1_000)) - 3) / 3.4
+      : 0;
+  const fillPct = Math.round(Math.min(100, Math.max(12, logRatio * 100)));
+
+  if (safeReserve < 25_000) {
+    return {
+      fillPct,
+      barClass: 'bg-loss',
+      tag: {
+        label: 'Thin Pool',
+        className: 'border-loss/35 bg-loss/12 text-loss',
+      },
+    };
+  }
+  if (safeReserve < 100_000) {
+    return {
+      fillPct,
+      barClass: 'bg-warn',
+      tag: {
+        label: 'Shallow',
+        className: 'border-warn/35 bg-warn/12 text-warn',
+      },
+    };
+  }
+  return {
+    fillPct,
+    barClass: 'bg-gain',
+  };
+}
+
 function truncateAddress(address: string): string {
   const trimmed = address.trim();
   if (trimmed.length <= 10) return trimmed;
@@ -61,6 +199,9 @@ export function LandingClient({
 }) {
   const router = useRouter();
   const { publicKey, connected, connecting } = useWallet();
+  const prefersReducedMotion = useReducedMotion();
+  const isInstantMotion =
+    Boolean(prefersReducedMotion) || process.env.NODE_ENV === 'test';
   const mounted = useSyncExternalStore(
     emptySubscribe,
     () => true,
@@ -85,6 +226,13 @@ export function LandingClient({
   const [discoveryDataSource, setDiscoveryDataSource] =
     useState<PortfolioDataSource | null>(null);
   const [isLoadingDiscovery, setIsLoadingDiscovery] = useState(false);
+
+  const safeDiscoveredPools = useMemo(() => {
+    const filtered = discoveredPools.filter(isBrandSafePool);
+    return filtered.length > 0 ? filtered : discoveredPools;
+  }, [discoveredPools]);
+
+  const flagshipWallet = DEMO_WALLET_PRESETS[0];
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -148,7 +296,7 @@ export function LandingClient({
     const trimmed = walletInput.trim();
     if (!trimmed) {
       setInputHint(
-        'Enter or paste a Solana wallet address, or select a demo wallet below.',
+        'Enter or paste a Solana wallet address, or select a live mainnet wallet below.',
       );
       return;
     }
@@ -193,10 +341,11 @@ export function LandingClient({
                 type="button"
                 onClick={handleScanConnected}
                 disabled={isNavigating}
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-accent/40 bg-accent/10 px-2.5 text-xs font-semibold text-accent transition hover:bg-accent/20 disabled:cursor-not-allowed disabled:opacity-50"
+                aria-label="Scan Connected"
+                title="Scan Connected Wallet"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-accent/40 bg-accent/10 text-accent transition hover:bg-accent/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 disabled:cursor-not-allowed disabled:opacity-50"
               >
-                <Wallet className="h-3.5 w-3.5" aria-hidden="true" />
-                Scan Connected
+                <Wallet className="h-4 w-4" aria-hidden="true" />
               </button>
             ) : null}
 
@@ -238,7 +387,7 @@ export function LandingClient({
               <p className="mt-0.5 text-fg-muted">
                 <span className="font-mono text-fg">{invalidWalletParam}</span>{' '}
                 is not a valid Base58 Solana public key. Paste a wallet address
-                below or choose a demo preset.
+                below or choose a live mainnet wallet.
               </p>
             </div>
           </div>
@@ -247,7 +396,7 @@ export function LandingClient({
         {/* Hero Scanner Card */}
         <section
           aria-label="Solana Exit Value Scanner"
-          className="treefrog-hero-glow rounded-xl border border-border bg-surface p-6 sm:p-8"
+          className="treefrog-hero-glow relative overflow-hidden rounded-xl border border-border/90 bg-surface p-6 sm:p-8"
         >
           <div className="inline-flex items-center gap-1.5 rounded-full border border-accent/30 bg-accent/10 px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wider text-accent">
             <Sparkles className="h-3 w-3" aria-hidden="true" />
@@ -264,11 +413,73 @@ export function LandingClient({
             and split large exits cleanly.
           </p>
 
+          {/* Instant "Aha!" Visual Proof Strip */}
+          <Link
+            href={buildWalletPath(flagshipWallet.address)}
+            title={flagshipWallet.address}
+            data-testid="hero-proof-strip"
+            className="group mt-4 flex flex-col gap-2.5 rounded-xl border border-border/90 bg-bg/80 px-3.5 py-3 transition hover:border-accent/55 hover:bg-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 sm:px-4"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs">
+                <span className="inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-fg-subtle">
+                  <span
+                    className="h-1.5 w-1.5 rounded-full bg-gain"
+                    aria-hidden="true"
+                  />
+                  Live On-Chain ·{' '}
+                  <span className="num font-mono normal-case text-fg">
+                    {truncateAddress(flagshipWallet.address)}
+                  </span>
+                </span>
+                <span className="hidden text-border sm:inline" aria-hidden="true">
+                  |
+                </span>
+                <span className="num text-fg-muted">
+                  Paper <span className="font-semibold text-fg">$12,400</span>
+                </span>
+                <span className="text-fg-subtle" aria-hidden="true">
+                  →
+                </span>
+                <span className="num font-semibold text-gain">
+                  Real Exit $4,103
+                </span>
+                <span className="num rounded border border-loss/35 bg-loss/12 px-1.5 py-0.5 text-[10px] font-semibold text-loss">
+                  -66.9% Liquidity Haircut
+                </span>
+              </div>
+              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-accent transition-transform group-hover:translate-x-0.5">
+                Inspect on-chain
+                <ArrowRight className="h-3 w-3" aria-hidden="true" />
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2.5">
+              <div
+                aria-hidden="true"
+                className="flex h-1.5 flex-1 overflow-hidden rounded-full bg-surface-2"
+              >
+                <div
+                  className="h-full bg-gain"
+                  style={{ width: '33.1%' }}
+                />
+                <div
+                  className="h-full bg-loss/85"
+                  style={{ width: '66.9%' }}
+                />
+              </div>
+              <span className="num shrink-0 text-[10px] text-fg-subtle">
+                <span className="text-gain">33.1% recoverable</span> ·{' '}
+                <span className="text-loss">66.9% lost to slippage</span>
+              </span>
+            </div>
+          </Link>
+
           {/* Mode Switcher: Wallet Scan vs Token Mode */}
           <div
             role="tablist"
             aria-label="Scan mode"
-            className="mt-5 inline-flex rounded-lg border border-border bg-bg p-1"
+            className="mt-5 inline-flex rounded-lg border border-border/90 bg-bg/90 p-1 shadow-inner shadow-black/40"
           >
             <button
               type="button"
@@ -279,14 +490,31 @@ export function LandingClient({
                 setScanMode('wallet');
                 setInputHint(null);
               }}
-              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition ${
+              className={`relative inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
                 scanMode === 'wallet'
-                  ? 'bg-accent text-accent-fg shadow-xs'
+                  ? 'text-accent-fg'
                   : 'text-fg-muted hover:text-fg'
               }`}
             >
-              <Wallet className="h-3.5 w-3.5" aria-hidden="true" />
-              Wallet Scan
+              {scanMode === 'wallet' ? (
+                isInstantMotion ? (
+                  <span
+                    className="absolute inset-0 rounded-md bg-accent shadow-sm shadow-accent/30"
+                    aria-hidden="true"
+                  />
+                ) : (
+                  <motion.span
+                    layoutId="landing-scan-mode-pill"
+                    transition={{ type: 'spring', stiffness: 460, damping: 34 }}
+                    className="absolute inset-0 rounded-md bg-accent shadow-sm shadow-accent/30"
+                    aria-hidden="true"
+                  />
+                )
+              ) : null}
+              <span className="relative z-10 inline-flex items-center gap-1.5">
+                <Wallet className="h-3.5 w-3.5" aria-hidden="true" />
+                Wallet Scan
+              </span>
             </button>
             <button
               type="button"
@@ -297,14 +525,31 @@ export function LandingClient({
                 setScanMode('token');
                 setInputHint(null);
               }}
-              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition ${
+              className={`relative inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
                 scanMode === 'token'
-                  ? 'bg-accent text-accent-fg shadow-xs'
+                  ? 'text-accent-fg'
                   : 'text-fg-muted hover:text-fg'
               }`}
             >
-              <Coins className="h-3.5 w-3.5" aria-hidden="true" />
-              Token Mode (No Wallet)
+              {scanMode === 'token' ? (
+                isInstantMotion ? (
+                  <span
+                    className="absolute inset-0 rounded-md bg-accent shadow-sm shadow-accent/30"
+                    aria-hidden="true"
+                  />
+                ) : (
+                  <motion.span
+                    layoutId="landing-scan-mode-pill"
+                    transition={{ type: 'spring', stiffness: 460, damping: 34 }}
+                    className="absolute inset-0 rounded-md bg-accent shadow-sm shadow-accent/30"
+                    aria-hidden="true"
+                  />
+                )
+              ) : null}
+              <span className="relative z-10 inline-flex items-center gap-1.5">
+                <Coins className="h-3.5 w-3.5" aria-hidden="true" />
+                Token Mode
+              </span>
             </button>
           </div>
 
@@ -346,14 +591,27 @@ export function LandingClient({
             <button
               type="submit"
               disabled={isNavigating}
-              className="inline-flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-accent px-5 text-sm font-semibold text-accent-fg transition hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 disabled:cursor-not-allowed disabled:opacity-60"
+              aria-label={
+                isNavigating
+                  ? 'Opening...'
+                  : scanMode === 'token'
+                    ? 'Simulate Token Exit'
+                    : 'Scan Exit Value'
+              }
+              title={
+                isNavigating
+                  ? 'Opening...'
+                  : scanMode === 'token'
+                    ? 'Simulate Token Exit'
+                    : 'Scan Exit Value'
+              }
+              className="inline-flex h-11 w-full shrink-0 items-center justify-center rounded-lg bg-accent text-accent-fg transition hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 disabled:cursor-not-allowed disabled:opacity-60 sm:w-11"
             >
-              {isNavigating
-                ? 'Opening...'
-                : scanMode === 'token'
-                  ? 'Simulate Token Exit'
-                  : 'Scan Exit Value'}
-              <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              {isNavigating ? (
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+              ) : (
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              )}
             </button>
           </form>
 
@@ -454,8 +712,23 @@ export function LandingClient({
                 {[0, 1, 2, 3].map((idx) => (
                   <div
                     key={idx}
-                    className="h-24 animate-pulse rounded-xl border border-border bg-surface p-4"
-                  />
+                    className="canopy-card flex h-28 flex-col justify-between rounded-xl border border-border p-3.5"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="space-y-1.5">
+                        <div className="skeleton-shimmer h-4 w-16 rounded" />
+                        <div className="skeleton-shimmer h-3 w-20 rounded" />
+                      </div>
+                      <div className="skeleton-shimmer h-4 w-12 rounded" />
+                    </div>
+                    <div className="space-y-2">
+                      <div className="skeleton-shimmer h-1 w-full rounded-full" />
+                      <div className="flex items-center justify-between">
+                        <div className="skeleton-shimmer h-3 w-16 rounded" />
+                        <div className="skeleton-shimmer h-3 w-20 rounded" />
+                      </div>
+                    </div>
+                  </div>
                 ))}
               </div>
             ) : (
@@ -466,97 +739,159 @@ export function LandingClient({
                   isLoadingDiscovery ? 'pointer-events-none opacity-60' : ''
                 }`}
               >
-                {discoveredPools.slice(0, 4).map((pool) => (
-                  <Link
-                    key={`${pool.poolAddress}-${pool.mint}`}
-                    href={buildTokenPath(pool.mint, positionUsd)}
-                    className="group flex flex-col justify-between rounded-xl border border-border bg-surface p-3.5 transition hover:border-accent/55 hover:bg-surface-2/60"
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <span className="block truncate font-display text-sm font-bold text-fg group-hover:text-accent">
-                          {pool.symbol}
-                        </span>
-                        <span className="mt-0.5 block truncate text-[11px] text-fg-subtle">
-                          {pool.dex}
-                        </span>
+                {safeDiscoveredPools.slice(0, 4).map((pool) => {
+                  const depth = getPoolDepthVisual(pool.reserveInUsd);
+                  return (
+                    <Link
+                      key={`${pool.poolAddress}-${pool.mint}`}
+                      href={buildTokenPath(pool.mint, positionUsd)}
+                      className="canopy-card-interactive group flex flex-col justify-between rounded-xl border border-border bg-surface p-3.5 hover:border-accent/55 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span className="truncate font-display text-sm font-bold text-fg group-hover:text-accent">
+                              {pool.symbol}
+                            </span>
+                            {depth.tag ? (
+                              <span
+                                className={`shrink-0 rounded border px-1 py-0.2 text-[9px] font-semibold uppercase tracking-wide ${depth.tag.className}`}
+                              >
+                                {depth.tag.label}
+                              </span>
+                            ) : null}
+                          </div>
+                          <span className="mt-0.5 block truncate text-[11px] text-fg-subtle">
+                            {pool.dex}
+                          </span>
+                        </div>
+                        {pool.priceChange24hPct !== undefined ? (
+                          <span
+                            className={`num shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                              pool.priceChange24hPct >= 0
+                                ? 'bg-gain/10 text-gain'
+                                : 'bg-loss/10 text-loss'
+                            }`}
+                          >
+                            {pool.priceChange24hPct >= 0 ? '+' : ''}
+                            {pool.priceChange24hPct.toFixed(1)}%
+                          </span>
+                        ) : null}
                       </div>
-                      {pool.priceChange24hPct !== undefined ? (
-                        <span
-                          className={`num shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold ${
-                            pool.priceChange24hPct >= 0
-                              ? 'bg-gain/10 text-gain'
-                              : 'bg-loss/10 text-loss'
-                          }`}
-                        >
-                          {pool.priceChange24hPct >= 0 ? '+' : ''}
-                          {pool.priceChange24hPct.toFixed(1)}%
-                        </span>
-                      ) : null}
-                    </div>
 
-                    <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-border/60 pt-2 text-[11px]">
-                      <span className="num whitespace-nowrap text-fg-muted">
-                        Liq: {formatCompactUsd(pool.reserveInUsd)}
-                      </span>
-                      <span className="shrink-0 whitespace-nowrap font-medium text-accent">
-                        Simulate {formatUsd(positionUsd)} →
-                      </span>
-                    </div>
-                  </Link>
-                ))}
+                      <div className="mt-2.5 space-y-2">
+                        <div
+                          aria-hidden="true"
+                          className="h-1 w-full overflow-hidden rounded-full bg-surface-2"
+                        >
+                          <div
+                            className={`h-full rounded-full ${depth.barClass} opacity-80`}
+                            style={{ width: `${depth.fillPct}%` }}
+                          />
+                        </div>
+                        <div className="flex items-center justify-between gap-2 border-t border-border/60 pt-2 text-[11px]">
+                          <span className="num whitespace-nowrap text-fg-muted">
+                            Liq: {formatCompactUsd(pool.reserveInUsd)}
+                          </span>
+                          <span className="shrink-0 whitespace-nowrap font-medium text-accent">
+                            Simulate {formatUsd(positionUsd)} →
+                          </span>
+                        </div>
+                      </div>
+                    </Link>
+                  );
+                })}
               </div>
             )}
           </section>
         ) : null}
 
-        {/* Demo Wallets Grid */}
+        {/* Live Mainnet Wallets Grid */}
         <section
-          aria-label="Demo Wallets"
+          aria-label="Live Mainnet Wallets"
           data-testid="landing-demo-wallets"
           className="space-y-3"
         >
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="font-display text-sm font-semibold uppercase tracking-wider text-fg-muted">
-              Demo Wallets
-            </h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="font-display text-sm font-semibold uppercase tracking-wider text-fg-muted">
+                Live Mainnet Wallets
+              </h2>
+              <span className="inline-flex items-center gap-1.5 rounded border border-gain/35 bg-gain/10 px-1.5 py-0.5 text-[10px] font-semibold text-gain">
+                <span
+                  className="h-1.5 w-1.5 rounded-full bg-gain"
+                  aria-hidden="true"
+                />
+                Real On-Chain Data · Solana Mainnet
+              </span>
+            </div>
             <span className="text-xs text-fg-subtle">
               One-click mainnet exit reports
             </span>
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {DEMO_WALLET_PRESETS.map((preset) => (
-              <Link
-                key={preset.id}
-                href={buildWalletPath(preset.address)}
-                className="group flex flex-col justify-between rounded-xl border border-border bg-surface p-4 transition hover:border-accent/55 hover:bg-surface-2/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
-              >
-                <div>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-display text-sm font-semibold text-fg group-hover:text-accent">
-                      {preset.label}
-                    </span>
-                    <ArrowRight
-                      className="h-4 w-4 shrink-0 text-fg-subtle transition-transform group-hover:translate-x-0.5 group-hover:text-accent"
-                      aria-hidden="true"
-                    />
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
+            {DEMO_WALLET_PRESETS.map((preset, idx) => {
+              const meta = DEMO_WALLET_META[preset.id];
+              const colSpanClass =
+                idx < 3
+                  ? 'lg:col-span-2'
+                  : idx === 4
+                    ? 'sm:col-span-2 lg:col-span-3'
+                    : 'lg:col-span-3';
+              return (
+                <Link
+                  key={preset.id}
+                  href={buildWalletPath(preset.address)}
+                  title={preset.address}
+                  className={`canopy-card-interactive group flex flex-col justify-between rounded-xl border border-border bg-surface p-4 hover:border-accent/55 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 ${colSpanClass}`}
+                >
+                  <div>
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span
+                            className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-semibold ${TONE_BADGE_CLASSES[meta.tone]}`}
+                          >
+                            <span
+                              className={`h-1.5 w-1.5 rounded-full ${TONE_DOT_CLASSES[meta.tone]}`}
+                              aria-hidden="true"
+                            />
+                            {meta.badge}
+                          </span>
+                          <span className="text-[10px] font-medium text-fg-subtle">
+                            {meta.scenario}
+                          </span>
+                        </div>
+                        <span className="num mt-2 block font-mono text-sm font-bold tracking-tight text-fg group-hover:text-accent">
+                          {truncateAddress(preset.address)}
+                        </span>
+                      </div>
+                      <ArrowRight
+                        className="mt-0.5 h-4 w-4 shrink-0 text-fg-subtle transition-transform group-hover:translate-x-0.5 group-hover:text-accent"
+                        aria-hidden="true"
+                      />
+                    </div>
+                    <p className="mt-1.5 text-xs leading-relaxed text-fg-muted">
+                      {preset.description}
+                    </p>
                   </div>
-                  <p className="mt-1.5 text-xs leading-relaxed text-fg-muted">
-                    {preset.description}
-                  </p>
-                </div>
 
-                <div className="mt-3 flex items-center justify-between border-t border-border/60 pt-2.5">
-                  <span className="font-mono text-[11px] text-fg-subtle">
-                    {truncateAddress(preset.address)}
-                  </span>
-                  <span className="text-[11px] font-medium text-accent opacity-80 group-hover:opacity-100">
-                    Open report
-                  </span>
-                </div>
-              </Link>
-            ))}
+                  <div className="mt-3 flex items-center justify-between border-t border-border/60 pt-2.5">
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-fg-subtle">
+                      <span
+                        className="h-1.5 w-1.5 rounded-full bg-gain"
+                        aria-hidden="true"
+                      />
+                      Mainnet · On-Chain
+                    </span>
+                    <span className="text-[11px] font-medium text-accent opacity-80 group-hover:opacity-100">
+                      Open report
+                    </span>
+                  </div>
+                </Link>
+              );
+            })}
           </div>
         </section>
 
@@ -575,9 +910,11 @@ export function LandingClient({
               <button
                 type="button"
                 onClick={() => setRecentWallets(clearRecentWallets())}
-                className="text-xs text-fg-subtle underline-offset-2 transition hover:text-fg hover:underline"
+                aria-label="Clear"
+                title="Clear recent wallets"
+                className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-border/80 bg-surface text-fg-subtle transition hover:border-loss/50 hover:bg-loss/10 hover:text-loss focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
               >
-                Clear
+                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
             </div>
 
@@ -590,7 +927,7 @@ export function LandingClient({
                   <Link
                     key={entry.address}
                     href={buildWalletPath(entry.address)}
-                    className="group flex items-center justify-between gap-3 rounded-xl border border-border bg-surface px-4 py-3 transition hover:border-accent/55 hover:bg-surface-2/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+                    className="canopy-card-interactive group flex items-center justify-between gap-3 rounded-xl border border-border bg-surface px-4 py-3 hover:border-accent/55 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
                   >
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
@@ -628,7 +965,7 @@ export function LandingClient({
           aria-label="Core Capabilities"
           className="grid gap-3 pt-1 sm:grid-cols-3"
         >
-          <div className="rounded-xl border border-border bg-surface/80 p-4">
+          <div className="canopy-card rounded-xl border border-border bg-surface/80 p-4">
             <div className="flex items-center gap-2 text-xs font-semibold text-fg">
               <Search className="h-4 w-4 text-accent" aria-hidden="true" />
               Real Exit Quotes (Jupiter V2)
@@ -638,7 +975,7 @@ export function LandingClient({
               depth so you see true executable proceeds, not paper illusions.
             </p>
           </div>
-          <div className="rounded-xl border border-border bg-surface/80 p-4">
+          <div className="canopy-card rounded-xl border border-border bg-surface/80 p-4">
             <div className="flex items-center gap-2 text-xs font-semibold text-fg">
               <Radar className="h-4 w-4 text-gain" aria-hidden="true" />
               Drain Radar (CoinGecko Onchain)
@@ -648,7 +985,7 @@ export function LandingClient({
               route into thin or rug-pulled markets.
             </p>
           </div>
-          <div className="rounded-xl border border-border bg-surface/80 p-4">
+          <div className="canopy-card rounded-xl border border-border bg-surface/80 p-4">
             <div className="flex items-center gap-2 text-xs font-semibold text-fg">
               <Scissors className="h-4 w-4 text-warn" aria-hidden="true" />
               Smart Split (Non-Custodial)

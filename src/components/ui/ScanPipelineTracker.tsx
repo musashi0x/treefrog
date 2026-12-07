@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useReducedMotion } from 'motion/react';
 import {
   Activity,
   CheckCircle2,
@@ -82,6 +83,9 @@ export function ScanPipelineTracker({
   cacheHit = false,
   dataSource,
 }: ScanPipelineTrackerProps) {
+  const prefersReducedMotion = useReducedMotion();
+  const skipAnimation =
+    Boolean(prefersReducedMotion) || process.env.NODE_ENV === 'test';
   const [activeStepIdx, setActiveStepIdx] = useState(0);
   const [expanded, setExpanded] = useState(false);
 
@@ -98,11 +102,14 @@ export function ScanPipelineTracker({
       <div
         data-testid="scan-pipeline-live"
         aria-live="polite"
-        className="rounded-xl border border-accent/35 bg-surface p-3.5"
+        className="rounded-xl border border-accent/35 bg-surface p-3.5 shadow-[inset_0_1px_0_0_rgba(101,232,88,0.12)]"
       >
-        <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs">
           <span className="inline-flex items-center gap-2 font-display font-semibold text-fg">
-            <Loader2 className="h-3.5 w-3.5 animate-spin text-accent" aria-hidden="true" />
+            <Loader2
+              className={`h-3.5 w-3.5 text-accent ${skipAnimation ? '' : 'animate-spin'}`}
+              aria-hidden="true"
+            />
             Tracing live exit liquidity across 4 data sources...
           </span>
           <span className="text-[11px] text-fg-muted">
@@ -110,36 +117,105 @@ export function ScanPipelineTracker({
           </span>
         </div>
 
-        <div className="grid gap-2 sm:grid-cols-4">
+        <ol className="grid gap-2.5 sm:grid-cols-4 sm:gap-0">
           {LIVE_STAGES.map((stage, idx) => {
             const isCurrent = idx === activeStepIdx;
             const isDone = idx < activeStepIdx;
+            const isLast = idx === LIVE_STAGES.length - 1;
             return (
-              <div
+              <li
                 key={stage.id}
-                className={`flex items-center gap-2 rounded-lg border px-2.5 py-2 text-xs transition ${
-                  isCurrent
-                    ? 'border-accent/60 bg-accent/10 text-fg'
-                    : isDone
-                      ? 'border-gain/40 bg-gain/5 text-gain'
-                      : 'border-border bg-bg text-fg-subtle'
-                }`}
+                className="relative flex flex-col sm:pr-3 sm:last:pr-0"
               >
-                {isCurrent ? (
-                  <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-accent" aria-hidden="true" />
-                ) : isDone ? (
-                  <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-gain" aria-hidden="true" />
-                ) : (
-                  <StageIcon id={stage.id} className="h-3.5 w-3.5 shrink-0" />
-                )}
-                <div className="min-w-0">
-                  <p className="truncate font-semibold">{stage.label}</p>
-                  <p className="truncate text-[10px] opacity-80">{stage.provider}</p>
+                {/* Connected stepped progress rail */}
+                <div className="mb-2 hidden items-center sm:flex" aria-hidden="true">
+                  <div className="relative flex h-6 w-6 shrink-0 items-center justify-center">
+                    {isCurrent && !skipAnimation ? (
+                      <span className="absolute inset-0 animate-ping rounded-full bg-accent/30" />
+                    ) : null}
+                    <span
+                      className={`relative z-10 flex h-6 w-6 items-center justify-center rounded-full border text-[10px] font-bold transition-colors ${
+                        isCurrent
+                          ? 'border-accent bg-accent/20 text-accent shadow-[0_0_12px_rgba(101,232,88,0.35)]'
+                          : isDone
+                            ? 'border-gain/60 bg-gain/15 text-gain'
+                            : 'border-border bg-bg text-fg-subtle'
+                      }`}
+                    >
+                      {isCurrent ? (
+                        <Loader2
+                          className={`h-3 w-3 ${skipAnimation ? '' : 'animate-spin'}`}
+                        />
+                      ) : isDone ? (
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                      ) : (
+                        <span className="num">{idx + 1}</span>
+                      )}
+                    </span>
+                  </div>
+                  {!isLast ? (
+                    <div className="ml-1.5 h-[2px] flex-1 overflow-hidden rounded-full bg-border/80">
+                      <div
+                        className={`h-full transition-all duration-300 ${
+                          isDone
+                            ? 'w-full bg-gain/80'
+                            : isCurrent
+                              ? 'w-1/2 bg-accent/70'
+                              : 'w-0'
+                        }`}
+                      />
+                    </div>
+                  ) : null}
                 </div>
-              </div>
+
+                {/* Step card */}
+                <div
+                  className={`flex items-center gap-2 rounded-lg border px-2.5 py-2 text-xs transition ${
+                    isCurrent
+                      ? 'border-accent/55 bg-accent/10 text-fg shadow-[inset_0_1px_0_0_rgba(101,232,88,0.16)]'
+                      : isDone
+                        ? 'border-gain/35 bg-gain/5 text-gain'
+                        : 'border-border/80 bg-bg/90 text-fg-subtle'
+                  }`}
+                >
+                  <span className="shrink-0 sm:hidden">
+                    {isCurrent ? (
+                      <Loader2
+                        className={`h-3.5 w-3.5 text-accent ${skipAnimation ? '' : 'animate-spin'}`}
+                        aria-hidden="true"
+                      />
+                    ) : isDone ? (
+                      <CheckCircle2
+                        className="h-3.5 w-3.5 text-gain"
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <StageIcon id={stage.id} className="h-3.5 w-3.5" />
+                    )}
+                  </span>
+                  <span className="hidden shrink-0 sm:inline-flex">
+                    <StageIcon
+                      id={stage.id}
+                      className={`h-3.5 w-3.5 ${
+                        isCurrent
+                          ? 'text-accent'
+                          : isDone
+                            ? 'text-gain'
+                            : 'text-fg-subtle'
+                      }`}
+                    />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="truncate font-semibold">{stage.label}</p>
+                    <p className="truncate text-[10px] opacity-80">
+                      {stage.provider}
+                    </p>
+                  </div>
+                </div>
+              </li>
             );
           })}
-        </div>
+        </ol>
       </div>
     );
   }
@@ -184,39 +260,84 @@ export function ScanPipelineTracker({
       </div>
 
       {expanded ? (
-        <div
+        <ol
           data-testid="pipeline-stages-grid"
-          className="mt-2.5 grid gap-2 border-t border-border pt-2.5 sm:grid-cols-2 lg:grid-cols-4"
+          className="mt-2.5 grid gap-2.5 border-t border-border pt-3 sm:grid-cols-2 lg:grid-cols-4 lg:gap-0"
         >
-          {scanTrace.stages.map((stage, idx) => (
-            <div
-              key={stage.id}
-              className="rounded-md border border-border bg-surface px-2.5 py-2"
-            >
-              <div className="flex items-center justify-between gap-1.5">
-                <span className="inline-flex items-center gap-1.5 font-semibold text-fg">
-                  <span className="num flex h-4 w-4 items-center justify-center rounded-full bg-surface-2 text-[10px] text-accent">
+          {scanTrace.stages.map((stage, idx) => {
+            const isLast = idx === scanTrace.stages.length - 1;
+            const nodeTone =
+              stage.status === 'degraded'
+                ? 'border-warn/50 bg-warn/15 text-warn'
+                : stage.status === 'skipped'
+                  ? 'border-border bg-surface-2 text-fg-subtle'
+                  : 'border-gain/50 bg-gain/15 text-gain';
+            const railTone =
+              stage.status === 'degraded'
+                ? 'bg-warn/45'
+                : stage.status === 'skipped'
+                  ? 'bg-border'
+                  : 'bg-gain/45';
+
+            return (
+              <li
+                key={stage.id}
+                className="flex flex-col lg:pr-3 lg:last:pr-0"
+              >
+                {/* Connected stepped rail header on desktop */}
+                <div
+                  className="mb-2 hidden items-center lg:flex"
+                  aria-hidden="true"
+                >
+                  <span
+                    className={`num flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-[10px] font-bold ${nodeTone}`}
+                  >
                     {idx + 1}
                   </span>
-                  {stage.label}
-                </span>
-                <span
-                  className={`num text-[10px] font-medium ${
-                    stage.status === 'degraded'
-                      ? 'text-warn'
-                      : stage.status === 'skipped'
-                        ? 'text-fg-subtle'
-                        : 'text-gain'
-                  }`}
-                >
-                  {formatDuration(stage.durationMs)}
-                </span>
-              </div>
-              <p className="mt-1 text-[11px] text-accent">{stage.provider}</p>
-              <p className="mt-0.5 text-[11px] text-fg-muted">{stage.detail}</p>
-            </div>
-          ))}
-        </div>
+                  {!isLast ? (
+                    <span
+                      className={`ml-1.5 h-[2px] flex-1 rounded-full ${railTone}`}
+                    />
+                  ) : null}
+                </div>
+
+                <div className="flex-1 rounded-md border border-border bg-surface px-2.5 py-2 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.03)]">
+                  <div className="flex items-center justify-between gap-1.5">
+                    <span className="inline-flex items-center gap-1.5 font-semibold text-fg">
+                      <span
+                        className={`num flex h-4 w-4 items-center justify-center rounded-full border text-[10px] lg:hidden ${nodeTone}`}
+                      >
+                        {idx + 1}
+                      </span>
+                      <StageIcon
+                        id={stage.id}
+                        className="hidden h-3 w-3 shrink-0 text-fg-muted lg:inline-block"
+                      />
+                      {stage.label}
+                    </span>
+                    <span
+                      className={`num text-[10px] font-medium ${
+                        stage.status === 'degraded'
+                          ? 'text-warn'
+                          : stage.status === 'skipped'
+                            ? 'text-fg-subtle'
+                            : 'text-gain'
+                      }`}
+                    >
+                      {formatDuration(stage.durationMs)}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-[11px] font-medium text-accent">
+                    {stage.provider}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-fg-muted">
+                    {stage.detail}
+                  </p>
+                </div>
+              </li>
+            );
+          })}
+        </ol>
       ) : null}
     </div>
   );

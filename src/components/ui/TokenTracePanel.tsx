@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { motion, useReducedMotion } from 'motion/react';
 import {
   AlertTriangle,
   Calculator,
@@ -68,6 +69,9 @@ export function TokenTracePanel({
   onSelectSmartSplit,
   onClose,
 }: TokenTracePanelProps) {
+  const prefersReducedMotion = useReducedMotion();
+  const instantMotion =
+    Boolean(prefersReducedMotion) || process.env.NODE_ENV === 'test';
   const [activeTab, setActiveTab] = useState<TraceTabKey>(initialTab);
 
   const isTrapped =
@@ -199,10 +203,21 @@ export function TokenTracePanel({
             };
 
   return (
-    <div
+    <motion.div
       data-testid={`token-trace-panel-${token.mint}`}
-      className="rounded-xl border border-accent/30 bg-bg p-4 text-xs shadow-[inset_0_1px_0_0_rgba(101,232,88,0.12),0_16px_40px_-20px_rgba(0,0,0,0.85)] sm:p-5"
+      initial={instantMotion ? false : { opacity: 0, y: -6 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={
+        instantMotion
+          ? { duration: 0 }
+          : { duration: 0.2, ease: [0.22, 1, 0.36, 1] }
+      }
+      className="relative overflow-hidden rounded-xl border border-accent/35 bg-bg p-4 text-xs shadow-[inset_0_1px_0_0_rgba(101,232,88,0.16),0_18px_44px_-22px_rgba(0,0,0,0.9)] sm:p-5"
     >
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-accent/60 to-transparent"
+      />
       {/* Header + Tabs */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3.5">
         <div className="flex flex-wrap items-center gap-2">
@@ -224,43 +239,46 @@ export function TokenTracePanel({
               type="button"
               role="tab"
               aria-selected={activeTab === 'math'}
+              aria-label="Math & Route"
+              title="Math & Route"
               onClick={() => handleTabClick('math')}
-              className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-[11px] font-medium transition ${
+              className={`inline-flex h-7 w-7 items-center justify-center rounded-md border transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 ${
                 activeTab === 'math'
                   ? 'border-accent/35 bg-accent/15 text-accent shadow-xs'
                   : 'border-transparent text-fg-muted hover:bg-surface-2/60 hover:text-fg'
               }`}
             >
-              <Calculator className="h-3 w-3" aria-hidden="true" />
-              Math &amp; Route
+              <Calculator className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
             <button
               type="button"
               role="tab"
               aria-selected={activeTab === 'what-if'}
+              aria-label="What-If Simulator"
+              title="What-If Simulator"
               onClick={() => handleTabClick('what-if')}
-              className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-[11px] font-medium transition ${
+              className={`inline-flex h-7 w-7 items-center justify-center rounded-md border transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 ${
                 activeTab === 'what-if'
                   ? 'border-accent/35 bg-accent/15 text-accent shadow-xs'
                   : 'border-transparent text-fg-muted hover:bg-surface-2/60 hover:text-fg'
               }`}
             >
-              <SlidersHorizontal className="h-3 w-3" aria-hidden="true" />
-              What-If Simulator
+              <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
             <button
               type="button"
               role="tab"
               aria-selected={activeTab === 'pool'}
+              aria-label="Pool Health"
+              title="Pool Health"
               onClick={() => handleTabClick('pool')}
-              className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-[11px] font-medium transition ${
+              className={`inline-flex h-7 w-7 items-center justify-center rounded-md border transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 ${
                 activeTab === 'pool'
                   ? 'border-accent/35 bg-accent/15 text-accent shadow-xs'
                   : 'border-transparent text-fg-muted hover:bg-surface-2/60 hover:text-fg'
               }`}
             >
-              <Radar className="h-3 w-3" aria-hidden="true" />
-              Pool Health
+              <Radar className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
           </div>
 
@@ -268,7 +286,8 @@ export function TokenTracePanel({
             type="button"
             onClick={onClose}
             aria-label={`Close visual trace for ${token.symbol}`}
-            className="flex h-7 w-7 items-center justify-center rounded-lg border border-border bg-surface text-fg-muted transition hover:border-fg-subtle hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+            title="Close"
+            className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-border bg-surface text-fg-muted transition hover:border-fg-subtle hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
           >
             <X className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
@@ -277,10 +296,17 @@ export function TokenTracePanel({
 
       {/* Tab 1: Math & Route */}
       {activeTab === 'math' ? (
-        <div className="mt-4 space-y-3" data-testid="trace-tab-math">
+        <motion.div
+          key="tab-math"
+          initial={instantMotion ? false : { opacity: 0, y: 4 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={instantMotion ? { duration: 0 } : { duration: 0.16 }}
+          className="mt-4 space-y-3"
+          data-testid="trace-tab-math"
+        >
           <div className="grid gap-2.5 md:grid-cols-3">
             {/* Step 1: Paper Value */}
-            <div className="rounded-lg border border-border bg-surface p-3">
+            <div className="rounded-lg border border-border bg-surface p-3 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.03)]">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[10px] font-semibold uppercase tracking-wider text-fg-subtle">
                   1. Displayed Paper Value
@@ -299,7 +325,7 @@ export function TokenTracePanel({
             </div>
 
             {/* Step 2: Real Exit */}
-            <div className="rounded-lg border border-border bg-surface p-3">
+            <div className="rounded-lg border border-border bg-surface p-3 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.03)]">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[10px] font-semibold uppercase tracking-wider text-fg-subtle">
                   2. Executable Exit Quote
@@ -324,7 +350,7 @@ export function TokenTracePanel({
             </div>
 
             {/* Step 3: Haircut Reason */}
-            <div className="rounded-lg border border-border bg-surface p-3">
+            <div className="rounded-lg border border-border bg-surface p-3 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.03)]">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[10px] font-semibold uppercase tracking-wider text-fg-subtle">
                   3. Liquidity Haircut
@@ -405,12 +431,19 @@ export function TokenTracePanel({
               </div>
             </div>
           ) : null}
-        </div>
+        </motion.div>
       ) : null}
 
       {/* Tab 2: What-If Simulator */}
       {activeTab === 'what-if' ? (
-        <div className="mt-4" data-testid="trace-tab-what-if">
+        <motion.div
+          key="tab-what-if"
+          initial={instantMotion ? false : { opacity: 0, y: 4 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={instantMotion ? { duration: 0 } : { duration: 0.16 }}
+          className="mt-4"
+          data-testid="trace-tab-what-if"
+        >
           <WhatIfExitSlider
             token={token}
             onOpenSmartSplit={
@@ -419,12 +452,19 @@ export function TokenTracePanel({
                 : undefined
             }
           />
-        </div>
+        </motion.div>
       ) : null}
 
       {/* Tab 3: Pool Health */}
       {activeTab === 'pool' ? (
-        <div className="mt-4 space-y-3" data-testid="trace-tab-pool">
+        <motion.div
+          key="tab-pool"
+          initial={instantMotion ? false : { opacity: 0, y: 4 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={instantMotion ? { duration: 0 } : { duration: 0.16 }}
+          className="mt-4 space-y-3"
+          data-testid="trace-tab-pool"
+        >
           {!activePool ? (
             <div className="rounded-lg border border-border bg-surface p-3.5 text-fg-muted">
               No active DEX pool was indexed for this token (e.g. native USDC or unpooled mint).
@@ -666,19 +706,21 @@ export function TokenTracePanel({
                       href={`https://solscan.io/account/${encodeURIComponent(activePool.poolAddress)}`}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 rounded-md border border-border bg-bg px-2.5 py-1 text-[11px] text-fg-muted transition hover:text-accent"
+                      aria-label="Solscan"
+                      title="View pool on Solscan"
+                      className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-border bg-bg text-fg-muted transition hover:border-accent/50 hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
                     >
-                      Solscan
-                      <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                      <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
                     </a>
                     {onInspectDrain ? (
                       <button
                         type="button"
                         onClick={() => onInspectDrain(token, activePool)}
-                        className="inline-flex items-center gap-1.5 rounded-md border border-accent/50 bg-accent/15 px-3 py-1 text-[11px] font-semibold text-accent transition hover:bg-accent/25"
+                        aria-label="Load Pool History"
+                        title="Load Pool History"
+                        className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-accent/50 bg-accent/15 text-accent transition hover:bg-accent/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
                       >
-                        <Radar className="h-3 w-3" aria-hidden="true" />
-                        Load Pool History
+                        <Radar className="h-3.5 w-3.5" aria-hidden="true" />
                       </button>
                     ) : null}
                   </div>
@@ -686,8 +728,8 @@ export function TokenTracePanel({
               )}
             </>
           )}
-        </div>
+        </motion.div>
       ) : null}
-    </div>
+    </motion.div>
   );
 }

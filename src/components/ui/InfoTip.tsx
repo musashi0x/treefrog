@@ -22,7 +22,8 @@ export function InfoTip({ term, label, className = '' }: InfoTipProps) {
         <button
           type="button"
           aria-label={`About ${termName}`}
-          className={`inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-fg-subtle transition hover:text-accent focus-visible:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 ${className}`}
+          title={`About ${termName}`}
+          className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-fg-subtle transition hover:bg-surface-2 hover:text-accent focus-visible:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 ${className}`}
         >
           <HelpCircle className="h-3.5 w-3.5" aria-hidden="true" />
         </button>

@@ -9,6 +9,7 @@ import {
   useSyncExternalStore,
 } from 'react';
 import Link from 'next/link';
+import { motion, useReducedMotion } from 'motion/react';
 import { useWallet } from '@solana/wallet-adapter-react';
 import { WalletMultiButton } from '@solana/wallet-adapter-react-ui';
 import {
@@ -20,23 +21,25 @@ import {
   CheckCircle2,
   ChevronDown,
   Clock,
-  Copy,
   Database,
   Download,
+  FileJson,
   FileSpreadsheet,
   FlaskConical,
   History,
   Info,
+  Link2,
   Radar,
   RefreshCw,
   Scissors,
   Search,
   Share2,
   ShieldAlert,
+  Trash2,
   Wallet,
   Zap,
 } from 'lucide-react';
-import { Address } from '@/components/ui/Address';
+import { Address, truncateAddress } from '@/components/ui/Address';
 import { CountUp } from '@/components/ui/CountUp';
 import { InfoTip } from '@/components/ui/InfoTip';
 import { PortfolioValueFlow } from '@/components/ui/PortfolioValueFlow';
@@ -214,7 +217,7 @@ export function TopBar({
     event.preventDefault();
     const trimmed = walletInput.trim();
     if (!trimmed) {
-      setInputHint('Enter or paste a Solana wallet address, or select a demo wallet below.');
+      setInputHint('Enter or paste a Solana wallet address, or select a mainnet wallet below.');
       return;
     }
     setInputHint(null);
@@ -234,8 +237,8 @@ export function TopBar({
       ref={headerRef}
       className="sticky top-0 z-40 w-full border-b border-border bg-bg/92 backdrop-blur-md"
     >
-      <div className="mx-auto flex w-full max-w-6xl flex-col gap-2.5 px-4 py-3 sm:px-6 lg:px-8">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="mx-auto flex w-full max-w-6xl flex-col gap-2 px-4 py-2 sm:gap-2.5 sm:px-6 sm:py-3 lg:px-8">
+        <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
           {/* Product mark */}
           <Link
             href="/"
@@ -276,9 +279,15 @@ export function TopBar({
             <button
               type="submit"
               disabled={isLoading}
-              className="inline-flex h-9 shrink-0 items-center justify-center rounded-lg bg-accent px-4 text-xs font-semibold text-accent-fg transition hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 disabled:cursor-not-allowed disabled:opacity-60 sm:text-sm"
+              aria-label={isLoading ? 'Scanning...' : 'Scan Exit Value'}
+              title={isLoading ? 'Scanning...' : 'Scan Exit Value'}
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-accent text-accent-fg transition hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 disabled:cursor-not-allowed disabled:opacity-60"
             >
-              {isLoading ? 'Scanning...' : 'Scan Exit Value'}
+              {isLoading ? (
+                <RefreshCw className="h-4 w-4 animate-spin" aria-hidden="true" />
+              ) : (
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              )}
             </button>
           </form>
 
@@ -289,10 +298,11 @@ export function TopBar({
                 type="button"
                 onClick={handleScanConnected}
                 disabled={isLoading}
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-accent/40 bg-accent/10 px-2.5 text-xs font-semibold text-accent transition hover:bg-accent/20 disabled:cursor-not-allowed disabled:opacity-50"
+                aria-label="Scan Connected"
+                title="Scan Connected Wallet"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-accent/40 bg-accent/10 text-accent transition hover:bg-accent/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 disabled:cursor-not-allowed disabled:opacity-50"
               >
-                <Wallet className="h-3.5 w-3.5" aria-hidden="true" />
-                Scan Connected
+                <Wallet className="h-4 w-4" aria-hidden="true" />
               </button>
             ) : null}
 
@@ -314,14 +324,15 @@ export function TopBar({
           </div>
         </div>
 
-        {/* Demo Wallet chips + validation hint */}
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="mr-1 text-[11px] font-medium uppercase tracking-wider text-fg-subtle">
-              Demo Wallets:
+        {/* Mainnet Wallet chips + validation hint */}
+        <div className="flex flex-col gap-1.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-2">
+          <div className="flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] sm:flex-wrap sm:overflow-visible sm:pb-0 [&::-webkit-scrollbar]:hidden">
+            <span className="mr-1 shrink-0 whitespace-nowrap text-[11px] font-medium uppercase tracking-wider text-fg-subtle">
+              Mainnet Wallets:
             </span>
             {DEMO_WALLET_PRESETS.map((preset) => {
               const isActive = activeAddress === preset.address;
+              const shortAddr = truncateAddress(preset.address);
               return (
                 <button
                   key={preset.id}
@@ -332,9 +343,9 @@ export function TopBar({
                     onSelectDemo(preset);
                   }}
                   disabled={isLoading}
-                  title={preset.description}
+                  title={preset.address}
                   aria-pressed={isActive}
-                  className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 disabled:cursor-not-allowed disabled:opacity-60 ${
+                  className={`num inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border px-2.5 py-1 font-mono text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 disabled:cursor-not-allowed disabled:opacity-60 ${
                     isActive
                       ? 'border-accent/70 bg-accent/15 text-accent shadow-xs shadow-accent/10'
                       : 'border-border bg-surface text-fg-muted hover:border-fg-subtle hover:text-fg'
@@ -346,7 +357,7 @@ export function TopBar({
                       className="h-1.5 w-1.5 rounded-full bg-accent"
                     />
                   ) : null}
-                  {preset.label}
+                  {shortAddr}
                 </button>
               );
             })}
@@ -369,9 +380,9 @@ export function TopBar({
           return (
             <div
               data-testid="recent-wallets-bar"
-              className="flex flex-wrap items-center gap-1.5 border-t border-border/60 pt-2"
+              className="flex flex-nowrap items-center gap-1.5 overflow-x-auto border-t border-border/60 pt-1.5 [scrollbar-width:none] sm:flex-wrap sm:overflow-visible sm:pt-2 [&::-webkit-scrollbar]:hidden"
             >
-              <span className="mr-1 inline-flex items-center gap-1 text-[11px] font-medium uppercase tracking-wider text-fg-subtle">
+              <span className="mr-1 inline-flex shrink-0 items-center gap-1 whitespace-nowrap text-[11px] font-medium uppercase tracking-wider text-fg-subtle">
                 <History className="h-3 w-3" aria-hidden="true" />
                 Recent:
               </span>
@@ -388,7 +399,7 @@ export function TopBar({
                       onWalletInputChange(entry.address);
                       onScan(entry.address);
                     }}
-                    className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 font-mono text-[11px] transition ${
+                    className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border px-2 py-0.5 font-mono text-[11px] transition ${
                       isActive
                         ? 'border-accent/60 bg-accent/15 text-accent'
                         : 'border-border bg-surface text-fg-muted hover:border-fg-subtle hover:text-fg'
@@ -396,7 +407,7 @@ export function TopBar({
                   >
                     <span>{shortAddr}</span>
                     {entry.grade ? (
-                      <span className="rounded bg-surface-2 px-1 text-[10px] font-sans font-semibold text-fg">
+                      <span className="rounded bg-surface-2 px-1 font-sans text-[10px] font-semibold text-fg">
                         {entry.grade}
                       </span>
                     ) : null}
@@ -407,9 +418,11 @@ export function TopBar({
                 <button
                   type="button"
                   onClick={onClearRecentWallets}
-                  className="ml-1 text-[11px] text-fg-subtle underline-offset-2 hover:text-fg hover:underline"
+                  aria-label="Clear"
+                  title="Clear recent wallets"
+                  className="ml-1 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-border/80 bg-surface text-fg-subtle transition hover:border-loss/50 hover:bg-loss/10 hover:text-loss focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
                 >
-                  Clear
+                  <Trash2 className="h-3 w-3" aria-hidden="true" />
                 </button>
               ) : null}
             </div>
@@ -433,6 +446,9 @@ export function ExitSummaryPanel({
   onRefresh,
   onFocusToken,
 }: ExitSummaryPanelProps) {
+  const prefersReducedMotion = useReducedMotion();
+  const skipAnimation =
+    Boolean(prefersReducedMotion) || process.env.NODE_ENV === 'test';
   const relativeScanned = useRelativeTime(portfolio?.scannedAt);
   const { toast } = useToast();
   const [copiedShareLink, setCopiedShareLink] = useState(false);
@@ -589,9 +605,14 @@ export function ExitSummaryPanel({
           ) : (
             <span
               data-testid="data-source-badge"
-              className="inline-flex items-center gap-1 rounded border border-gain/40 bg-gain/10 px-2 py-0.5 text-[11px] font-semibold text-gain"
+              title="Real-time on-chain balances, Jupiter Swap V2 quotes, and CoinGecko pool data from Solana Mainnet."
+              className="inline-flex items-center gap-1.5 rounded border border-gain/40 bg-gain/10 px-2 py-0.5 text-[11px] font-semibold text-gain"
             >
-              Live Mainnet
+              <span
+                aria-hidden="true"
+                className="h-1.5 w-1.5 rounded-full bg-gain"
+              />
+              Live On-Chain · Mainnet
             </span>
           )}
         </div>
@@ -600,114 +621,137 @@ export function ExitSummaryPanel({
           className="flex flex-wrap items-center gap-2 text-xs"
           data-testid="scan-freshness"
         >
-          <span className="inline-flex items-center gap-1 text-fg-muted">
-            <Clock className="h-3.5 w-3.5 text-fg-subtle" aria-hidden="true" />
-            <span>Scanned {relativeScanned || 'just now'}</span>
-          </span>
+          {/* Freshness status cluster */}
+          <div className="inline-flex items-center gap-2">
+            <span className="inline-flex items-center gap-1 text-fg-muted">
+              <Clock className="h-3.5 w-3.5 text-fg-subtle" aria-hidden="true" />
+              <span>Scanned {relativeScanned || 'just now'}</span>
+            </span>
+
+            <span
+              data-testid="freshness-source-pill"
+              className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[11px] font-medium ${
+                portfolio.cacheHit || isSimulatedDemo
+                  ? 'border-border bg-surface-2 text-fg-muted'
+                  : 'border-accent/40 bg-accent/10 text-accent'
+              }`}
+            >
+              <Database className="h-3 w-3" aria-hidden="true" />
+              {portfolio.cacheHit
+                ? 'Cached'
+                : isSimulatedDemo
+                  ? 'Preset'
+                  : 'Live'}
+            </span>
+
+            {portfolio.degradedCache ? (
+              <span
+                role="status"
+                title="Direct live-fetch mode — shared Redis cache unavailable"
+                aria-label="Direct live-fetch mode: shared cache unavailable"
+                className="inline-flex items-center gap-1 rounded border border-border/70 bg-bg/80 px-1.5 py-0.5 text-[10px] font-medium text-fg-subtle"
+              >
+                <span
+                  aria-hidden="true"
+                  className="h-1.5 w-1.5 rounded-full bg-warn/70"
+                />
+                Direct
+              </span>
+            ) : null}
+          </div>
 
           <span
-            data-testid="freshness-source-pill"
-            className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[11px] font-medium ${
-              portfolio.cacheHit || isSimulatedDemo
-                ? 'border-border bg-surface-2 text-fg-muted'
-                : 'border-accent/40 bg-accent/10 text-accent'
-            }`}
-          >
-            <Database className="h-3 w-3" aria-hidden="true" />
-            {portfolio.cacheHit
-              ? 'Cached'
-              : isSimulatedDemo
-                ? 'Preset'
-                : 'Live'}
-          </span>
+            aria-hidden="true"
+            className="hidden h-4 w-px bg-border/80 sm:inline-block"
+          />
 
-          {portfolio.degradedCache ? (
-            <span className="inline-flex items-center gap-1 rounded border border-warn/40 bg-warn/10 px-2 py-0.5 text-[11px] font-medium text-warn">
-              Degraded cache
-            </span>
-          ) : null}
+          {/* Grouped share & export toolbar */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            <div
+              data-testid="share-report-controls"
+              className="inline-flex items-center overflow-hidden rounded-md border border-border/90 bg-bg/75"
+            >
+              <button
+                type="button"
+                data-testid="share-copy-link"
+                onClick={() => void handleCopyShareLink()}
+                aria-label="Copy shareable Exit Report link"
+                title={copiedShareLink ? 'Copied share link' : 'Copy share link'}
+                className={`inline-flex h-8 w-8 items-center justify-center transition hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 ${
+                  copiedShareLink ? 'text-gain' : 'text-fg hover:text-accent'
+                }`}
+              >
+                {copiedShareLink ? (
+                  <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                ) : (
+                  <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
+              </button>
+              <a
+                href={xShareHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                data-testid="share-on-x"
+                aria-label="Share Exit Report on X"
+                title="Share Exit Report on X"
+                className="inline-flex h-8 w-8 items-center justify-center border-l border-border/80 text-fg-muted transition hover:bg-surface-2 hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+              >
+                <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
+              </a>
+              <a
+                href={ogDownloadUrl}
+                download={`treefrog-exit-report-${portfolio.walletAddress.slice(0, 6)}.png`}
+                data-testid="share-download-png"
+                aria-label="Download Exit Report PNG card"
+                title="Download PNG card"
+                className="inline-flex h-8 w-8 items-center justify-center border-l border-border/80 text-fg-muted transition hover:bg-surface-2 hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+              >
+                <Download className="h-3.5 w-3.5" aria-hidden="true" />
+              </a>
+            </div>
 
-          <div
-            data-testid="share-report-controls"
-            className="inline-flex items-center overflow-hidden rounded-md border border-border bg-surface-2"
-          >
-            <button
-              type="button"
-              data-testid="share-copy-link"
-              onClick={() => void handleCopyShareLink()}
-              aria-label="Copy shareable Exit Report link"
-              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-fg transition hover:bg-surface hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+            <div
+              data-testid="export-audit-controls"
+              className="inline-flex items-center overflow-hidden rounded-md border border-border/90 bg-bg/75"
             >
-              {copiedShareLink ? (
-                <Check className="h-3 w-3 text-gain" aria-hidden="true" />
-              ) : (
-                <Copy className="h-3 w-3" aria-hidden="true" />
-              )}
-              <span>{copiedShareLink ? 'Copied' : 'Share Link'}</span>
-            </button>
-            <a
-              href={xShareHref}
-              target="_blank"
-              rel="noopener noreferrer"
-              data-testid="share-on-x"
-              aria-label="Share Exit Report on X"
-              className="inline-flex items-center gap-1 border-l border-border px-2 py-1 text-xs font-medium text-fg-muted transition hover:bg-surface hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
-            >
-              <Share2 className="h-3 w-3" aria-hidden="true" />
-              <span>X</span>
-            </a>
-            <a
-              href={ogDownloadUrl}
-              download={`treefrog-exit-report-${portfolio.walletAddress.slice(0, 6)}.png`}
-              data-testid="share-download-png"
-              aria-label="Download Exit Report PNG card"
-              className="inline-flex items-center gap-1 border-l border-border px-2 py-1 text-xs font-medium text-fg-muted transition hover:bg-surface hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
-            >
-              <Download className="h-3 w-3" aria-hidden="true" />
-              <span>PNG</span>
-            </a>
+              <button
+                type="button"
+                data-testid="export-audit-csv"
+                onClick={() => handleExportAudit('csv')}
+                aria-label="Export audit report as CSV"
+                title="Export CSV"
+                className="inline-flex h-8 w-8 items-center justify-center text-fg-muted transition hover:bg-surface-2 hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+              >
+                <FileSpreadsheet className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                data-testid="export-audit-json"
+                onClick={() => handleExportAudit('json')}
+                aria-label="Export audit report as JSON"
+                title="Export JSON"
+                className="inline-flex h-8 w-8 items-center justify-center border-l border-border/80 text-fg-muted transition hover:bg-surface-2 hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+              >
+                <FileJson className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            </div>
+
+            {onRefresh ? (
+              <button
+                type="button"
+                onClick={onRefresh}
+                disabled={isLoading}
+                aria-label="Refresh portfolio scan"
+                title="Refresh portfolio scan"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border/90 bg-surface-2 text-fg transition hover:border-accent/60 hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <RefreshCw
+                  className={`h-3.5 w-3.5 ${isLoading ? 'animate-spin' : ''}`}
+                  aria-hidden="true"
+                />
+              </button>
+            ) : null}
           </div>
-
-          <div
-            data-testid="export-audit-controls"
-            className="inline-flex items-center overflow-hidden rounded-md border border-border bg-surface-2"
-          >
-            <button
-              type="button"
-              data-testid="export-audit-csv"
-              onClick={() => handleExportAudit('csv')}
-              aria-label="Export audit report as CSV"
-              className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium text-fg-muted transition hover:bg-surface hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
-            >
-              <FileSpreadsheet className="h-3 w-3" aria-hidden="true" />
-              <span>CSV</span>
-            </button>
-            <button
-              type="button"
-              data-testid="export-audit-json"
-              onClick={() => handleExportAudit('json')}
-              aria-label="Export audit report as JSON"
-              className="inline-flex items-center gap-1 border-l border-border px-2 py-1 text-xs font-medium text-fg-muted transition hover:bg-surface hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
-            >
-              <span>JSON</span>
-            </button>
-          </div>
-
-          {onRefresh ? (
-            <button
-              type="button"
-              onClick={onRefresh}
-              disabled={isLoading}
-              aria-label="Refresh portfolio scan"
-              className="inline-flex items-center gap-1 rounded-md border border-border bg-surface-2 px-2.5 py-1 text-xs font-medium text-fg transition hover:border-accent/60 hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              <RefreshCw
-                className={`h-3 w-3 ${isLoading ? 'animate-spin' : ''}`}
-                aria-hidden="true"
-              />
-              Refresh
-            </button>
-          ) : null}
         </div>
       </div>
 
@@ -799,19 +843,22 @@ export function ExitSummaryPanel({
                   {action.tokenMint && action.actionType && onFocusToken ? (
                     <button
                       type="button"
+                      aria-label={action.verb}
+                      title={action.verb}
                       onClick={() =>
                         onFocusToken(action.tokenMint!, action.actionType!)
                       }
-                      className={`inline-flex shrink-0 items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 ${btnTone}`}
+                      className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 ${btnTone}`}
                     >
                       {action.actionType === 'exit-now' ? (
-                        <Zap className="h-3 w-3" aria-hidden="true" />
+                        <Zap className="h-3.5 w-3.5" aria-hidden="true" />
                       ) : action.actionType === 'smart-split' ? (
-                        <Scissors className="h-3 w-3" aria-hidden="true" />
+                        <Scissors className="h-3.5 w-3.5" aria-hidden="true" />
                       ) : action.actionType === 'drain' ? (
-                        <Radar className="h-3 w-3" aria-hidden="true" />
-                      ) : null}
-                      <span>{action.verb}</span>
+                        <Radar className="h-3.5 w-3.5" aria-hidden="true" />
+                      ) : (
+                        <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                      )}
                     </button>
                   ) : null}
                 </div>
@@ -824,7 +871,7 @@ export function ExitSummaryPanel({
       {/* Wide Paper -> Real Exit comparison */}
       <div className="mt-4 grid items-stretch gap-4 lg:grid-cols-[1fr_auto_1fr]">
         {/* Paper Value */}
-        <div className="flex flex-col justify-between rounded-lg border border-border bg-bg p-4 sm:p-5">
+        <div className="flex flex-col justify-between rounded-lg border border-border/90 bg-bg/90 p-4 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04)] sm:p-5">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5">
               <span className="text-xs font-semibold uppercase tracking-wider text-fg-muted">
@@ -848,7 +895,7 @@ export function ExitSummaryPanel({
 
         {/* Arrow divider */}
         <div className="hidden items-center justify-center lg:flex" aria-hidden="true">
-          <div className="flex h-8 w-8 items-center justify-center rounded-full border border-border bg-surface-2 text-fg-subtle">
+          <div className="flex h-9 w-9 items-center justify-center rounded-full border border-border/90 bg-surface-2 text-fg-muted shadow-[inset_0_1px_0_0_rgba(255,255,255,0.05)]">
             <ArrowRight className="h-4 w-4" />
           </div>
         </div>
@@ -858,10 +905,10 @@ export function ExitSummaryPanel({
           data-testid="real-exit-card"
           className={`flex flex-col justify-between rounded-lg border p-4 transition sm:p-5 ${
             exitSeverity === 'loss'
-              ? 'border-loss/45 bg-loss/5'
+              ? 'border-loss/50 bg-gradient-to-br from-loss/[0.09] via-loss/[0.03] to-bg shadow-[inset_0_1px_0_0_rgba(244,63,94,0.22),0_14px_34px_-18px_rgba(244,63,94,0.3)]'
               : exitSeverity === 'warn'
-                ? 'border-warn/45 bg-warn/5'
-                : 'border-gain/45 bg-gain/5'
+                ? 'border-warn/50 bg-gradient-to-br from-warn/[0.09] via-warn/[0.03] to-bg shadow-[inset_0_1px_0_0_rgba(245,158,11,0.22),0_14px_34px_-18px_rgba(245,158,11,0.24)]'
+                : 'border-gain/50 bg-gradient-to-br from-gain/[0.09] via-gain/[0.03] to-bg shadow-[inset_0_1px_0_0_rgba(45,212,191,0.22),0_14px_34px_-18px_rgba(45,212,191,0.24)]'
           }`}
         >
           <div className="flex items-center justify-between gap-2">
@@ -927,14 +974,102 @@ export function ExitSummaryPanel({
               type="button"
               data-testid="toggle-math-receipt"
               aria-expanded={showMathReceipt}
+              aria-label={
+                showMathReceipt ? 'Hide Math Receipt' : 'How is this calculated?'
+              }
+              title={
+                showMathReceipt ? 'Hide Math Receipt' : 'How is this calculated?'
+              }
               onClick={() => setShowMathReceipt((prev) => !prev)}
-              className="inline-flex items-center gap-1 rounded border border-border bg-surface-2 px-2 py-0.5 text-[11px] font-medium text-fg-muted transition hover:border-accent/50 hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+              className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-border bg-surface-2 text-fg-muted transition hover:border-accent/50 hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
             >
-              <Calculator className="h-3 w-3" aria-hidden="true" />
-              <span>
-                {showMathReceipt ? 'Hide Math Receipt' : 'How is this calculated?'}
-              </span>
+              <Calculator className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Always-visible Recoverable vs. Haircut Proportion Bar */}
+      <div
+        data-testid="hero-proportion-bar"
+        className="mt-4 rounded-lg border border-border/90 bg-bg/90 px-4 py-3 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.03)]"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span className="font-display font-semibold text-fg">
+            Real Exit vs. Liquidity Haircut
+          </span>
+          <span className="num text-fg-muted">
+            <span className="font-semibold text-gain">
+              {formatUsd(realUsd)} recoverable
+            </span>{' '}
+            /{' '}
+            <span className={hasHaircut ? 'font-semibold text-loss' : 'text-fg-muted'}>
+              {formatUsd(lossUsd)} haircut
+            </span>
+          </span>
+        </div>
+
+        <div
+          className="mt-2.5 flex h-3 w-full overflow-hidden rounded-full bg-surface-2 ring-1 ring-border/80"
+          role="progressbar"
+          aria-label="Recoverable exit value versus liquidity haircut"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(recoverablePct)}
+        >
+          {paperUsd > 0 ? (
+            <>
+              <motion.div
+                data-testid="haircut-bar-recoverable"
+                className="h-full bg-gradient-to-r from-gain to-accent/90"
+                initial={skipAnimation ? false : { width: '0%' }}
+                animate={{ width: `${recoverablePct}%` }}
+                transition={
+                  skipAnimation
+                    ? { duration: 0 }
+                    : { duration: 0.6, ease: [0.22, 1, 0.36, 1] }
+                }
+                style={skipAnimation ? { width: `${recoverablePct}%` } : undefined}
+              />
+              <motion.div
+                data-testid="haircut-bar-loss"
+                className={`h-full bg-gradient-to-r from-loss/85 to-loss ${
+                  recoverablePct > 0 && haircutPct > 0
+                    ? 'border-l border-bg/80'
+                    : ''
+                }`}
+                initial={skipAnimation ? false : { width: '0%' }}
+                animate={{ width: `${haircutPct}%` }}
+                transition={
+                  skipAnimation
+                    ? { duration: 0 }
+                    : { duration: 0.6, delay: 0.08, ease: [0.22, 1, 0.36, 1] }
+                }
+                style={skipAnimation ? { width: `${haircutPct}%` } : undefined}
+              />
+            </>
+          ) : (
+            <div
+              data-testid="haircut-bar-empty"
+              className="h-full w-full bg-fg-subtle/30"
+            />
+          )}
+        </div>
+
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex items-center gap-2 text-gain">
+            <span className="inline-block h-2 w-2 rounded-full bg-gain" />
+            <span>
+              {TERMS.REAL_EXIT_VALUE}:{' '}
+              <strong className="num">{recoverablePct.toFixed(1)}%</strong>
+            </span>
+          </div>
+          <div className="flex items-center gap-2 text-loss">
+            <span className="inline-block h-2 w-2 rounded-full bg-loss" />
+            <span>
+              {TERMS.LIQUIDITY_HAIRCUT}:{' '}
+              <strong className="num">{haircutPct.toFixed(1)}%</strong>
+            </span>
           </div>
         </div>
       </div>
@@ -1056,18 +1191,6 @@ export function ExitSummaryPanel({
         </div>
       ) : null}
 
-      {portfolio.degradedCache ? (
-        <div
-          role="status"
-          className="mt-2 flex items-center gap-2 rounded-lg border border-border bg-surface-2 px-3 py-2 text-xs text-fg-muted"
-        >
-          <Info className="h-3.5 w-3.5 shrink-0 text-fg-subtle" aria-hidden="true" />
-          <span>
-            Running in live-fetch fallback mode (shared Redis cache unavailable).
-          </span>
-        </div>
-      ) : null}
-
       {/* Collapsed engineering & calculation details */}
       <details
         data-testid="calculation-details"
@@ -1104,74 +1227,22 @@ export function ExitSummaryPanel({
               {kpis.drainedCount} drained
             </span>
           </div>
-          <span className="inline-flex items-center gap-1 text-[11px] text-accent">
-            <span>Breakdown &amp; Pipeline</span>
+          <span
+            title={
+              detailsOpen
+                ? 'Hide Breakdown & Pipeline'
+                : 'Show Breakdown & Pipeline'
+            }
+            className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-border/80 bg-surface text-accent transition hover:border-accent/50"
+          >
             <ChevronDown
-              className="h-3.5 w-3.5 transition-transform group-open:rotate-180"
+              className="h-4 w-4 transition-transform group-open:rotate-180"
               aria-hidden="true"
             />
           </span>
         </summary>
 
         <div className="border-t border-border px-3.5 pb-3.5 pt-1">
-          {/* Haircut Comparison Bar */}
-          <div className="mt-3 rounded-lg border border-border bg-bg p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-              <span className="font-display font-semibold text-fg">
-                Real Exit vs. Liquidity Haircut
-              </span>
-              <span className="num text-fg-muted">
-                {formatUsd(realUsd)} recoverable / {formatUsd(lossUsd)} lost to slippage &amp; thin pools
-              </span>
-            </div>
-
-            <div
-              className="mt-2.5 flex h-3.5 w-full overflow-hidden rounded-full bg-surface-2 ring-1 ring-border"
-              role="progressbar"
-              aria-label="Recoverable exit value versus liquidity haircut"
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={Math.round(recoverablePct)}
-            >
-              {paperUsd > 0 ? (
-                <>
-                  <div
-                    data-testid="haircut-bar-recoverable"
-                    className="h-full bg-gain transition-all duration-300"
-                    style={{ width: `${recoverablePct}%` }}
-                  />
-                  <div
-                    data-testid="haircut-bar-loss"
-                    className="h-full bg-loss transition-all duration-300"
-                    style={{ width: `${haircutPct}%` }}
-                  />
-                </>
-              ) : (
-                <div
-                  data-testid="haircut-bar-empty"
-                  className="h-full w-full bg-fg-subtle/30"
-                />
-              )}
-            </div>
-
-            <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs">
-              <div className="flex items-center gap-2 text-gain">
-                <span className="inline-block h-2 w-2 rounded-full bg-gain" />
-                <span>
-                  {TERMS.REAL_EXIT_VALUE}:{' '}
-                  <strong className="num">{recoverablePct.toFixed(1)}%</strong>
-                </span>
-              </div>
-              <div className="flex items-center gap-2 text-loss">
-                <span className="inline-block h-2 w-2 rounded-full bg-loss" />
-                <span>
-                  {TERMS.LIQUIDITY_HAIRCUT}:{' '}
-                  <strong className="num">{haircutPct.toFixed(1)}%</strong>
-                </span>
-              </div>
-            </div>
-          </div>
-
           {/* Portfolio Value-Loss Flow & Actionable Insights */}
           <PortfolioValueFlow portfolio={portfolio} onFocusToken={onFocusToken} />
 

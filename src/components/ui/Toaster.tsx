@@ -64,25 +64,34 @@ export function useToast(): ToastContextValue {
 
 const VARIANT_STYLES: Record<
   ToastVariant,
-  { border: string; iconColor: string; Icon: typeof AlertCircle }
+  {
+    border: string;
+    iconBg: string;
+    iconColor: string;
+    Icon: typeof AlertCircle;
+  }
 > = {
   error: {
-    border: 'border-loss/50',
+    border: 'border-loss/45',
+    iconBg: 'bg-loss/12',
     iconColor: 'text-loss',
     Icon: AlertCircle,
   },
   warn: {
-    border: 'border-warn/50',
+    border: 'border-warn/45',
+    iconBg: 'bg-warn/12',
     iconColor: 'text-warn',
     Icon: AlertTriangle,
   },
   success: {
-    border: 'border-gain/50',
+    border: 'border-gain/45',
+    iconBg: 'bg-gain/12',
     iconColor: 'text-gain',
     Icon: CheckCircle2,
   },
   info: {
-    border: 'border-accent/45',
+    border: 'border-accent/40',
+    iconBg: 'bg-accent/12',
     iconColor: 'text-accent',
     Icon: Info,
   },
@@ -141,15 +150,22 @@ export function Toaster({ children }: { children?: ReactNode }) {
                 }
               }}
               data-testid={`toast-${item.variant}`}
-              className={`group pointer-events-auto relative flex w-full items-start gap-3 rounded-xl border bg-surface p-3.5 text-sm text-fg shadow-xl shadow-black/60 ${style.border}`}
+              className={`group pointer-events-auto relative flex w-full items-start gap-3 rounded-xl border bg-surface/95 p-3.5 text-sm text-fg shadow-[inset_0_1px_0_0_rgba(237,244,239,0.08),0_18px_40px_-14px_rgba(0,0,0,0.8)] backdrop-blur-md transition ${style.border}`}
             >
-              <Icon className={`mt-0.5 h-4 w-4 shrink-0 ${style.iconColor}`} />
+              <span
+                className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg ${style.iconBg}`}
+              >
+                <Icon
+                  className={`h-3.5 w-3.5 ${style.iconColor}`}
+                  aria-hidden="true"
+                />
+              </span>
               <div className="min-w-0 flex-1 space-y-1">
-                <ToastPrimitive.Title className="text-xs font-semibold text-fg">
+                <ToastPrimitive.Title className="font-display text-xs font-semibold tracking-tight text-fg">
                   {item.title}
                 </ToastPrimitive.Title>
                 {item.description ? (
-                  <ToastPrimitive.Description className="text-xs text-fg-muted break-words">
+                  <ToastPrimitive.Description className="text-xs leading-relaxed text-fg-muted break-words">
                     {item.description}
                   </ToastPrimitive.Description>
                 ) : null}
@@ -163,7 +179,7 @@ export function Toaster({ children }: { children?: ReactNode }) {
                         <button
                           type="button"
                           onClick={item.action.onClick}
-                          className="inline-flex items-center rounded-md border border-border bg-surface-2 px-2.5 py-1 text-xs font-semibold text-accent transition hover:border-accent/50 hover:bg-accent/10"
+                          className="inline-flex items-center rounded-md border border-border bg-surface-2 px-2.5 py-1 text-xs font-semibold text-accent transition hover:border-accent/50 hover:bg-accent/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
                         >
                           {item.action.label}
                         </button>
@@ -177,7 +193,7 @@ export function Toaster({ children }: { children?: ReactNode }) {
                         className="inline-flex items-center gap-1 text-xs font-medium text-accent hover:underline"
                       >
                         {item.link.label}
-                        <ExternalLink className="h-3 w-3" />
+                        <ExternalLink className="h-3 w-3" aria-hidden="true" />
                       </a>
                     ) : null}
                   </div>
@@ -185,9 +201,10 @@ export function Toaster({ children }: { children?: ReactNode }) {
               </div>
               <ToastPrimitive.Close
                 aria-label="Dismiss notification"
-                className="rounded p-1 text-fg-subtle transition hover:bg-surface-2 hover:text-fg"
+                title="Dismiss notification"
+                className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-border/70 bg-surface-2/60 text-fg-subtle transition hover:border-accent/50 hover:bg-surface-2 hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
               >
-                <X className="h-3.5 w-3.5" />
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
               </ToastPrimitive.Close>
             </ToastPrimitive.Root>
           );

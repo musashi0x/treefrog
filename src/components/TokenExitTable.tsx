@@ -1,19 +1,24 @@
 'use client';
 
 import { Fragment, useMemo, useState } from 'react';
+import Link from 'next/link';
 import {
   AlertOctagon,
   AlertTriangle,
   ArrowDown,
   ArrowUp,
   ArrowUpDown,
+  ArrowUpRight,
+  ChevronDown,
+  ChevronUp,
   Flame,
-  GitBranch,
+  Loader2,
   Radar,
-  Scissors,
+  RotateCcw,
   Search,
   ShieldAlert,
   ShieldCheck,
+  Split,
   X,
   Zap,
 } from 'lucide-react';
@@ -114,27 +119,67 @@ function isPoolDrained(pool?: PoolDrainSummary): boolean {
   return isTokenDrained(pool);
 }
 
-function ExitRiskBadge({ risk }: { risk: ExitRiskAssessment }) {
+function ExitRiskInline({ risk }: { risk: ExitRiskAssessment }) {
   const tone =
-    risk.level === 'CRITICAL'
-      ? 'border-loss/50 bg-loss/15 text-loss'
-      : risk.level === 'HIGH'
-        ? 'border-loss/40 bg-loss/10 text-loss'
-        : risk.level === 'MEDIUM'
-          ? 'border-warn/45 bg-warn/10 text-warn'
-          : 'border-gain/40 bg-gain/10 text-gain';
+    risk.level === 'CRITICAL' || risk.level === 'HIGH'
+      ? 'text-loss'
+      : risk.level === 'MEDIUM'
+        ? 'text-warn'
+        : 'text-gain';
 
   const Icon = risk.level === 'LOW' ? ShieldCheck : ShieldAlert;
 
   return (
     <span
       title={`${risk.label} (${risk.score}/100) · Powered by CoinGecko`}
-      className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-semibold ${tone}`}
+      className={`num inline-flex items-center gap-1 font-medium ${tone}`}
     >
       <Icon className="h-3 w-3 shrink-0" aria-hidden="true" />
-      <span className="num">Risk {risk.score}/100</span>
-      <span className="font-normal opacity-80">· CoinGecko</span>
+      <span>Risk {risk.score}/100</span>
     </span>
+  );
+}
+
+function RecoverableMicroBar({
+  paperValueUsd,
+  realExitValueUsd,
+  trapped,
+  testId,
+}: {
+  paperValueUsd: number;
+  realExitValueUsd: number;
+  trapped: boolean;
+  testId?: string;
+}) {
+  const pct = trapped
+    ? 0
+    : paperValueUsd > 0
+      ? Math.min(100, Math.max(0, (realExitValueUsd / paperValueUsd) * 100))
+      : realExitValueUsd > 0
+        ? 100
+        : 0;
+  const tone =
+    pct >= 90
+      ? { bar: 'bg-gain', text: 'text-gain' }
+      : pct >= 60
+        ? { bar: 'bg-warn', text: 'text-warn' }
+        : { bar: 'bg-loss', text: 'text-loss' };
+
+  return (
+    <div data-testid={testId} className="pt-1">
+      <div className="mb-1 flex items-center justify-between gap-2 text-[10px]">
+        <span className="font-sans text-fg-subtle">Recoverable</span>
+        <span className={`num font-semibold ${tone.text}`}>
+          {Math.round(pct)}%
+        </span>
+      </div>
+      <div className="h-1.5 w-full overflow-hidden rounded-full bg-surface-2 ring-1 ring-inset ring-border/40">
+        <div
+          className={`h-full rounded-full transition-all duration-200 ${tone.bar}`}
+          style={{ width: `${pct > 0 ? Math.max(4, pct) : 0}%` }}
+        />
+      </div>
+    </div>
   );
 }
 
@@ -275,7 +320,8 @@ function DrainRadarDetailPanel({
             type="button"
             onClick={onClose}
             aria-label="Close drain radar detail"
-            className="rounded border border-border bg-surface-2 p-1 text-fg-muted transition hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+            title="Close drain radar detail"
+            className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-border bg-surface-2 text-fg-muted transition hover:border-fg-subtle hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
           >
             <X className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
@@ -541,7 +587,7 @@ export function TokenExitTable({
           No fungible tokens found in this wallet
         </p>
         <p className="mt-1.5 text-sm text-fg-muted">
-          This Solana address currently holds zero SPL or Token-2022 balances above 0. Try pasting another wallet or choosing one of the Demo Wallets above.
+          This Solana address currently holds zero SPL or Token-2022 balances above 0. Try pasting another wallet or choosing one of the mainnet wallets above.
         </p>
       </section>
     );
@@ -645,9 +691,11 @@ export function TokenExitTable({
               setSearchQuery('');
             }}
             data-testid="filter-empty-reset"
-            className="rounded-md border border-accent/50 bg-accent/15 px-3 py-1.5 text-xs font-semibold text-accent transition hover:bg-accent/25"
+            aria-label="Reset to All"
+            title="Reset to All"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-accent/50 bg-accent/15 text-accent transition hover:bg-accent/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
           >
-            Reset to All
+            <RotateCcw className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
       ) : (
@@ -803,9 +851,19 @@ export function TokenExitTable({
                             />
                             <div className="min-w-0">
                               <div className="flex flex-wrap items-center gap-1.5">
-                                <span className="font-semibold text-fg">
-                                  {token.symbol}
-                                </span>
+                                <Link
+                                  href={`/token/${encodeURIComponent(token.mint)}`}
+                                  onClick={(e) => e.stopPropagation()}
+                                  data-testid={`token-report-link-${token.mint}`}
+                                  title={`Open full Token Risk Report for ${token.symbol}`}
+                                  className="group/link inline-flex items-center gap-0.5 rounded font-semibold text-fg transition hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+                                >
+                                  <span>{token.symbol}</span>
+                                  <ArrowUpRight
+                                    className="h-3 w-3 text-fg-subtle opacity-60 transition group-hover/link:translate-x-0.5 group-hover/link:-translate-y-0.5 group-hover/link:text-accent group-hover/link:opacity-100"
+                                    aria-hidden="true"
+                                  />
+                                </Link>
                                 {token.tokenProgram === 'token-2022' ? (
                                   <span className="rounded border border-border bg-surface-2 px-1.5 py-0.5 text-[10px] font-medium text-fg-muted">
                                     Token-2022
@@ -861,7 +919,13 @@ export function TokenExitTable({
                                 {formatUsd(displayRealExit)}
                               </span>
                             </div>
-                            <div className="flex items-center justify-between gap-3">
+                            <RecoverableMicroBar
+                              paperValueUsd={token.paperValueUsd}
+                              realExitValueUsd={displayRealExit}
+                              trapped={trapped}
+                              testId={`recoverable-bar-${token.mint}`}
+                            />
+                            <div className="flex items-center justify-between gap-3 pt-0.5">
                               <span className="font-sans text-fg-muted">
                                 {TERMS.PRICE_IMPACT}:
                               </span>
@@ -904,14 +968,34 @@ export function TokenExitTable({
                         <td className="px-4 py-4 align-top">
                           {token.primaryPool ? (
                             <div className="space-y-1.5">
+                              {/* Line 1: Pool identity + Drain Radar action */}
                               <div className="flex flex-wrap items-center gap-1.5">
                                 <span className="font-medium text-fg">
                                   {token.primaryPool.dex}
                                 </span>
+                                <Address
+                                  address={token.primaryPool.poolAddress}
+                                  type="account"
+                                  label={`${token.symbol} pool`}
+                                />
                                 {onInspectDrain ? (
                                   <button
                                     type="button"
                                     aria-expanded={isDrainExpanded}
+                                    aria-label={
+                                      inspectingPoolAddress ===
+                                      token.primaryPool.poolAddress
+                                        ? 'Checking Drain Radar'
+                                        : 'Drain Radar'
+                                    }
+                                    title={
+                                      inspectingPoolAddress ===
+                                      token.primaryPool.poolAddress
+                                        ? 'Checking Drain Radar...'
+                                        : isDrainExpanded
+                                          ? 'Hide Drain Radar'
+                                          : 'Drain Radar'
+                                    }
                                     onClick={() => {
                                       if (isDrainExpanded && onCloseDrain) {
                                         onCloseDrain();
@@ -923,31 +1007,67 @@ export function TokenExitTable({
                                       inspectingPoolAddress ===
                                       token.primaryPool.poolAddress
                                     }
-                                    className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[11px] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 disabled:opacity-50 ${
+                                    className={`inline-flex h-7 w-7 items-center justify-center rounded-md border transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 disabled:opacity-50 ${
                                       isDrainExpanded
                                         ? 'border-accent bg-accent/15 text-accent'
-                                        : 'border-border bg-surface-2 text-fg-muted hover:border-fg-subtle hover:text-fg'
+                                        : 'border-border bg-surface-2 text-accent hover:border-accent/60 hover:bg-accent/10'
                                     }`}
                                   >
-                                    <Radar
-                                      className="h-3 w-3 text-accent"
-                                      aria-hidden="true"
-                                    />
                                     {inspectingPoolAddress ===
-                                    token.primaryPool.poolAddress
-                                      ? 'Checking...'
-                                      : 'Drain Radar'}
+                                    token.primaryPool.poolAddress ? (
+                                      <Loader2
+                                        className="h-3.5 w-3.5 animate-spin"
+                                        aria-hidden="true"
+                                      />
+                                    ) : (
+                                      <Radar
+                                        className="h-3.5 w-3.5"
+                                        aria-hidden="true"
+                                      />
+                                    )}
                                   </button>
                                 ) : null}
                               </div>
 
-                              <Address
-                                address={token.primaryPool.poolAddress}
-                                type="account"
-                                label={`${token.symbol} pool`}
-                              />
+                              {/* Line 2: Single primary status pill */}
+                              <div className="flex flex-wrap items-center gap-2">
+                                {drained ? (
+                                  <>
+                                    <span className="inline-flex items-center gap-1 whitespace-nowrap rounded border border-loss/50 bg-loss/15 px-2 py-0.5 text-xs font-semibold text-loss">
+                                      <Flame className="h-3.5 w-3.5" aria-hidden="true" />
+                                      Liquidity Drained
+                                    </span>
+                                    <span className="inline-flex items-center gap-1 text-[11px] font-medium text-loss">
+                                      {TERMS.RECENTLY_DRAINED}
+                                      {token.primaryPool.recentRemoveUsd > 0
+                                        ? ` (-${formatUsd(token.primaryPool.recentRemoveUsd)})`
+                                        : ''}
+                                      <InfoTip term="RECENTLY_DRAINED" />
+                                    </span>
+                                  </>
+                                ) : token.primaryPool.isPriceCollapsed ? (
+                                  <PriceCollapseBadge
+                                    severity={token.primaryPool.priceCollapseSeverity}
+                                    dropPct={token.primaryPool.priceDrop24hPct}
+                                  />
+                                ) : token.primaryPool.drainSeverity === 'WARNING' ? (
+                                  <span className="inline-flex items-center gap-1 whitespace-nowrap rounded border border-warn/45 bg-warn/10 px-2 py-0.5 text-[11px] font-medium text-warn">
+                                    <AlertTriangle className="h-3 w-3" aria-hidden="true" />
+                                    Thin Pool / Drain Risk
+                                  </span>
+                                ) : token.primaryPool.status === 'Unknown' ? (
+                                  <span className="inline-flex items-center whitespace-nowrap rounded border border-border bg-surface-2 px-2 py-0.5 text-[11px] text-fg-muted">
+                                    Drain Status: Unknown
+                                  </span>
+                                ) : (
+                                  <span className="inline-flex items-center whitespace-nowrap rounded border border-gain/40 bg-gain/10 px-2 py-0.5 text-[11px] text-gain">
+                                    Pool Healthy
+                                  </span>
+                                )}
+                              </div>
 
-                              <div className="num flex flex-wrap items-center gap-2 text-xs text-fg-muted">
+                              {/* Line 3: Compact single-line secondary metadata */}
+                              <div className="num flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-fg-muted">
                                 <span>
                                   Liquidity: {formatUsd(token.primaryPool.reserveInUsd)}
                                 </span>
@@ -961,74 +1081,57 @@ export function TokenExitTable({
                                     token.primaryPool.reserveInUsd > 0 &&
                                     token.paperValueUsd / token.primaryPool.reserveInUsd >= 0.1;
                                   return (
-                                    <span
-                                      className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold ${
-                                        highRatio
-                                          ? 'border-loss/40 bg-loss/10 text-loss'
-                                          : 'border-border bg-surface-2 text-fg-muted'
-                                      }`}
-                                    >
-                                      Bag: {bagPct} of pool
-                                    </span>
+                                    <>
+                                      <span aria-hidden="true" className="text-border">·</span>
+                                      <span
+                                        className={
+                                          highRatio
+                                            ? 'font-semibold text-loss'
+                                            : 'text-fg-muted'
+                                        }
+                                      >
+                                        Bag {bagPct}
+                                      </span>
+                                    </>
                                   );
                                 })()}
+                                {drained && token.primaryPool.isPriceCollapsed ? (
+                                  <>
+                                    <span aria-hidden="true" className="text-border">·</span>
+                                    <span
+                                      title="24h price collapse detected"
+                                      className="font-medium text-loss"
+                                    >
+                                      Price Collapse
+                                      {token.primaryPool.priceDrop24hPct !== undefined &&
+                                      token.primaryPool.priceDrop24hPct > 0
+                                        ? ` (-${token.primaryPool.priceDrop24hPct.toFixed(1)}%)`
+                                        : ''}
+                                    </span>
+                                  </>
+                                ) : null}
+                                {token.exitRisk ? (
+                                  <>
+                                    <span aria-hidden="true" className="text-border">·</span>
+                                    <ExitRiskInline risk={token.exitRisk} />
+                                  </>
+                                ) : null}
                               </div>
-
-                              {drained ? (
-                                <div className="flex flex-col items-start gap-1 pt-0.5">
-                                  <span className="inline-flex items-center gap-1 whitespace-nowrap rounded border border-loss/50 bg-loss/15 px-2 py-0.5 text-xs font-semibold text-loss">
-                                    <Flame className="h-3.5 w-3.5" aria-hidden="true" />
-                                    Liquidity Drained
-                                  </span>
-                                  <span className="inline-flex items-center gap-1 text-[11px] font-medium text-loss">
-                                    {TERMS.RECENTLY_DRAINED}
-                                    {token.primaryPool.recentRemoveUsd > 0
-                                      ? ` (-${formatUsd(token.primaryPool.recentRemoveUsd)})`
-                                      : ''}
-                                    <InfoTip term="RECENTLY_DRAINED" />
-                                  </span>
-                                </div>
-                              ) : token.primaryPool.drainSeverity === 'WARNING' ? (
-                                <span className="inline-flex items-center gap-1 whitespace-nowrap rounded border border-warn/45 bg-warn/10 px-2 py-0.5 text-[11px] font-medium text-warn">
-                                  <AlertTriangle className="h-3 w-3" aria-hidden="true" />
-                                  Thin Pool / Drain Risk
-                                </span>
-                              ) : token.primaryPool.status === 'Unknown' ? (
-                                <span className="inline-flex items-center whitespace-nowrap rounded border border-border bg-surface-2 px-2 py-0.5 text-[11px] text-fg-muted">
-                                  Drain Status: Unknown
-                                </span>
-                              ) : (
-                                <span className="inline-flex items-center whitespace-nowrap rounded border border-gain/40 bg-gain/10 px-2 py-0.5 text-[11px] text-gain">
-                                  Pool Healthy
-                                </span>
-                              )}
-                              {token.primaryPool.isPriceCollapsed ? (
-                                <div className="pt-0.5">
-                                  <PriceCollapseBadge
-                                    severity={token.primaryPool.priceCollapseSeverity}
-                                    dropPct={token.primaryPool.priceDrop24hPct}
-                                  />
-                                </div>
-                              ) : null}
-                              {token.exitRisk ? (
-                                <div className="pt-0.5">
-                                  <ExitRiskBadge risk={token.exitRisk} />
-                                </div>
-                              ) : null}
                             </div>
                           ) : (
                             <div className="space-y-1">
-                              <span className="text-xs font-medium text-fg-muted">
+                              <span className="inline-flex items-center whitespace-nowrap rounded border border-border bg-surface-2 px-2 py-0.5 text-[11px] text-fg-muted">
                                 No Active Pool
                               </span>
-                              <p className="text-[11px] text-fg-subtle">
-                                Drain Status: Unknown
-                              </p>
-                              {token.exitRisk ? (
-                                <div className="pt-0.5">
-                                  <ExitRiskBadge risk={token.exitRisk} />
-                                </div>
-                              ) : null}
+                              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-fg-subtle">
+                                <span>Drain Status: Unknown</span>
+                                {token.exitRisk ? (
+                                  <>
+                                    <span aria-hidden="true" className="text-border">·</span>
+                                    <ExitRiskInline risk={token.exitRisk} />
+                                  </>
+                                ) : null}
+                              </div>
                             </div>
                           )}
                         </td>
@@ -1087,60 +1190,68 @@ export function TokenExitTable({
                                 type="button"
                                 data-testid={`trace-btn-${token.mint}`}
                                 aria-expanded={isTraceExpanded}
+                                aria-label={isTraceExpanded ? 'Hide Trace' : 'Trace'}
                                 onClick={() =>
                                   setTraceMint(isTraceExpanded ? null : token.mint)
                                 }
-                                title="Inspect calculation math, swap route hops, and What-If simulator"
-                                className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1.5 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 ${
+                                title={
+                                  isTraceExpanded
+                                    ? 'Hide visual trace'
+                                    : 'Trace — Inspect calculation math, swap route hops, and What-If simulator'
+                                }
+                                className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 ${
                                   isTraceExpanded
                                     ? 'border-accent bg-accent/15 text-accent'
-                                    : 'border-border bg-surface-2 text-fg-muted hover:border-fg-subtle hover:text-fg'
+                                    : 'border-border bg-surface-2 text-fg-muted hover:border-accent/50 hover:text-fg'
                                 }`}
                               >
-                                <GitBranch className="h-3.5 w-3.5" aria-hidden="true" />
-                                Trace
+                                {isTraceExpanded ? (
+                                  <ChevronUp className="h-4 w-4" aria-hidden="true" />
+                                ) : (
+                                  <ChevronDown className="h-4 w-4" aria-hidden="true" />
+                                )}
                               </button>
 
                               <button
                                 type="button"
                                 onClick={() => onSelectSmartSplit(token)}
                                 disabled={actionsDisabled}
+                                aria-label="Smart Split"
                                 title={
                                   trapped
                                     ? 'Blocked: Trapped / No Route'
                                     : isUsdc
                                       ? 'Already held in USDC'
-                                      : 'Simulate 1x / 4x / 10x Smart Split Exit'
+                                      : 'Smart Split — Simulate 1x / 4x / 10x Exit'
                                 }
-                                className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 disabled:cursor-not-allowed disabled:border-border disabled:bg-surface-2 disabled:text-fg-subtle ${
+                                className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 disabled:cursor-not-allowed disabled:border-border disabled:bg-surface-2 disabled:text-fg-subtle ${
                                   isUrgentExit
                                     ? 'border-border bg-surface-2 text-fg-muted hover:border-accent/50 hover:text-accent'
                                     : 'border-accent/50 bg-accent/15 text-accent hover:bg-accent/25'
                                 }`}
                               >
-                                <Scissors className="h-3.5 w-3.5" aria-hidden="true" />
-                                Smart Split
+                                <Split className="h-4 w-4" aria-hidden="true" />
                               </button>
 
                               <button
                                 type="button"
                                 onClick={() => onSelectExitNow(token)}
                                 disabled={actionsDisabled}
+                                aria-label="Exit Now"
                                 title={
                                   trapped
                                     ? 'Blocked: Trapped / No Route'
                                     : isUsdc
                                       ? 'Already held in USDC'
-                                      : 'Prepare 1x Exit Now swap transaction'
+                                      : 'Exit Now — Prepare 1x swap transaction'
                                 }
-                                className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 disabled:cursor-not-allowed disabled:border-border disabled:bg-surface-2 disabled:text-fg-subtle ${
+                                className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border transition focus-visible:outline-none focus-visible:ring-2 disabled:cursor-not-allowed disabled:border-border disabled:bg-surface-2 disabled:text-fg-subtle ${
                                   isUrgentExit
                                     ? 'border-loss/55 bg-loss/15 text-loss hover:bg-loss/25 focus-visible:ring-loss/60'
                                     : 'border-warn/50 bg-warn/15 text-warn hover:bg-warn/25 focus-visible:ring-warn/60'
                                 }`}
                               >
-                                <Zap className="h-3.5 w-3.5" aria-hidden="true" />
-                                Exit Now
+                                <Zap className="h-4 w-4" aria-hidden="true" />
                               </button>
                             </div>
 
@@ -1157,27 +1268,57 @@ export function TokenExitTable({
                         </td>
                       </tr>
 
-                      {isTraceExpanded ? (
-                        <tr
-                          key={`trace-${token.mint}`}
-                          className="bg-surface-2/40"
-                        >
-                          <td colSpan={5} className="px-4 py-3 sm:px-6">
-                            <TokenTracePanel
-                              token={token}
-                              drainInspection={drainInspection}
-                              isLoadingDrain={
-                                Boolean(token.primaryPool) &&
-                                inspectingPoolAddress ===
-                                  token.primaryPool?.poolAddress
-                              }
-                              onInspectDrain={onInspectDrain}
-                              onSelectSmartSplit={onSelectSmartSplit}
-                              onClose={() => setTraceMint(null)}
-                            />
-                          </td>
-                        </tr>
-                      ) : null}
+                      {instantMotion ? (
+                        isTraceExpanded ? (
+                          <tr
+                            key={`trace-${token.mint}`}
+                            className="bg-surface-2/40"
+                          >
+                            <td colSpan={5} className="px-4 py-3 sm:px-6">
+                              <TokenTracePanel
+                                token={token}
+                                drainInspection={drainInspection}
+                                isLoadingDrain={
+                                  Boolean(token.primaryPool) &&
+                                  inspectingPoolAddress ===
+                                    token.primaryPool?.poolAddress
+                                }
+                                onInspectDrain={onInspectDrain}
+                                onSelectSmartSplit={onSelectSmartSplit}
+                                onClose={() => setTraceMint(null)}
+                              />
+                            </td>
+                          </tr>
+                        ) : null
+                      ) : (
+                        <AnimatePresence initial={false}>
+                          {isTraceExpanded ? (
+                            <motion.tr
+                              key={`trace-${token.mint}`}
+                              initial={{ opacity: 0 }}
+                              animate={{ opacity: 1 }}
+                              exit={{ opacity: 0 }}
+                              transition={{ duration: 0.16 }}
+                              className="bg-surface-2/40"
+                            >
+                              <td colSpan={5} className="px-4 py-3 sm:px-6">
+                                <TokenTracePanel
+                                  token={token}
+                                  drainInspection={drainInspection}
+                                  isLoadingDrain={
+                                    Boolean(token.primaryPool) &&
+                                    inspectingPoolAddress ===
+                                      token.primaryPool?.poolAddress
+                                  }
+                                  onInspectDrain={onInspectDrain}
+                                  onSelectSmartSplit={onSelectSmartSplit}
+                                  onClose={() => setTraceMint(null)}
+                                />
+                              </td>
+                            </motion.tr>
+                          ) : null}
+                        </AnimatePresence>
+                      )}
 
                       {instantMotion ? (
                         isDrainExpanded && drainInspection ? (
@@ -1270,9 +1411,18 @@ export function TokenExitTable({
                       <TokenAvatar symbol={token.symbol} logoUri={token.logoUri} />
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="font-semibold text-fg">
-                            {token.symbol}
-                          </span>
+                          <Link
+                            href={`/token/${encodeURIComponent(token.mint)}`}
+                            onClick={(e) => e.stopPropagation()}
+                            title={`Open full Token Risk Report for ${token.symbol}`}
+                            className="inline-flex items-center gap-0.5 rounded font-semibold text-fg transition hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+                          >
+                            <span>{token.symbol}</span>
+                            <ArrowUpRight
+                              className="h-3 w-3 text-fg-subtle"
+                              aria-hidden="true"
+                            />
+                          </Link>
                           {token.tokenProgram === 'token-2022' ? (
                             <span className="rounded border border-border bg-surface-2 px-1.5 py-0.5 text-[10px] font-medium text-fg-muted">
                               Token-2022
@@ -1313,52 +1463,59 @@ export function TokenExitTable({
                   </div>
 
                   {/* Paper -> Real Exit & Haircut */}
-                  <div className="num grid grid-cols-3 gap-2 rounded-lg border border-border bg-bg p-2.5 text-xs">
-                    <div>
-                      <p className="font-sans text-[10px] uppercase text-fg-subtle">
-                        {TERMS.PAPER_VALUE}
-                      </p>
-                      <p className="font-semibold text-fg">
-                        {formatUsd(token.paperValueUsd)}
-                      </p>
-                    </div>
-                    <div>
-                      <p className="font-sans text-[10px] uppercase text-fg-subtle">
-                        {TERMS.REAL_EXIT_VALUE}
-                      </p>
-                      <p
-                        className={`font-semibold ${
-                          trapped
-                            ? 'text-loss'
-                            : impactPct >= 10
-                              ? 'text-warn'
-                              : 'text-gain'
-                        }`}
-                      >
-                        {formatUsd(displayRealExit)}
-                      </p>
-                    </div>
-                    <div>
-                      <p className="font-sans text-[10px] uppercase text-fg-subtle">
-                        Haircut
-                      </p>
-                      <div className="flex items-center justify-between gap-2">
+                  <div className="num space-y-2 rounded-lg border border-border bg-bg p-2.5 text-xs">
+                    <div className="grid grid-cols-3 gap-2">
+                      <div>
+                        <p className="font-sans text-[10px] uppercase text-fg-subtle">
+                          {TERMS.PAPER_VALUE}
+                        </p>
+                        <p className="font-semibold text-fg">
+                          {formatUsd(token.paperValueUsd)}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="font-sans text-[10px] uppercase text-fg-subtle">
+                          {TERMS.REAL_EXIT_VALUE}
+                        </p>
                         <p
                           className={`font-semibold ${
-                            haircutUsd > 0.01 ? 'text-loss' : 'text-fg-muted'
+                            trapped
+                              ? 'text-loss'
+                              : impactPct >= 10
+                                ? 'text-warn'
+                                : 'text-gain'
                           }`}
                         >
-                          {haircutUsd > 0.01 ? `-${formatUsd(haircutUsd)}` : '$0'}
+                          {formatUsd(displayRealExit)}
                         </p>
-                        <MiniImpactSparkline token={token} />
+                      </div>
+                      <div>
+                        <p className="font-sans text-[10px] uppercase text-fg-subtle">
+                          Haircut
+                        </p>
+                        <div className="flex items-center justify-between gap-2">
+                          <p
+                            className={`font-semibold ${
+                              haircutUsd > 0.01 ? 'text-loss' : 'text-fg-muted'
+                            }`}
+                          >
+                            {haircutUsd > 0.01 ? `-${formatUsd(haircutUsd)}` : '$0'}
+                          </p>
+                          <MiniImpactSparkline token={token} />
+                        </div>
                       </div>
                     </div>
+                    <RecoverableMicroBar
+                      paperValueUsd={token.paperValueUsd}
+                      realExitValueUsd={displayRealExit}
+                      trapped={trapped}
+                    />
                   </div>
 
                   {/* Pool & Drain indicator */}
                   {token.primaryPool ? (
                     <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                      <div className="flex flex-wrap items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                         <span className="font-medium text-fg">
                           {token.primaryPool.dex}
                         </span>
@@ -1370,20 +1527,31 @@ export function TokenExitTable({
                             <Flame className="h-3 w-3" aria-hidden="true" />
                             Liquidity Drained
                           </span>
-                        ) : null}
-                        {token.primaryPool.isPriceCollapsed ? (
+                        ) : token.primaryPool.isPriceCollapsed ? (
                           <PriceCollapseBadge
                             severity={token.primaryPool.priceCollapseSeverity}
                             dropPct={token.primaryPool.priceDrop24hPct}
                           />
                         ) : null}
                         {token.exitRisk ? (
-                          <ExitRiskBadge risk={token.exitRisk} />
+                          <ExitRiskInline risk={token.exitRisk} />
                         ) : null}
                       </div>
                       {onInspectDrain ? (
                         <button
                           type="button"
+                          aria-expanded={isDrainExpanded}
+                          aria-label={
+                            inspectingPoolAddress ===
+                            token.primaryPool.poolAddress
+                              ? 'Checking Drain Radar'
+                              : 'Drain Radar'
+                          }
+                          title={
+                            isDrainExpanded
+                              ? 'Hide Drain Radar'
+                              : 'Drain Radar'
+                          }
                           onClick={() => {
                             if (isDrainExpanded && onCloseDrain) {
                               onCloseDrain();
@@ -1391,10 +1559,25 @@ export function TokenExitTable({
                               onInspectDrain(token, token.primaryPool!);
                             }
                           }}
-                          className="inline-flex items-center gap-1 rounded border border-border bg-surface-2 px-2 py-1 text-[11px] text-fg-muted"
+                          disabled={
+                            inspectingPoolAddress ===
+                            token.primaryPool.poolAddress
+                          }
+                          className={`inline-flex h-7 w-7 items-center justify-center rounded-md border transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 disabled:opacity-50 ${
+                            isDrainExpanded
+                              ? 'border-accent bg-accent/15 text-accent'
+                              : 'border-border bg-surface-2 text-accent hover:border-accent/60 hover:bg-accent/10'
+                          }`}
                         >
-                          <Radar className="h-3 w-3 text-accent" aria-hidden="true" />
-                          Drain Radar
+                          {inspectingPoolAddress ===
+                          token.primaryPool.poolAddress ? (
+                            <Loader2
+                              className="h-3.5 w-3.5 animate-spin"
+                              aria-hidden="true"
+                            />
+                          ) : (
+                            <Radar className="h-3.5 w-3.5" aria-hidden="true" />
+                          )}
                         </button>
                       ) : null}
                     </div>
@@ -1433,64 +1616,113 @@ export function TokenExitTable({
                   </AnimatePresence>
 
                   {/* Actions */}
-                  <div className="grid grid-cols-3 gap-2">
+                  <div className="flex items-center justify-end gap-2">
                     <button
                       type="button"
                       onClick={() =>
                         setTraceMint(isTraceExpanded ? null : token.mint)
                       }
                       aria-expanded={isTraceExpanded}
-                      className={`inline-flex items-center justify-center gap-1 rounded-md border px-2 py-2 text-xs font-semibold transition ${
+                      aria-label={isTraceExpanded ? 'Hide Trace' : 'Trace'}
+                      title={
+                        isTraceExpanded ? 'Hide visual trace' : 'Visual Trace'
+                      }
+                      className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 ${
                         isTraceExpanded
                           ? 'border-accent bg-accent/15 text-accent'
-                          : 'border-border bg-surface-2 text-fg-muted'
+                          : 'border-border bg-surface-2 text-fg-muted hover:border-accent/50 hover:text-fg'
                       }`}
                     >
-                      <GitBranch className="h-3.5 w-3.5" aria-hidden="true" />
-                      Trace
+                      {isTraceExpanded ? (
+                        <ChevronUp className="h-4 w-4" aria-hidden="true" />
+                      ) : (
+                        <ChevronDown className="h-4 w-4" aria-hidden="true" />
+                      )}
                     </button>
                     <button
                       type="button"
                       onClick={() => onSelectSmartSplit(token)}
                       disabled={actionsDisabled}
-                      className={`inline-flex items-center justify-center gap-1.5 rounded-md border px-3 py-2 text-xs font-semibold transition disabled:cursor-not-allowed disabled:border-border disabled:bg-surface-2 disabled:text-fg-subtle ${
+                      aria-label="Smart Split"
+                      title={
+                        trapped
+                          ? 'Blocked: Trapped / No Route'
+                          : isUsdc
+                            ? 'Already held in USDC'
+                            : 'Smart Split'
+                      }
+                      className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 disabled:cursor-not-allowed disabled:border-border disabled:bg-surface-2 disabled:text-fg-subtle ${
                         isUrgentExit
-                          ? 'border-border bg-surface-2 text-fg-muted'
+                          ? 'border-border bg-surface-2 text-fg-muted hover:border-accent/50 hover:text-accent'
                           : 'border-accent/50 bg-accent/15 text-accent hover:bg-accent/25'
                       }`}
                     >
-                      <Scissors className="h-3.5 w-3.5" aria-hidden="true" />
-                      Smart Split
+                      <Split className="h-4 w-4" aria-hidden="true" />
                     </button>
                     <button
                       type="button"
                       onClick={() => onSelectExitNow(token)}
                       disabled={actionsDisabled}
-                      className={`inline-flex items-center justify-center gap-1.5 rounded-md border px-3 py-2 text-xs font-semibold transition disabled:cursor-not-allowed disabled:border-border disabled:bg-surface-2 disabled:text-fg-subtle ${
+                      aria-label="Exit Now"
+                      title={
+                        trapped
+                          ? 'Blocked: Trapped / No Route'
+                          : isUsdc
+                            ? 'Already held in USDC'
+                            : 'Exit Now'
+                      }
+                      className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border transition focus-visible:outline-none focus-visible:ring-2 disabled:cursor-not-allowed disabled:border-border disabled:bg-surface-2 disabled:text-fg-subtle ${
                         isUrgentExit
-                          ? 'border-loss/55 bg-loss/15 text-loss hover:bg-loss/25'
-                          : 'border-warn/50 bg-warn/15 text-warn hover:bg-warn/25'
+                          ? 'border-loss/55 bg-loss/15 text-loss hover:bg-loss/25 focus-visible:ring-loss/60'
+                          : 'border-warn/50 bg-warn/15 text-warn hover:bg-warn/25 focus-visible:ring-warn/60'
                       }`}
                     >
-                      <Zap className="h-3.5 w-3.5" aria-hidden="true" />
-                      Exit Now
+                      <Zap className="h-4 w-4" aria-hidden="true" />
                     </button>
                   </div>
 
-                  {isTraceExpanded ? (
-                    <TokenTracePanel
-                      token={token}
-                      drainInspection={drainInspection}
-                      isLoadingDrain={
-                        Boolean(token.primaryPool) &&
-                        inspectingPoolAddress ===
-                          token.primaryPool?.poolAddress
-                      }
-                      onInspectDrain={onInspectDrain}
-                      onSelectSmartSplit={onSelectSmartSplit}
-                      onClose={() => setTraceMint(null)}
-                    />
-                  ) : null}
+                  {instantMotion ? (
+                    isTraceExpanded ? (
+                      <TokenTracePanel
+                        token={token}
+                        drainInspection={drainInspection}
+                        isLoadingDrain={
+                          Boolean(token.primaryPool) &&
+                          inspectingPoolAddress ===
+                            token.primaryPool?.poolAddress
+                        }
+                        onInspectDrain={onInspectDrain}
+                        onSelectSmartSplit={onSelectSmartSplit}
+                        onClose={() => setTraceMint(null)}
+                      />
+                    ) : null
+                  ) : (
+                    <AnimatePresence initial={false}>
+                      {isTraceExpanded ? (
+                        <motion.div
+                          key={`trace-mobile-${token.mint}`}
+                          initial={{ opacity: 0, height: 0 }}
+                          animate={{ opacity: 1, height: 'auto' }}
+                          exit={{ opacity: 0, height: 0 }}
+                          transition={{ duration: 0.18 }}
+                          className="overflow-hidden"
+                        >
+                          <TokenTracePanel
+                            token={token}
+                            drainInspection={drainInspection}
+                            isLoadingDrain={
+                              Boolean(token.primaryPool) &&
+                              inspectingPoolAddress ===
+                                token.primaryPool?.poolAddress
+                            }
+                            onInspectDrain={onInspectDrain}
+                            onSelectSmartSplit={onSelectSmartSplit}
+                            onClose={() => setTraceMint(null)}
+                          />
+                        </motion.div>
+                      ) : null}
+                    </AnimatePresence>
+                  )}
                 </article>
               );
             })}

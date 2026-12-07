@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useConnection, useWallet } from '@solana/wallet-adapter-react';
 import { WalletMultiButton } from '@solana/wallet-adapter-react-ui';
@@ -8,12 +8,17 @@ import { PublicKey, VersionedTransaction } from '@solana/web3.js';
 import {
   AlertCircle,
   AlertTriangle,
+  ArrowRight,
+  Check,
   CheckCircle2,
   Clock,
+  Loader2,
   RefreshCw,
+  RotateCcw,
   Scissors,
   ShieldCheck,
   SlidersHorizontal,
+  Sparkles,
   Wallet,
   X,
   Zap,
@@ -97,6 +102,11 @@ export function SmartSplitDrawer({
   const { connection } = useConnection();
   const { publicKey, connected, sendTransaction, signTransaction } = useWallet();
   const { toast } = useToast();
+  const toastRef = useRef(toast);
+  useEffect(() => {
+    toastRef.current = toast;
+  }, [toast]);
+  const simRequestSeqRef = useRef(0);
 
   const [mounted, setMounted] = useState(false);
   const [simulation, setSimulation] = useState<SmartSplitResponse | null>(null);
@@ -134,9 +144,48 @@ export function SmartSplitDrawer({
     setMounted(true);
   }, []);
 
-  // Reset state whenever selected token or mode changes
+  const tokenMint = token?.mint ?? null;
+  const tokenRawBalance = token?.rawBalance ?? null;
+  const tokenDecimals = token?.decimals ?? 0;
+  const tokenSpotPriceUsd = token?.spotPriceUsd ?? 0;
+  const tokenPoolAddress = token?.primaryPool?.poolAddress;
+  const tokenVolume24hUsd = token?.primaryPool?.volume24hUsd ?? 0;
+  const tokenReserveInUsd = token?.primaryPool?.reserveInUsd;
+  const tokenPriceChange24hPct = token?.primaryPool?.priceChange24hPct;
+  const tokenIsDrained = token?.primaryPool?.isDrained;
+  const tokenIsTrapped = token ? isTokenTrapped(token) : false;
+
+  // Primitive serialized payload prevents parent re-renders with cloned token objects from aborting in-flight fetches
+  const simPayloadJson = useMemo(() => {
+    if (!tokenMint || !tokenRawBalance) {
+      return null;
+    }
+    return JSON.stringify({
+      inputMint: tokenMint,
+      decimals: tokenDecimals,
+      rawBalance: tokenRawBalance,
+      spotPriceUsd: tokenSpotPriceUsd,
+      poolAddress: tokenPoolAddress,
+      volume24hUsd: tokenVolume24hUsd,
+      reserveInUsd: tokenReserveInUsd,
+      priceChange24hPct: tokenPriceChange24hPct,
+      isDrained: tokenIsDrained,
+    });
+  }, [
+    tokenMint,
+    tokenDecimals,
+    tokenRawBalance,
+    tokenSpotPriceUsd,
+    tokenPoolAddress,
+    tokenVolume24hUsd,
+    tokenReserveInUsd,
+    tokenPriceChange24hPct,
+    tokenIsDrained,
+  ]);
+
+  // Reset state whenever selected token identity or mode changes
   useEffect(() => {
-    if (!token) {
+    if (!tokenMint) {
       return;
     }
 
@@ -151,13 +200,13 @@ export function SmartSplitDrawer({
     setSimulation(null);
     setShowWhatIf(false);
     setPendingConfirmation(
-      mode === 'exit-now' && !isTokenTrapped(token) && !isSimulatedPosition,
+      mode === 'exit-now' && !tokenIsTrapped && !isSimulatedPosition,
     );
-  }, [token, mode, isSimulatedPosition]);
+  }, [tokenMint, tokenRawBalance, tokenIsTrapped, mode, isSimulatedPosition]);
 
   // In simulated Token Mode, verify connected wallet's actual balance before allowing live swaps
   useEffect(() => {
-    if (!isSimulatedPosition || !isOpen || !token || !connected || !publicKey) {
+    if (!isSimulatedPosition || !isOpen || !tokenMint || !connected || !publicKey) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setWalletBalanceState({ status: 'idle' });
       return;
@@ -168,7 +217,7 @@ export function SmartSplitDrawer({
 
     const loadBalance = async () => {
       try {
-        if (token.mint === SOL_MINT) {
+        if (tokenMint === SOL_MINT) {
           const lamports = await connection.getBalance(publicKey);
           if (cancelled) return;
           setWalletBalanceState({
@@ -180,7 +229,7 @@ export function SmartSplitDrawer({
         }
         const accounts = await connection.getParsedTokenAccountsByOwner(
           publicKey,
-          { mint: new PublicKey(token.mint) },
+          { mint: new PublicKey(tokenMint) },
         );
         if (cancelled) return;
         let totalRaw = 0n;
@@ -196,7 +245,7 @@ export function SmartSplitDrawer({
         setWalletBalanceState({
           status: 'loaded',
           rawBalance: totalRaw.toString(),
-          uiBalance: Number(totalRaw) / 10 ** Math.max(0, token.decimals),
+          uiBalance: Number(totalRaw) / 10 ** Math.max(0, tokenDecimals),
         });
       } catch {
         if (cancelled) return;
@@ -208,16 +257,32 @@ export function SmartSplitDrawer({
     return () => {
       cancelled = true;
     };
-  }, [isSimulatedPosition, isOpen, token, connected, publicKey, connection]);
+  }, [
+    isSimulatedPosition,
+    isOpen,
+    tokenMint,
+    tokenDecimals,
+    connected,
+    publicKey,
+    connection,
+  ]);
 
   // Fetch 1x / 4x / 10x Smart Split simulation when in smart-split mode
   useEffect(() => {
-    if (!token || mode !== 'smart-split' || !isOpen) {
+    if (!simPayloadJson || mode !== 'smart-split' || !isOpen) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setIsSimulating(false);
       return;
     }
 
+    const seq = ++simRequestSeqRef.current;
     const controller = new AbortController();
-    // eslint-disable-next-line react-hooks/set-state-in-effect
+    let timedOut = false;
+    const timeoutId = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, 20_000);
+
     setIsSimulating(true);
     setSimError(null);
 
@@ -225,17 +290,7 @@ export function SmartSplitDrawer({
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       signal: controller.signal,
-      body: JSON.stringify({
-        inputMint: token.mint,
-        decimals: token.decimals,
-        rawBalance: token.rawBalance,
-        spotPriceUsd: token.spotPriceUsd,
-        poolAddress: token.primaryPool?.poolAddress,
-        volume24hUsd: token.primaryPool?.volume24hUsd ?? 0,
-        reserveInUsd: token.primaryPool?.reserveInUsd,
-        priceChange24hPct: token.primaryPool?.priceChange24hPct,
-        isDrained: token.primaryPool?.isDrained,
-      }),
+      body: simPayloadJson,
     })
       .then(async (res) => {
         if (!res.ok) {
@@ -249,23 +304,23 @@ export function SmartSplitDrawer({
         return (await res.json()) as SmartSplitResponse;
       })
       .then((data) => {
-        if (controller.signal.aborted) return;
+        if (simRequestSeqRef.current !== seq) return;
         setSimulation(data);
         setSelectedSplits(data.recommendedSplits);
         setTranches(createInitialTranches(data.recommendedSplits));
         setActiveTrancheIndex(0);
         setPendingConfirmation(false);
-        setIsSimulating(false);
       })
       .catch((err: unknown) => {
-        if (controller.signal.aborted) return;
-        const message =
-          err instanceof Error
+        if (simRequestSeqRef.current !== seq) return;
+        if (controller.signal.aborted && !timedOut) return;
+        const message = timedOut
+          ? 'Smart Split simulation timed out. Please retry.'
+          : err instanceof Error
             ? err.message
             : 'Unable to simulate Smart Split options.';
         setSimError(message);
-        setIsSimulating(false);
-        toast({
+        toastRef.current({
           variant: 'error',
           title: 'Smart Split simulation failed',
           description: message,
@@ -274,12 +329,19 @@ export function SmartSplitDrawer({
             onClick: () => setRetryTick((prev) => prev + 1),
           },
         });
+      })
+      .finally(() => {
+        clearTimeout(timeoutId);
+        if (simRequestSeqRef.current === seq) {
+          setIsSimulating(false);
+        }
       });
 
     return () => {
+      clearTimeout(timeoutId);
       controller.abort();
     };
-  }, [token, mode, isOpen, retryTick, toast]);
+  }, [simPayloadJson, mode, isOpen, retryTick]);
 
   const fallbackExitNowOption: SmartSplitOption | null = useMemo(() => {
     if (!token) return null;
@@ -532,6 +594,7 @@ export function SmartSplitDrawer({
               type="button"
               onClick={onClose}
               aria-label="Close Smart Split panel"
+              title="Close"
               className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-border bg-surface-2 text-fg-muted transition hover:border-fg-subtle hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
             >
               <X className="h-4 w-4" aria-hidden="true" />
@@ -595,10 +658,11 @@ export function SmartSplitDrawer({
                 <button
                   type="button"
                   onClick={() => setRetryTick((prev) => prev + 1)}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-loss/50 bg-loss/15 px-3 py-1.5 text-xs font-semibold text-loss transition hover:bg-loss/25"
+                  aria-label="Retry"
+                  title="Retry simulation"
+                  className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-loss/50 bg-loss/15 text-loss transition hover:bg-loss/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-loss/60"
                 >
-                  <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-                  Retry
+                  <RefreshCw className="h-4 w-4" aria-hidden="true" />
                 </button>
               </div>
             ) : simulation ? (
@@ -608,6 +672,7 @@ export function SmartSplitDrawer({
                     curve={simulation.curve}
                     selectedSplits={selectedSplits}
                     paperValueUsd={simulation.paperValueUsd}
+                    onSelectSplits={handleSelectStrategy}
                   />
                 ) : null}
 
@@ -699,20 +764,30 @@ export function SmartSplitDrawer({
                       key={opt.splits}
                       type="button"
                       data-testid={`split-option-${opt.splits}x`}
+                      aria-pressed={isSelected}
                       onClick={() => handleSelectStrategy(opt.splits)}
-                      className={`flex flex-col justify-between rounded-xl border p-4 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 ${
+                      className={`relative flex flex-col justify-between overflow-hidden rounded-xl border p-4 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 ${
                         isSelected
-                          ? 'border-accent bg-accent/10 ring-1 ring-accent/40 shadow-sm shadow-accent/10'
-                          : 'border-border bg-bg hover:border-fg-subtle'
+                          ? 'border-accent bg-gradient-to-b from-accent/14 via-accent/6 to-bg ring-1 ring-accent/45 shadow-md shadow-accent/10'
+                          : isRecommended
+                            ? 'border-accent/45 bg-gradient-to-b from-accent/8 to-bg hover:border-accent/70'
+                            : 'border-border bg-bg hover:border-fg-subtle'
                       }`}
                     >
+                      {isRecommended ? (
+                        <span
+                          aria-hidden="true"
+                          className="pointer-events-none absolute inset-x-0 top-0 h-0.5 bg-gradient-to-r from-accent/40 via-accent to-gain/70"
+                        />
+                      ) : null}
                       <div>
                         <div className="flex items-center justify-between gap-2">
                           <span className="num text-sm font-bold text-fg">
                             {opt.splits}x ({opt.splitPct}%)
                           </span>
                           {isRecommended ? (
-                            <span className="rounded border border-accent/40 bg-accent/15 px-2 py-0.5 text-[10px] font-semibold text-accent">
+                            <span className="inline-flex items-center gap-1 rounded-md border border-accent/45 bg-accent/15 px-2 py-0.5 text-[10px] font-semibold text-accent shadow-xs shadow-accent/10">
+                              <Sparkles className="h-2.5 w-2.5" aria-hidden="true" />
                               Recommended
                             </span>
                           ) : null}
@@ -836,15 +911,24 @@ export function SmartSplitDrawer({
                       type="button"
                       data-testid="toggle-drawer-what-if"
                       aria-expanded={showWhatIf}
-                      onClick={() => setShowWhatIf((prev) => !prev)}
-                      className="inline-flex items-center gap-1.5 rounded-md border border-border bg-surface-2 px-2.5 py-1 text-xs font-medium text-fg-muted transition hover:border-accent/50 hover:text-accent"
-                    >
-                      <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>
-                        {showWhatIf
+                      aria-label={
+                        showWhatIf
                           ? 'Hide Custom Sell % Simulator'
-                          : 'Simulate Custom Sell % (10%–100%)'}
-                      </span>
+                          : 'Simulate Custom Sell % (10%–100%)'
+                      }
+                      title={
+                        showWhatIf
+                          ? 'Hide Custom Sell % Simulator'
+                          : 'Simulate Custom Sell % (10%–100%)'
+                      }
+                      onClick={() => setShowWhatIf((prev) => !prev)}
+                      className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 ${
+                        showWhatIf
+                          ? 'border-accent bg-accent/15 text-accent'
+                          : 'border-border bg-surface-2 text-fg-muted hover:border-accent/50 hover:text-accent'
+                      }`}
+                    >
+                      <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
                     </button>
 
                     {showWhatIf ? (
@@ -882,6 +966,43 @@ export function SmartSplitDrawer({
                   Wait ~{activeOption.intervalMinutes} min between tranches
                 </span>
               ) : null}
+            </div>
+
+            {/* Visual Tranche Progress Bar */}
+            <div className="space-y-1.5" data-testid="tranche-progress-bar">
+              <div className="flex items-center justify-between text-[11px] text-fg-muted">
+                <span>Execution Progress</span>
+                <span className="num font-semibold text-fg">
+                  {Math.round((completedCount / Math.max(1, activeOption.splits)) * 100)}%
+                </span>
+              </div>
+              <div
+                className="flex h-2 w-full gap-1"
+                role="progressbar"
+                aria-label="Tranche execution progress"
+                aria-valuemin={0}
+                aria-valuemax={activeOption.splits}
+                aria-valuenow={completedCount}
+              >
+                {tranches.map((tranche) => {
+                  const isCurrent =
+                    !allCompleted && tranche.index === activeTrancheIndex;
+                  const segClass =
+                    tranche.status === 'completed'
+                      ? 'bg-gain shadow-xs shadow-gain/30'
+                      : tranche.status === 'rejected'
+                        ? 'bg-warn/80'
+                        : isCurrent
+                          ? 'bg-accent/70'
+                          : 'bg-surface-2';
+                  return (
+                    <span
+                      key={tranche.index}
+                      className={`h-full flex-1 rounded-full transition-colors duration-200 ${segClass}`}
+                    />
+                  );
+                })}
+              </div>
             </div>
 
             <div className="flex flex-wrap gap-2">
@@ -1031,9 +1152,11 @@ export function SmartSplitDrawer({
                 {publicKey ? (
                   <Link
                     href={buildWalletPath(publicKey.toBase58())}
-                    className="inline-flex shrink-0 items-center rounded-lg bg-accent px-3.5 py-2 text-xs font-semibold text-accent-fg transition hover:brightness-110"
+                    aria-label="Scan My Wallet"
+                    title="Scan My Wallet"
+                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent text-accent-fg transition hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
                   >
-                    Scan My Wallet
+                    <Wallet className="h-4 w-4" aria-hidden="true" />
                   </Link>
                 ) : null}
               </div>
@@ -1074,24 +1197,38 @@ export function SmartSplitDrawer({
                   Non-custodial: An unsigned Jupiter Swap V2 transaction will be sent to your Phantom/Solflare wallet for your explicit signature.
                 </p>
 
-                <div className="mt-4 flex flex-wrap items-center justify-end gap-2.5">
+                <div className="mt-4 flex flex-wrap items-center justify-end gap-2">
                   <button
                     type="button"
                     onClick={() => setPendingConfirmation(false)}
                     disabled={isSigning}
-                    className="rounded-lg border border-border bg-surface-2 px-3.5 py-2 text-xs font-semibold text-fg transition hover:border-fg-subtle disabled:opacity-50"
+                    aria-label="Cancel"
+                    title="Cancel"
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-surface-2 text-fg-muted transition hover:border-fg-subtle hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 disabled:opacity-50"
                   >
-                    Cancel
+                    <X className="h-4 w-4" aria-hidden="true" />
                   </button>
                   <button
                     type="button"
                     onClick={handleExecuteActiveTranche}
                     disabled={isSigning}
-                    className="rounded-lg bg-accent px-4 py-2 text-xs font-semibold text-accent-fg transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60"
+                    aria-label={
+                      isSigning
+                        ? 'Awaiting Wallet Signature...'
+                        : 'Confirm & Sign in Wallet'
+                    }
+                    title={
+                      isSigning
+                        ? 'Awaiting Wallet Signature...'
+                        : 'Confirm & Sign in Wallet'
+                    }
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg bg-accent text-accent-fg transition hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 disabled:cursor-not-allowed disabled:opacity-60"
                   >
-                    {isSigning
-                      ? 'Awaiting Wallet Signature...'
-                      : 'Confirm & Sign in Wallet'}
+                    {isSigning ? (
+                      <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                    ) : (
+                      <Check className="h-4 w-4" aria-hidden="true" />
+                    )}
                   </button>
                 </div>
               </div>
@@ -1109,13 +1246,27 @@ export function SmartSplitDrawer({
                     setRejectionNotice(null);
                     setPendingConfirmation(true);
                   }}
-                  className="rounded-lg bg-accent px-4 py-2 text-xs font-semibold text-accent-fg transition hover:brightness-110"
+                  aria-label={
+                    rejectionNotice
+                      ? `Retry Tranche ${activeTrancheIndex + 1}`
+                      : activeOption.splits === 1
+                        ? 'Review & Sign Exit Now'
+                        : `Review & Sign Tranche ${activeTrancheIndex + 1}`
+                  }
+                  title={
+                    rejectionNotice
+                      ? `Retry Tranche ${activeTrancheIndex + 1}`
+                      : activeOption.splits === 1
+                        ? 'Review & Sign Exit Now'
+                        : `Review & Sign Tranche ${activeTrancheIndex + 1}`
+                  }
+                  className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent text-accent-fg transition hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
                 >
-                  {rejectionNotice
-                    ? `Retry Tranche ${activeTrancheIndex + 1}`
-                    : activeOption.splits === 1
-                      ? 'Review & Sign Exit Now'
-                      : `Review & Sign Tranche ${activeTrancheIndex + 1}`}
+                  {rejectionNotice ? (
+                    <RotateCcw className="h-4 w-4" aria-hidden="true" />
+                  ) : (
+                    <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  )}
                 </button>
               </div>
             )}

@@ -18,17 +18,22 @@ import {
   ArrowDownRight,
   ArrowLeft,
   ArrowRight,
+  Check,
   Clock,
   FlaskConical,
+  Link2,
+  Play,
   RefreshCw,
-  Scissors,
   Search,
   Share2,
   ShieldAlert,
   ShieldCheck,
+  Sparkles,
+  Split,
   Zap,
 } from 'lucide-react';
 import { Address } from '@/components/ui/Address';
+import { CountUp } from '@/components/ui/CountUp';
 import { OhlcvSparkline } from '@/components/ui/DrainRadarCharts';
 import { ExitImpactCurveChart } from '@/components/ui/ExitCurveChart';
 import { SwapRouteDiagram } from '@/components/ui/SwapRouteDiagram';
@@ -70,6 +75,11 @@ export function TokenReportClient({
   const router = useRouter();
   const { connected, connecting } = useWallet();
   const { toast } = useToast();
+  const toastRef = useRef(toast);
+  useEffect(() => {
+    toastRef.current = toast;
+  }, [toast]);
+  const [copiedLink, setCopiedLink] = useState(false);
 
   const mounted = useSyncExternalStore(
     emptySubscribe,
@@ -196,7 +206,7 @@ export function TokenReportClient({
             ? err.message
             : 'Network error while simulating token exit.';
         setError(message);
-        toast({
+        toastRef.current({
           variant: 'error',
           title: 'Token simulation failed',
           description: message,
@@ -211,11 +221,12 @@ export function TokenReportClient({
     return () => {
       controller.abort();
     };
-  }, [mint, positionUsd, toast]);
+  }, [mint, positionUsd]);
 
   const handleSelectSize = (sizeUsd: number) => {
     const clamped = Math.min(10_000_000, Math.max(10, Math.round(sizeUsd)));
     setError(null);
+    setSelectedSplitsOverride(null);
     setCustomSizeInput(String(clamped));
     if (clamped === positionUsd) {
       void runSimulation(mint, clamped, true);
@@ -307,9 +318,11 @@ export function TokenReportClient({
             <button
               type="submit"
               disabled={isLoading}
-              className="inline-flex h-9 shrink-0 items-center justify-center rounded-lg bg-accent px-3.5 text-xs font-semibold text-accent-fg transition hover:brightness-110 disabled:opacity-50"
+              aria-label="Simulate"
+              title="Simulate token exit"
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-accent text-accent-fg transition hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 disabled:opacity-50"
             >
-              Simulate
+              <Play className="h-4 w-4" aria-hidden="true" />
             </button>
           </form>
 
@@ -335,10 +348,11 @@ export function TokenReportClient({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Link
             href="/"
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-fg-muted transition hover:text-accent"
+            aria-label="All Trending Pools & Wallet Scanner"
+            title="All Trending Pools & Wallet Scanner"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-surface text-fg-muted transition hover:border-accent/50 hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
           >
-            <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-            All Trending Pools &amp; Wallet Scanner
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
           </Link>
 
           {/* Position Size Selector */}
@@ -378,9 +392,11 @@ export function TokenReportClient({
               />
               <button
                 type="submit"
-                className="h-7 rounded-md border border-border bg-surface-2 px-2 text-[11px] font-medium text-fg-muted transition hover:border-accent/50 hover:text-accent"
+                aria-label="Apply"
+                title="Apply custom position size"
+                className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-border bg-surface-2 text-fg-muted transition hover:border-accent/50 hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
               >
-                Apply
+                <Check className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
             </form>
             {isLoading && report ? (
@@ -430,10 +446,11 @@ export function TokenReportClient({
             <button
               type="button"
               onClick={() => void runSimulation(mint, positionUsd, true)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-loss/50 bg-loss/15 px-3.5 py-2 text-xs font-semibold text-loss transition hover:bg-loss/25"
+              aria-label="Retry"
+              title="Retry simulation"
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-loss/50 bg-loss/15 text-loss transition hover:bg-loss/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-loss/60"
             >
-              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-              Retry
+              <RefreshCw className="h-4 w-4" aria-hidden="true" />
             </button>
           </div>
         ) : report && token && smartSplit ? (
@@ -476,8 +493,15 @@ export function TokenReportClient({
                           Simulated Demo
                         </span>
                       ) : (
-                        <span className="inline-flex items-center rounded border border-gain/40 bg-gain/10 px-2 py-0.5 text-[10px] font-semibold text-gain">
-                          Live Mainnet
+                        <span
+                          title="Real-time on-chain Jupiter Swap V2 quotes and CoinGecko pool data from Solana Mainnet."
+                          className="inline-flex items-center gap-1 rounded border border-gain/40 bg-gain/10 px-2 py-0.5 text-[10px] font-semibold text-gain"
+                        >
+                          <span
+                            aria-hidden="true"
+                            className="h-1.5 w-1.5 rounded-full bg-gain"
+                          />
+                          Live On-Chain · Mainnet
                         </span>
                       )}
                     </div>
@@ -497,7 +521,54 @@ export function TokenReportClient({
                 <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
+                    data-testid="copy-report-link-btn"
+                    aria-label={copiedLink ? 'Copied' : 'Copy Link'}
+                    title={copiedLink ? 'Copied' : 'Copy Link'}
+                    onClick={async () => {
+                      const origin =
+                        typeof window !== 'undefined'
+                          ? window.location.origin
+                          : 'https://treefrog.app';
+                      const reportUrl = `${origin}${buildTokenPath(token.mint, positionUsd)}`;
+                      try {
+                        if (
+                          typeof navigator !== 'undefined' &&
+                          navigator.clipboard?.writeText
+                        ) {
+                          await navigator.clipboard.writeText(reportUrl);
+                        }
+                        setCopiedLink(true);
+                        setTimeout(() => setCopiedLink(false), 2000);
+                        toast({
+                          variant: 'success',
+                          title: 'Report link copied',
+                          description: `Copied ${token.symbol} (${formatUsd(positionUsd)}) simulation URL.`,
+                        });
+                      } catch {
+                        toast({
+                          variant: 'error',
+                          title: 'Could not copy link',
+                          description: 'Clipboard permission denied.',
+                        });
+                      }
+                    }}
+                    className={`inline-flex h-8 w-8 items-center justify-center rounded-lg border transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 ${
+                      copiedLink
+                        ? 'border-gain/50 bg-gain/10 text-gain'
+                        : 'border-border bg-surface-2 text-fg-muted hover:border-accent/60 hover:text-accent'
+                    }`}
+                  >
+                    {copiedLink ? (
+                      <Check className="h-4 w-4" aria-hidden="true" />
+                    ) : (
+                      <Link2 className="h-4 w-4" aria-hidden="true" />
+                    )}
+                  </button>
+                  <button
+                    type="button"
                     data-testid="share-blink-btn"
+                    aria-label="Share Blink"
+                    title="Share Blink"
                     onClick={async () => {
                       const origin =
                         typeof window !== 'undefined'
@@ -533,47 +604,56 @@ export function TokenReportClient({
                         });
                       }
                     }}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface-2 px-3 py-1.5 text-xs font-semibold text-fg transition hover:border-accent/60 hover:text-accent"
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-surface-2 text-fg-muted transition hover:border-accent/60 hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
                   >
-                    <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
-                    Share Blink
+                    <Share2 className="h-4 w-4" aria-hidden="true" />
                   </button>
                   <button
                     type="button"
                     disabled={trapped}
+                    aria-label="Smart Split"
+                    title={
+                      trapped
+                        ? 'Blocked: Trapped / No Route'
+                        : 'Smart Split'
+                    }
                     onClick={() => {
                       setDrawerMode('smart-split');
                       setDrawerOpen(true);
                     }}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-accent/50 bg-accent/15 px-3 py-1.5 text-xs font-semibold text-accent transition hover:bg-accent/25 disabled:cursor-not-allowed disabled:opacity-40"
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-accent/50 bg-accent/15 text-accent transition hover:bg-accent/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 disabled:cursor-not-allowed disabled:opacity-40"
                   >
-                    <Scissors className="h-3.5 w-3.5" aria-hidden="true" />
-                    Smart Split
+                    <Split className="h-4 w-4" aria-hidden="true" />
                   </button>
                   <button
                     type="button"
                     disabled={trapped}
+                    aria-label="Exit Now"
+                    title={
+                      trapped
+                        ? 'Blocked: Trapped / No Route'
+                        : 'Exit Now'
+                    }
                     onClick={() => {
                       setDrawerMode('exit-now');
                       setDrawerOpen(true);
                     }}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-warn/50 bg-warn/15 px-3 py-1.5 text-xs font-semibold text-warn transition hover:bg-warn/25 disabled:cursor-not-allowed disabled:opacity-40"
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-warn/50 bg-warn/15 text-warn transition hover:bg-warn/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-warn/60 disabled:cursor-not-allowed disabled:opacity-40"
                   >
-                    <Zap className="h-3.5 w-3.5" aria-hidden="true" />
-                    Exit Now
+                    <Zap className="h-4 w-4" aria-hidden="true" />
                   </button>
                   <button
                     type="button"
                     onClick={() => void runSimulation(mint, positionUsd, true)}
                     disabled={isLoading}
                     aria-label="Refresh token simulation"
-                    className="inline-flex items-center gap-1 rounded-lg border border-border bg-surface-2 px-2.5 py-1.5 text-xs font-medium text-fg transition hover:border-accent/60 hover:text-accent disabled:opacity-50"
+                    title="Refresh token simulation"
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-border bg-surface-2 text-fg-muted transition hover:border-accent/60 hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 disabled:opacity-50"
                   >
                     <RefreshCw
-                      className={`h-3.5 w-3.5 ${isLoading ? 'animate-spin' : ''}`}
+                      className={`h-4 w-4 ${isLoading ? 'animate-spin' : ''}`}
                       aria-hidden="true"
                     />
-                    Refresh
                   </button>
                 </div>
               </div>
@@ -617,7 +697,7 @@ export function TokenReportClient({
                     Simulated Position ({TERMS.PAPER_VALUE})
                   </span>
                   <div className="num mt-2 text-3xl font-bold text-fg">
-                    {formatUsd(token.paperValueUsd)}
+                    <CountUp value={token.paperValueUsd} format={formatUsd} />
                   </div>
                   <p className="num mt-1 text-xs text-fg-muted">
                     {formatTokenAmount(token.uiBalance)} {token.symbol} ×{' '}
@@ -649,7 +729,14 @@ export function TokenReportClient({
                     {TERMS.REAL_EXIT_VALUE}
                   </span>
                   <div className="num mt-2 text-3xl font-bold text-fg">
-                    {trapped ? '$0' : formatUsd(token.realExitValueUsd)}
+                    {trapped ? (
+                      '$0'
+                    ) : (
+                      <CountUp
+                        value={token.realExitValueUsd}
+                        format={formatUsd}
+                      />
+                    )}
                   </div>
                   <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs">
                     <span
@@ -685,27 +772,61 @@ export function TokenReportClient({
                 data-testid="token-report-exit-risk"
                 className="rounded-xl border border-border bg-surface p-5"
               >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    {token.exitRisk.level === 'LOW' ? (
-                      <ShieldCheck
-                        className="h-4 w-4 text-gain"
-                        aria-hidden="true"
-                      />
-                    ) : (
-                      <ShieldAlert
-                        className={`h-4 w-4 ${
-                          token.exitRisk.level === 'MEDIUM'
-                            ? 'text-warn'
-                            : 'text-loss'
-                        }`}
-                        aria-hidden="true"
-                      />
-                    )}
-                    <h2 className="font-display text-sm font-bold text-fg">
-                      Exit Risk Score: {token.exitRisk.score}/100 (
-                      {token.exitRisk.label})
-                    </h2>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex flex-wrap items-center gap-3">
+                    <div className="flex items-center gap-2">
+                      {token.exitRisk.level === 'LOW' ? (
+                        <ShieldCheck
+                          className="h-4 w-4 text-gain"
+                          aria-hidden="true"
+                        />
+                      ) : (
+                        <ShieldAlert
+                          className={`h-4 w-4 ${
+                            token.exitRisk.level === 'MEDIUM'
+                              ? 'text-warn'
+                              : 'text-loss'
+                          }`}
+                          aria-hidden="true"
+                        />
+                      )}
+                      <h2 className="font-display text-sm font-bold text-fg">
+                        Exit Risk Score: {token.exitRisk.score}/100 (
+                        {token.exitRisk.label})
+                      </h2>
+                    </div>
+
+                    {/* Visual Segmented Exit Risk Gauge Bar */}
+                    <div
+                      data-testid="exit-risk-gauge"
+                      role="meter"
+                      aria-label={`Exit Risk Score ${token.exitRisk.score} out of 100`}
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-valuenow={token.exitRisk.score}
+                      className="flex h-2 w-32 items-center gap-0.5 sm:w-40"
+                    >
+                      {Array.from({ length: 10 }, (_, idx) => {
+                        const threshold = (idx + 1) * 10;
+                        const filled =
+                          token.exitRisk!.score >= threshold - 5 &&
+                          token.exitRisk!.score > 0;
+                        const segColor =
+                          idx < 3
+                            ? 'bg-gain'
+                            : idx < 6
+                              ? 'bg-warn'
+                              : 'bg-loss';
+                        return (
+                          <span
+                            key={idx}
+                            className={`h-full flex-1 rounded-xs transition-colors ${
+                              filled ? segColor : 'bg-surface-2'
+                            }`}
+                          />
+                        );
+                      })}
+                    </div>
                   </div>
                   <span className="rounded border border-border bg-surface-2 px-2 py-0.5 text-[10px] font-medium text-fg-muted">
                     Powered by CoinGecko
@@ -766,6 +887,7 @@ export function TokenReportClient({
                   curve={smartSplit.curve}
                   selectedSplits={activeSplits}
                   paperValueUsd={smartSplit.paperValueUsd}
+                  onSelectSplits={(splits) => setSelectedSplitsOverride(splits)}
                 />
               ) : null}
 
@@ -788,29 +910,41 @@ export function TokenReportClient({
                     <button
                       key={opt.splits}
                       type="button"
+                      aria-pressed={isSelected}
                       onClick={() => setSelectedSplitsOverride(opt.splits)}
-                      className={`flex flex-col justify-between rounded-xl border p-4 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 ${
+                      className={`relative flex flex-col justify-between overflow-hidden rounded-xl border p-4 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 ${
                         isSelected
-                          ? 'border-accent bg-accent/10 ring-1 ring-accent/40'
-                          : 'border-border bg-bg hover:border-fg-subtle'
+                          ? 'border-accent bg-gradient-to-b from-accent/14 via-accent/6 to-bg ring-1 ring-accent/45 shadow-md shadow-accent/10'
+                          : isRec
+                            ? 'border-accent/45 bg-gradient-to-b from-accent/8 to-bg hover:border-accent/70'
+                            : 'border-border bg-bg hover:border-fg-subtle'
                       }`}
                     >
+                      {isRec ? (
+                        <span
+                          aria-hidden="true"
+                          className="pointer-events-none absolute inset-x-0 top-0 h-0.5 bg-gradient-to-r from-accent/40 via-accent to-gain/70"
+                        />
+                      ) : null}
                       <div>
                         <div className="flex items-center justify-between gap-2">
                           <span className="num text-sm font-bold text-fg">
                             {opt.splits}x ({opt.splitPct}%)
                           </span>
                           {isRec ? (
-                            <span className="rounded border border-accent/40 bg-accent/15 px-2 py-0.5 text-[10px] font-semibold text-accent">
+                            <span className="inline-flex items-center gap-1 rounded-md border border-accent/45 bg-accent/15 px-2 py-0.5 text-[10px] font-semibold text-accent shadow-xs shadow-accent/10">
+                              <Sparkles className="h-2.5 w-2.5" aria-hidden="true" />
                               Recommended
                             </span>
                           ) : null}
                         </div>
 
                         <div className="num mt-2.5 text-2xl font-bold text-gain">
-                          {opt.routeAvailable
-                            ? formatUsd(headlineUsd)
-                            : '$0 Real Exit'}
+                          {opt.routeAvailable ? (
+                            <CountUp value={headlineUsd} format={formatUsd} />
+                          ) : (
+                            '$0 Real Exit'
+                          )}
                         </div>
 
                         {hasTimeRisk && opt.routeAvailable ? (
@@ -906,6 +1040,13 @@ export function TokenReportClient({
           </div>
         ) : null}
       </div>
+
+      <footer className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-2 border-t border-border/70 px-4 py-4 text-[11px] text-fg-subtle sm:px-6 lg:px-8">
+        <span className="font-medium text-fg-muted">Treefrog</span>
+        <span>
+          Non-custodial · Data via CoinGecko Onchain API, Jupiter Swap V2 &amp; Helius DAS
+        </span>
+      </footer>
 
       <SmartSplitDrawer
         token={token}

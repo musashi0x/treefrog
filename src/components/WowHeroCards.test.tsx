@@ -11,6 +11,7 @@ import {
   DEMO_WALLET_PRESETS,
   type PortfolioExitValueResponse,
 } from '@/lib/types';
+import { truncateAddress } from '@/components/ui/Address';
 import { WowHeroCards } from '@/components/WowHeroCards';
 
 function makeWalletContext(
@@ -72,7 +73,7 @@ function makePortfolio(
 }
 
 describe('WowHeroCards', () => {
-  it('renders Tier 1 wallet input, Connect Wallet trigger, and all 3 Demo Wallet buttons', () => {
+  it('renders Tier 1 wallet input, Connect Wallet trigger, and Mainnet Wallet address buttons without Demo text', () => {
     const onScan = mock(() => {});
     const onSelectDemo = mock(() => {});
     const onChange = mock(() => {});
@@ -90,16 +91,18 @@ describe('WowHeroCards', () => {
 
     expect(screen.getByLabelText('Solana wallet address')).toBeTruthy();
     expect(screen.getByText('Connect Wallet')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Heavy Meme Bag' })).toBeTruthy();
-    expect(
-      screen.getByRole('button', { name: 'Drained Liquidity Pool' }),
-    ).toBeTruthy();
-    expect(
-      screen.getByRole('button', { name: 'Long-Tail Portfolio' }),
-    ).toBeTruthy();
+    expect(screen.getByText('Mainnet Wallets:')).toBeTruthy();
+    expect(screen.queryByText(/Demo Wallets/i)).toBeNull();
+    for (const preset of DEMO_WALLET_PRESETS) {
+      const btn = screen.getByRole('button', {
+        name: truncateAddress(preset.address),
+      });
+      expect(btn).toBeTruthy();
+      expect(btn.getAttribute('title')).toBe(preset.address);
+    }
   });
 
-  it('submits read-only pasted wallet address and triggers demo preset click', () => {
+  it('submits read-only pasted wallet address and triggers mainnet wallet quick-switch click', () => {
     const onScan = mock(() => {});
     const onSelectDemo = mock(() => {});
     const onChange = mock(() => {});
@@ -122,7 +125,9 @@ describe('WowHeroCards', () => {
     );
 
     fireEvent.click(
-      screen.getByRole('button', { name: 'Drained Liquidity Pool' }),
+      screen.getByRole('button', {
+        name: truncateAddress(DEMO_WALLET_PRESETS[1].address),
+      }),
     );
     expect(onChange).toHaveBeenCalledWith(DEMO_WALLET_PRESETS[1].address);
     expect(onSelectDemo).toHaveBeenCalledWith(DEMO_WALLET_PRESETS[1]);
@@ -550,12 +555,41 @@ describe('WowHeroCards', () => {
     );
 
     expect(screen.getByTestId('data-source-badge').textContent).toContain(
-      'Live Mainnet',
+      'Live On-Chain · Mainnet',
     );
     expect(screen.getByTestId('freshness-source-pill').textContent).toBe('Live');
     expect(screen.getByTestId('real-exit-card').className).toContain(
       'border-loss',
     );
     expect(screen.getByTestId('haircut-badge').className).toContain('text-loss');
+  });
+
+  it('surfaces the Recoverable vs. Haircut proportion bar outside collapsed calculation-details and tones down degradedCache chrome', () => {
+    renderWithWallet(
+      <WowHeroCards
+        walletInput={DEMO_WALLET_PRESETS[0].address}
+        onWalletInputChange={() => {}}
+        onScan={() => {}}
+        onSelectDemo={() => {}}
+        portfolio={makePortfolio({
+          degradedCache: true,
+        })}
+        isLoading={false}
+      />,
+    );
+
+    const details = screen.getByTestId(
+      'calculation-details',
+    ) as HTMLDetailsElement;
+    const proportionBar = screen.getByTestId('hero-proportion-bar');
+    expect(details.open).toBe(false);
+    expect(details.contains(proportionBar)).toBe(false);
+    expect(screen.getByTestId('haircut-bar-recoverable')).toBeTruthy();
+    expect(screen.getByTestId('haircut-bar-loss')).toBeTruthy();
+
+    // Discreet Direct indicator replaces noisy Degraded cache / Redis fallback banner
+    expect(screen.getByText('Direct')).toBeTruthy();
+    expect(screen.queryByText('Degraded cache')).toBeNull();
+    expect(screen.queryByText(/shared Redis cache unavailable/i)).toBeNull();
   });
 });

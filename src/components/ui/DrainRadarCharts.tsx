@@ -103,6 +103,9 @@ export function OhlcvSparkline({ candles }: { candles: OhlcvCandle[] }) {
     .join(' ');
   const areaPath = `${linePath} L ${coords[coords.length - 1].xPct.toFixed(2)} 100 L ${coords[0].xPct.toFixed(2)} 100 Z`;
 
+  const highY = 8;
+  const lowY = 92;
+
   const activeIdx =
     hoveredIdx !== null && hoveredIdx >= 0 && hoveredIdx < sortedCandles.length
       ? hoveredIdx
@@ -118,6 +121,13 @@ export function OhlcvSparkline({ candles }: { candles: OhlcvCandle[] }) {
       ? ((activeCandle.close - firstClose) / firstClose) * 100
       : pctChange;
 
+  const hoverPillAlign =
+    activeCoord.xPct < 24
+      ? 'left-0'
+      : activeCoord.xPct > 76
+        ? 'right-0'
+        : '-translate-x-1/2';
+
   const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
     if (rect.width <= 0) return;
@@ -129,7 +139,7 @@ export function OhlcvSparkline({ candles }: { candles: OhlcvCandle[] }) {
   return (
     <div
       data-testid="drain-ohlcv-sparkline"
-      className="flex h-full min-h-[172px] flex-col justify-between rounded-lg border border-border bg-surface p-3.5"
+      className="flex h-full min-h-[172px] flex-col justify-between rounded-lg border border-border bg-surface p-3.5 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.03)]"
     >
       <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
         <div className="flex items-center gap-1.5">
@@ -162,7 +172,7 @@ export function OhlcvSparkline({ candles }: { candles: OhlcvCandle[] }) {
       </div>
 
       <div
-        className="relative mt-2.5 h-20 w-full select-none"
+        className="relative mt-2.5 h-24 w-full cursor-crosshair select-none"
         onMouseMove={handleMouseMove}
         onMouseLeave={() => setHoveredIdx(null)}
       >
@@ -175,16 +185,41 @@ export function OhlcvSparkline({ candles }: { candles: OhlcvCandle[] }) {
         >
           <defs>
             <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor={strokeColor} stopOpacity="0.26" />
+              <stop offset="0%" stopColor={strokeColor} stopOpacity="0.28" />
               <stop offset="100%" stopColor={strokeColor} stopOpacity="0.0" />
             </linearGradient>
           </defs>
+          {/* High & Low dashed reference lines */}
+          <line
+            x1="0"
+            y1={highY}
+            x2="100"
+            y2={highY}
+            stroke="var(--color-border)"
+            strokeOpacity="0.7"
+            strokeDasharray="2 3"
+            strokeWidth="1"
+            vectorEffect="non-scaling-stroke"
+          />
+          <line
+            x1="0"
+            y1={lowY}
+            x2="100"
+            y2={lowY}
+            stroke="var(--color-border)"
+            strokeOpacity="0.7"
+            strokeDasharray="2 3"
+            strokeWidth="1"
+            vectorEffect="non-scaling-stroke"
+          />
+          {/* Open baseline reference */}
           <line
             x1="0"
             y1={coords[0].yPct.toFixed(2)}
             x2="100"
             y2={coords[0].yPct.toFixed(2)}
-            stroke="var(--color-border)"
+            stroke="var(--color-fg-subtle)"
+            strokeOpacity="0.35"
             strokeDasharray="3 3"
             strokeWidth="1"
             vectorEffect="non-scaling-stroke"
@@ -201,17 +236,59 @@ export function OhlcvSparkline({ candles }: { candles: OhlcvCandle[] }) {
           />
         </svg>
 
+        {/* Crisp High / Low reference labels */}
+        <span
+          aria-hidden="true"
+          className="num pointer-events-none absolute top-0 left-0 rounded bg-surface/85 px-1 py-0.5 text-[9px] font-medium text-fg-subtle backdrop-blur-[2px]"
+        >
+          H {formatPriceCompact(maxPrice)}
+        </span>
+        <span
+          aria-hidden="true"
+          className="num pointer-events-none absolute bottom-0 left-0 rounded bg-surface/85 px-1 py-0.5 text-[9px] font-medium text-fg-subtle backdrop-blur-[2px]"
+        >
+          L {formatPriceCompact(minPrice)}
+        </span>
+
         {activeIdx !== null ? (
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute top-0 bottom-0 w-px bg-fg-subtle/40"
-            style={{ left: `${activeCoord.xPct}%` }}
-          />
+          <>
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute top-0 bottom-0 w-px bg-fg-subtle/50"
+              style={{ left: `${activeCoord.xPct}%` }}
+            />
+            <div
+              data-testid="ohlcv-hover-readout"
+              className={`num pointer-events-none absolute -top-1 z-10 flex items-center gap-1.5 whitespace-nowrap rounded-md border border-border bg-bg/95 px-2 py-0.5 text-[10px] shadow-md backdrop-blur-sm ${hoverPillAlign}`}
+              style={
+                activeCoord.xPct >= 24 && activeCoord.xPct <= 76
+                  ? { left: `${activeCoord.xPct}%` }
+                  : undefined
+              }
+            >
+              <span className="font-semibold text-fg">
+                {formatPriceCompact(activeCandle.close)}
+              </span>
+              <span
+                className={
+                  displayPctChange >= 0 ? 'text-gain' : 'text-loss'
+                }
+              >
+                {displayPctChange >= 0 ? '+' : ''}
+                {displayPctChange.toFixed(1)}%
+              </span>
+              <span className="text-fg-subtle">
+                · {formatTimeShort(activeCandle.timestamp)}
+              </span>
+            </div>
+          </>
         ) : null}
 
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-surface"
+          className={`pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-surface transition-[width,height] duration-100 ${
+            activeIdx !== null ? 'h-3 w-3 shadow-sm' : 'h-2.5 w-2.5'
+          }`}
           style={{
             left: `${activeCoord.xPct}%`,
             top: `${activeCoord.yPct}%`,
@@ -338,79 +415,119 @@ export function LiquidityEventTimeline({
   const totalRemoveUsd = events
     .filter((e) => e.type === 'remove')
     .reduce((sum, e) => sum + e.amountUsd, 0);
+  const totalAddUsd = events
+    .filter((e) => e.type !== 'remove')
+    .reduce((sum, e) => sum + e.amountUsd, 0);
 
   return (
     <div
       data-testid="drain-event-timeline"
-      className="flex h-full min-h-[172px] flex-col rounded-lg border border-border bg-surface p-3.5"
+      className="flex h-full min-h-[172px] flex-col justify-between rounded-lg border border-border bg-surface p-3.5 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.03)]"
     >
-      <div className="flex items-center justify-between gap-2 text-[11px]">
-        <span className="font-medium text-fg-muted">
-          Liquidity Events (24h)
-        </span>
-        <div className="num flex items-center gap-1.5">
-          {totalRemoveUsd > 0 ? (
-            <span className="font-semibold text-loss">
-              -{formatUsdCompact(totalRemoveUsd)}
-            </span>
-          ) : null}
-          <span className="text-fg-muted">
-            {events.length} event{events.length === 1 ? '' : 's'}
+      <div>
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+          <span className="font-medium text-fg-muted">
+            Liquidity Events (24h)
           </span>
+          <div className="num flex items-center gap-2">
+            {totalRemoveUsd > 0 ? (
+              <span className="inline-flex items-center gap-1 font-semibold text-loss">
+                <span
+                  aria-hidden="true"
+                  className="h-1.5 w-1.5 rounded-full bg-loss"
+                />
+                -{formatUsdCompact(totalRemoveUsd)}
+              </span>
+            ) : null}
+            {totalAddUsd > 0 ? (
+              <span className="inline-flex items-center gap-1 font-semibold text-gain">
+                <span
+                  aria-hidden="true"
+                  className="h-1.5 w-1.5 rounded-full bg-gain"
+                />
+                +{formatUsdCompact(totalAddUsd)}
+              </span>
+            ) : null}
+            <span className="rounded bg-surface-2 px-1.5 py-0.5 text-[10px] text-fg-muted">
+              {events.length} event{events.length === 1 ? '' : 's'}
+            </span>
+          </div>
+        </div>
+
+        <div className="mt-2.5 space-y-1.5">
+          {recent.map((ev, idx) => {
+            const widthPct = Math.max(8, Math.round((ev.amountUsd / maxUsd) * 100));
+            const isRemove = ev.type === 'remove';
+            const isValidTx = ev.txHash && SOLANA_SIG_REGEX.test(ev.txHash);
+
+            return (
+              <div
+                key={`${ev.txHash ?? 'ev'}-${idx}`}
+                className="group grid grid-cols-[58px_1fr_auto] items-center gap-2.5 rounded-md border border-transparent px-1.5 py-1 text-[11px] transition hover:border-border/80 hover:bg-surface-2/70"
+              >
+                <span
+                  className={`inline-flex items-center justify-center rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${
+                    isRemove
+                      ? 'bg-loss/12 text-loss group-hover:bg-loss/20'
+                      : 'bg-gain/12 text-gain group-hover:bg-gain/20'
+                  }`}
+                >
+                  {isRemove ? 'Remove' : 'Add'}
+                </span>
+                <div className="h-2 overflow-hidden rounded-full bg-surface-2/90 ring-1 ring-inset ring-border/40">
+                  <div
+                    className={`h-full rounded-full transition-all duration-150 ${
+                      isRemove
+                        ? 'bg-loss/80 group-hover:bg-loss'
+                        : 'bg-gain/80 group-hover:bg-gain'
+                    }`}
+                    style={{ width: `${widthPct}%` }}
+                  />
+                </div>
+                <div className="num flex items-center gap-1.5 text-fg-muted">
+                  <span
+                    className={`font-medium transition-colors ${
+                      isRemove
+                        ? 'text-loss group-hover:brightness-110'
+                        : 'text-gain group-hover:brightness-110'
+                    }`}
+                  >
+                    {isRemove ? '-' : '+'}
+                    {formatUsdCompact(ev.amountUsd)}
+                  </span>
+                  <span className="text-[10px] text-fg-subtle">
+                    {formatTimeShort(ev.timestamp)}
+                  </span>
+                  {isValidTx ? (
+                    <a
+                      href={`https://solscan.io/tx/${encodeURIComponent(ev.txHash!)}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label="View liquidity event on Solscan"
+                      className="text-fg-subtle transition hover:text-accent"
+                    >
+                      <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                    </a>
+                  ) : null}
+                </div>
+              </div>
+            );
+          })}
         </div>
       </div>
 
-      <div className="mt-2.5 flex-1 space-y-2">
-        {recent.map((ev, idx) => {
-          const widthPct = Math.max(8, Math.round((ev.amountUsd / maxUsd) * 100));
-          const isRemove = ev.type === 'remove';
-          const isValidTx = ev.txHash && SOLANA_SIG_REGEX.test(ev.txHash);
-
-          return (
-            <div
-              key={`${ev.txHash ?? 'ev'}-${idx}`}
-              className="grid grid-cols-[58px_1fr_auto] items-center gap-2.5 rounded-md px-1 py-0.5 text-[11px] transition hover:bg-surface-2/50"
-            >
-              <span
-                className={`inline-flex items-center justify-center rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase ${
-                  isRemove
-                    ? 'bg-loss/12 text-loss'
-                    : 'bg-gain/12 text-gain'
-                }`}
-              >
-                {isRemove ? 'Remove' : 'Add'}
-              </span>
-              <div className="h-1.5 overflow-hidden rounded-full bg-surface-2">
-                <div
-                  className={`h-full rounded-full ${
-                    isRemove ? 'bg-loss/80' : 'bg-gain/80'
-                  }`}
-                  style={{ width: `${widthPct}%` }}
-                />
-              </div>
-              <div className="num flex items-center gap-1.5 text-fg-muted">
-                <span className={isRemove ? 'text-loss' : 'text-gain'}>
-                  {isRemove ? '-' : '+'}
-                  {formatUsdCompact(ev.amountUsd)}
-                </span>
-                <span className="text-[10px] text-fg-subtle">
-                  {formatTimeShort(ev.timestamp)}
-                </span>
-                {isValidTx ? (
-                  <a
-                    href={`https://solscan.io/tx/${encodeURIComponent(ev.txHash!)}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-label="View liquidity event on Solscan"
-                    className="text-fg-subtle hover:text-accent"
-                  >
-                    <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                  </a>
-                ) : null}
-              </div>
-            </div>
-          );
-        })}
+      <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-border/60 pt-2 text-[10px] text-fg-subtle">
+        <div className="flex items-center gap-3">
+          <span className="inline-flex items-center gap-1">
+            <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-loss" />
+            LP Remove
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-gain" />
+            LP Add
+          </span>
+        </div>
+        <span className="num">Max {formatUsdCompact(maxUsd)}</span>
       </div>
     </div>
   );

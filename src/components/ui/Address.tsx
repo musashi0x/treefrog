@@ -68,14 +68,14 @@ export function Address({
         onClick={() => void handleCopy()}
         aria-label={`Copy ${displayName} address`}
         title={copied ? 'Copied' : `Copy ${address}`}
-        className="inline-flex shrink-0 items-center gap-1 rounded px-1 py-0.5 text-[11px] text-fg-subtle transition hover:bg-surface-2 hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+        className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded border border-border/70 bg-surface-2/60 transition hover:border-accent/50 hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 ${
+          copied ? 'border-gain/50 bg-gain/10 text-gain' : 'text-fg-subtle hover:text-fg'
+        }`}
       >
         {copied ? (
           <>
-            <Check className="h-3 w-3 text-gain" aria-hidden="true" />
-            <span className="font-sans text-[10px] font-medium text-gain">
-              Copied
-            </span>
+            <Check className="h-3 w-3" aria-hidden="true" />
+            <span className="sr-only">Copied</span>
           </>
         ) : (
           <Copy className="h-3 w-3" aria-hidden="true" />
@@ -88,7 +88,7 @@ export function Address({
           rel="noopener noreferrer"
           aria-label={`View ${displayName} on Solscan`}
           title="Open in Solscan"
-          className="inline-flex shrink-0 items-center rounded p-0.5 text-fg-subtle transition hover:bg-surface-2 hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+          className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded border border-border/70 bg-surface-2/60 text-fg-subtle transition hover:border-accent/50 hover:bg-surface-2 hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
         >
           <ExternalLink className="h-3 w-3" aria-hidden="true" />
         </a>

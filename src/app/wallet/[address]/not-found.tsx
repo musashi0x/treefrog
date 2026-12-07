@@ -4,6 +4,12 @@ import { TreefrogLogo } from '@/components/ui/TreefrogLogo';
 import { DEMO_WALLET_PRESETS } from '@/lib/types';
 import { buildWalletPath } from '@/lib/wallet-url';
 
+function truncateAddress(address: string): string {
+  const trimmed = address.trim();
+  if (trimmed.length <= 10) return trimmed;
+  return `${trimmed.slice(0, 4)}…${trimmed.slice(-4)}`;
+}
+
 export default function WalletNotFound() {
   return (
     <main className="treefrog-canopy-bg flex min-h-screen w-full flex-col overflow-x-clip bg-bg text-fg">
@@ -36,7 +42,7 @@ export default function WalletNotFound() {
           <p className="mt-2 text-sm leading-relaxed text-fg-muted">
             The wallet address in this URL is not a valid Base58 Solana public
             key. Return to the scanner to paste a valid address or open one of
-            the mainnet demo wallets below.
+            the live mainnet wallets below.
           </p>
 
           <div className="mt-6 flex flex-wrap items-center gap-3">
@@ -51,16 +57,23 @@ export default function WalletNotFound() {
 
           <div className="mt-6 border-t border-border/70 pt-5">
             <p className="text-xs font-semibold uppercase tracking-wider text-fg-subtle">
-              Demo Wallets
+              Live Mainnet Wallets
             </p>
             <div className="mt-2.5 flex flex-wrap gap-2">
               {DEMO_WALLET_PRESETS.map((preset) => (
                 <Link
                   key={preset.id}
                   href={buildWalletPath(preset.address)}
+                  title={preset.address}
                   className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-bg px-3 py-1.5 text-xs font-medium text-fg-muted transition hover:border-accent/60 hover:text-accent"
                 >
-                  <span>{preset.label}</span>
+                  <span
+                    className="h-1.5 w-1.5 rounded-full bg-gain"
+                    aria-hidden="true"
+                  />
+                  <span className="num font-mono font-semibold text-fg">
+                    {truncateAddress(preset.address)}
+                  </span>
                   <ArrowRight className="h-3 w-3" aria-hidden="true" />
                 </Link>
               ))}

@@ -6,7 +6,7 @@ import {
   waitFor,
   within,
 } from '@testing-library/react';
-import type { ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
 import {
   ConnectionContext,
   WalletContext,
@@ -776,5 +776,87 @@ describe('SmartSplitDrawer', () => {
     });
     expect(screen.queryByTestId('pre-sign-confirmation')).toBeNull();
     expect(swapTxCalled).toBe(false);
+  });
+
+  it('does not abort or stick on skeletons when parent re-renders with a cloned token object mid-flight, and syncs curve node clicks', async () => {
+    let fetchCount = 0;
+    let abortedCount = 0;
+    let resolveFetch: ((res: Response) => void) | null = null;
+
+    globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).includes('/api/exit/smart-split')) {
+        fetchCount += 1;
+        init?.signal?.addEventListener('abort', () => {
+          abortedCount += 1;
+        });
+        return new Promise<Response>((resolve) => {
+          resolveFetch = resolve;
+        });
+      }
+      return Promise.resolve(new Response('{}', { status: 404 }));
+    }) as unknown as typeof fetch;
+
+    function TestHost() {
+      const [tok, setTok] = useState<TokenExitBreakdown>({ ...SAMPLE_TOKEN });
+      return (
+        <>
+          <button
+            type="button"
+            data-testid="clone-token-btn"
+            onClick={() =>
+              setTok((prev) => ({
+                ...prev,
+                primaryPool: prev.primaryPool
+                  ? { ...prev.primaryPool }
+                  : undefined,
+              }))
+            }
+          >
+            Clone Token
+          </button>
+          <SmartSplitDrawer
+            token={tok}
+            mode="smart-split"
+            open={true}
+            onClose={() => {}}
+          />
+        </>
+      );
+    }
+
+    renderWithWallet(<TestHost />);
+
+    expect(screen.getByTestId('smart-split-skeleton')).toBeTruthy();
+    expect(fetchCount).toBe(1);
+
+    // Trigger a parent re-render with a fresh cloned token object while request is in flight
+    fireEvent.click(screen.getByTestId('clone-token-btn'));
+    expect(abortedCount).toBe(0);
+    expect(fetchCount).toBe(1);
+
+    resolveFetch!(
+      new Response(
+        JSON.stringify({
+          ...SAMPLE_SMART_SPLIT,
+          curve: [
+            { sellPct: 10, rawAmount: '100000000000', expectedOutUsd: 510, priceImpactPct: 0.12, routeAvailable: true },
+            { sellPct: 25, rawAmount: '250000000000', expectedOutUsd: 1212.5, priceImpactPct: 0.24, routeAvailable: true },
+            { sellPct: 50, rawAmount: '500000000000', expectedOutUsd: 2950, priceImpactPct: 0.41, routeAvailable: true },
+            { sellPct: 75, rawAmount: '750000000000', expectedOutUsd: 3675, priceImpactPct: 0.51, routeAvailable: true },
+            { sellPct: 100, rawAmount: '1000000000000', expectedOutUsd: 4100, priceImpactPct: 0.59, routeAvailable: true },
+          ],
+        } satisfies SmartSplitResponse),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    );
+
+    const node10 = await screen.findByTestId('exit-curve-node-10');
+    expect(screen.queryByTestId('smart-split-skeleton')).toBeNull();
+    expect(screen.getByTestId('split-option-4x')).toBeTruthy();
+    expect(screen.getByTestId('tranche-progress-bar')).toBeTruthy();
+
+    // Clicking the 10% curve node switches active strategy to 10x
+    fireEvent.click(node10);
+    expect(screen.getByTestId('split-option-10x').getAttribute('aria-pressed')).toBe('true');
   });
 });

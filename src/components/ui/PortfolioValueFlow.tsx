@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo } from 'react';
+import { motion, useReducedMotion } from 'motion/react';
 import {
   AlertOctagon,
   AlertTriangle,
@@ -62,6 +63,10 @@ export function PortfolioValueFlow({
   portfolio,
   onFocusToken,
 }: PortfolioValueFlowProps) {
+  const prefersReducedMotion = useReducedMotion();
+  const skipAnimation =
+    Boolean(prefersReducedMotion) || process.env.NODE_ENV === 'test';
+
   const insightsData = useMemo(
     () => computePortfolioInsights(portfolio),
     [portfolio],
@@ -82,10 +87,14 @@ export function PortfolioValueFlow({
   const cashOutPct =
     paperUsd > 0 ? Math.min(100, Math.max(0, (realUsd / paperUsd) * 100)) : 0;
 
+  const trappedBarWidth = `${Math.max(insightsData.trappedLossUsd > 0 ? 4 : 0, trappedPct)}%`;
+  const slippageBarWidth = `${Math.max(insightsData.slippageLossUsd > 0 ? 4 : 0, slippagePct)}%`;
+  const cashOutBarWidth = `${Math.max(realUsd > 0 ? 4 : 0, cashOutPct)}%`;
+
   return (
     <div
       data-testid="portfolio-value-flow"
-      className="mt-4 space-y-3 rounded-lg border border-border bg-bg p-4"
+      className="mt-3 space-y-3 rounded-lg border border-border bg-bg p-4"
     >
       {/* Grade + Plain-English Takeaway */}
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -127,7 +136,16 @@ export function PortfolioValueFlow({
           className="grid items-stretch gap-2 pt-1 md:grid-cols-[1fr_auto_1fr_auto_1fr_auto_1fr]"
         >
           {/* Node 1: Displayed Total */}
-          <div className="rounded-md border border-border bg-surface px-3 py-2">
+          <motion.div
+            initial={skipAnimation ? false : { opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={
+              skipAnimation
+                ? { duration: 0 }
+                : { duration: 0.3, delay: 0, ease: [0.22, 1, 0.36, 1] }
+            }
+            className="rounded-md border border-border bg-surface px-3 py-2.5 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.03)]"
+          >
             <p className="text-[10px] font-semibold uppercase tracking-wider text-fg-subtle">
               Displayed Total
             </p>
@@ -135,19 +153,41 @@ export function PortfolioValueFlow({
               Start {formatUsdValue(paperUsd)}
             </p>
             <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-surface-2">
-              <div className="h-full w-full bg-fg-muted/70" />
+              <motion.div
+                className="h-full rounded-full bg-fg-muted/75"
+                initial={skipAnimation ? false : { width: '0%' }}
+                animate={{ width: '100%' }}
+                transition={
+                  skipAnimation
+                    ? { duration: 0 }
+                    : { duration: 0.5, delay: 0.04, ease: [0.22, 1, 0.36, 1] }
+                }
+                style={skipAnimation ? { width: '100%' } : undefined}
+              />
             </div>
             <p className="mt-1 text-[10px] text-fg-muted">
               100% starting sticker price
             </p>
-          </div>
+          </motion.div>
 
-          <div className="hidden items-center justify-center text-fg-subtle md:flex" aria-hidden="true">
+          <div
+            className="hidden items-center justify-center text-fg-subtle md:flex"
+            aria-hidden="true"
+          >
             <ArrowRight className="h-3.5 w-3.5" />
           </div>
 
           {/* Node 2: Trapped Loss */}
-          <div className="rounded-md border border-border bg-surface px-3 py-2">
+          <motion.div
+            initial={skipAnimation ? false : { opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={
+              skipAnimation
+                ? { duration: 0 }
+                : { duration: 0.3, delay: 0.06, ease: [0.22, 1, 0.36, 1] }
+            }
+            className="rounded-md border border-border bg-surface px-3 py-2.5 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.03)]"
+          >
             <p className="text-[10px] font-semibold uppercase tracking-wider text-loss">
               Trapped Loss
             </p>
@@ -157,9 +197,16 @@ export function PortfolioValueFlow({
                 : '$0'}
             </p>
             <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-surface-2">
-              <div
-                className="h-full bg-loss"
-                style={{ width: `${Math.max(insightsData.trappedLossUsd > 0 ? 4 : 0, trappedPct)}%` }}
+              <motion.div
+                className="h-full rounded-full bg-loss"
+                initial={skipAnimation ? false : { width: '0%' }}
+                animate={{ width: trappedBarWidth }}
+                transition={
+                  skipAnimation
+                    ? { duration: 0 }
+                    : { duration: 0.55, delay: 0.12, ease: [0.22, 1, 0.36, 1] }
+                }
+                style={skipAnimation ? { width: trappedBarWidth } : undefined}
               />
             </div>
             <p className="mt-1 text-[10px] text-fg-muted">
@@ -167,14 +214,26 @@ export function PortfolioValueFlow({
                 ? `${insightsData.trappedCount} no-route token${insightsData.trappedCount === 1 ? '' : 's'} (${trappedPct.toFixed(1)}%)`
                 : '0 trapped tokens'}
             </p>
-          </div>
+          </motion.div>
 
-          <div className="hidden items-center justify-center text-fg-subtle md:flex" aria-hidden="true">
+          <div
+            className="hidden items-center justify-center text-fg-subtle md:flex"
+            aria-hidden="true"
+          >
             <ArrowRight className="h-3.5 w-3.5" />
           </div>
 
           {/* Node 3: Slippage Loss */}
-          <div className="rounded-md border border-border bg-surface px-3 py-2">
+          <motion.div
+            initial={skipAnimation ? false : { opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={
+              skipAnimation
+                ? { duration: 0 }
+                : { duration: 0.3, delay: 0.12, ease: [0.22, 1, 0.36, 1] }
+            }
+            className="rounded-md border border-border bg-surface px-3 py-2.5 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.03)]"
+          >
             <p className="text-[10px] font-semibold uppercase tracking-wider text-warn">
               Slippage Loss
             </p>
@@ -184,22 +243,41 @@ export function PortfolioValueFlow({
                 : '$0'}
             </p>
             <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-surface-2">
-              <div
-                className="h-full bg-warn"
-                style={{ width: `${Math.max(insightsData.slippageLossUsd > 0 ? 4 : 0, slippagePct)}%` }}
+              <motion.div
+                className="h-full rounded-full bg-warn"
+                initial={skipAnimation ? false : { width: '0%' }}
+                animate={{ width: slippageBarWidth }}
+                transition={
+                  skipAnimation
+                    ? { duration: 0 }
+                    : { duration: 0.55, delay: 0.2, ease: [0.22, 1, 0.36, 1] }
+                }
+                style={skipAnimation ? { width: slippageBarWidth } : undefined}
               />
             </div>
             <p className="mt-1 text-[10px] text-fg-muted">
               Thin-pool price impact ({slippagePct.toFixed(1)}%)
             </p>
-          </div>
+          </motion.div>
 
-          <div className="hidden items-center justify-center text-fg-subtle md:flex" aria-hidden="true">
+          <div
+            className="hidden items-center justify-center text-fg-subtle md:flex"
+            aria-hidden="true"
+          >
             <ArrowRight className="h-3.5 w-3.5" />
           </div>
 
           {/* Node 4: Cash Out */}
-          <div className="rounded-md border border-gain/40 bg-gain/5 px-3 py-2">
+          <motion.div
+            initial={skipAnimation ? false : { opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={
+              skipAnimation
+                ? { duration: 0 }
+                : { duration: 0.3, delay: 0.18, ease: [0.22, 1, 0.36, 1] }
+            }
+            className="rounded-md border border-gain/40 bg-gain/5 px-3 py-2.5 shadow-[inset_0_1px_0_0_rgba(45,212,191,0.12)]"
+          >
             <p className="text-[10px] font-semibold uppercase tracking-wider text-gain">
               Cash Out
             </p>
@@ -207,15 +285,22 @@ export function PortfolioValueFlow({
               Net {formatUsdValue(realUsd)}
             </p>
             <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-surface-2">
-              <div
-                className="h-full bg-gain"
-                style={{ width: `${Math.max(realUsd > 0 ? 4 : 0, cashOutPct)}%` }}
+              <motion.div
+                className="h-full rounded-full bg-gain"
+                initial={skipAnimation ? false : { width: '0%' }}
+                animate={{ width: cashOutBarWidth }}
+                transition={
+                  skipAnimation
+                    ? { duration: 0 }
+                    : { duration: 0.55, delay: 0.28, ease: [0.22, 1, 0.36, 1] }
+                }
+                style={skipAnimation ? { width: cashOutBarWidth } : undefined}
               />
             </div>
             <p className="mt-1 text-[10px] text-fg-muted">
               {cashOutPct.toFixed(1)}% executable today
             </p>
-          </div>
+          </motion.div>
         </div>
       ) : null}
 

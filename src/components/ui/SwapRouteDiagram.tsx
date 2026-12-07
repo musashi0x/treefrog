@@ -59,6 +59,18 @@ export function groupRouteStages(hops: readonly SwapRouteHop[]): RouteStage[] {
   return stages;
 }
 
+function HopConnector() {
+  return (
+    <span
+      className="inline-flex items-center gap-0.5 text-fg-subtle"
+      aria-hidden="true"
+    >
+      <span className="h-px w-2.5 bg-border" />
+      <ArrowRight className="h-3 w-3 text-accent/75" />
+    </span>
+  );
+}
+
 export function SwapRouteDiagram({
   token,
   compact = false,
@@ -141,7 +153,7 @@ export function SwapRouteDiagram({
       </div>
 
       <div className="flex flex-wrap items-center gap-1.5">
-        <span className="num rounded-md border border-border bg-bg px-2 py-1 font-semibold text-fg">
+        <span className="num rounded-lg border border-border bg-bg px-2.5 py-1 font-semibold text-fg shadow-xs">
           {formatTokenBalance(token.uiBalance)} {token.symbol}
         </span>
 
@@ -151,13 +163,13 @@ export function SwapRouteDiagram({
               key={`${stage.key}-${stageIdx}`}
               className="inline-flex flex-wrap items-center gap-1.5"
             >
-              <ArrowRight className="h-3.5 w-3.5 text-fg-subtle" aria-hidden="true" />
+              <HopConnector />
               {stage.venues.length === 1 ? (
                 (() => {
                   const venue = stage.venues[0];
                   const roundedPct = Math.round(venue.percent);
                   return (
-                    <span className="inline-flex items-center gap-1 rounded-md border border-accent/40 bg-accent/10 px-2 py-1 text-[11px] font-medium text-accent">
+                    <span className="inline-flex items-center gap-1 rounded-lg border border-accent/40 bg-accent/10 px-2.5 py-1 text-[11px] font-medium text-accent shadow-xs shadow-accent/5">
                       <span>{venue.dexLabel}</span>
                       {roundedPct < 100 ? (
                         <span className="num text-[10px] opacity-80">
@@ -170,7 +182,7 @@ export function SwapRouteDiagram({
                           target="_blank"
                           rel="noopener noreferrer"
                           aria-label={`View ${venue.dexLabel} pool on Solscan`}
-                          className="text-accent/80 hover:text-accent"
+                          className="text-accent/80 transition hover:text-accent"
                         >
                           <ExternalLink className="h-2.5 w-2.5" aria-hidden="true" />
                         </a>
@@ -181,7 +193,7 @@ export function SwapRouteDiagram({
               ) : (
                 <span
                   data-testid={`route-split-stage-${stageIdx}`}
-                  className="inline-flex flex-wrap items-center gap-1.5 rounded-md border border-accent/40 bg-accent/10 px-2 py-1 text-[11px] font-medium text-accent"
+                  className="inline-flex flex-wrap items-center gap-1.5 rounded-lg border border-accent/40 bg-accent/10 px-2.5 py-1 text-[11px] font-medium text-accent shadow-xs shadow-accent/5"
                 >
                   {stage.venues.map((venue, vIdx) => (
                     <span
@@ -203,7 +215,7 @@ export function SwapRouteDiagram({
                           target="_blank"
                           rel="noopener noreferrer"
                           aria-label={`View ${venue.dexLabel} pool on Solscan`}
-                          className="text-accent/80 hover:text-accent"
+                          className="text-accent/80 transition hover:text-accent"
                         >
                           <ExternalLink className="h-2.5 w-2.5" aria-hidden="true" />
                         </a>
@@ -214,10 +226,10 @@ export function SwapRouteDiagram({
               )}
               {stageIdx < stages.length - 1 ? (
                 <>
-                  <ArrowRight className="h-3.5 w-3.5 text-fg-subtle" aria-hidden="true" />
+                  <HopConnector />
                   <span
                     data-testid={`route-intermediate-${stageIdx}`}
-                    className="rounded-md border border-border bg-surface-2 px-2 py-1 font-mono text-[11px] text-fg-muted"
+                    className="rounded-lg border border-border bg-surface-2 px-2 py-1 font-mono text-[11px] font-medium text-fg-muted"
                   >
                     {stage.outputSymbol ?? 'SOL'}
                   </span>
@@ -227,8 +239,8 @@ export function SwapRouteDiagram({
           ))
         ) : (
           <>
-            <ArrowRight className="h-3.5 w-3.5 text-fg-subtle" aria-hidden="true" />
-            <span className="rounded-md border border-accent/40 bg-accent/10 px-2 py-1 text-[11px] font-medium text-accent">
+            <HopConnector />
+            <span className="rounded-lg border border-accent/40 bg-accent/10 px-2.5 py-1 text-[11px] font-medium text-accent shadow-xs shadow-accent/5">
               {token.primaryPool?.dex
                 ? `${token.primaryPool.dex} via Jupiter V2`
                 : 'Jupiter V2 Aggregator'}
@@ -236,10 +248,10 @@ export function SwapRouteDiagram({
           </>
         )}
 
-        <ArrowRight className="h-3.5 w-3.5 text-fg-subtle" aria-hidden="true" />
+        <HopConnector />
         <span
           data-testid="swap-route-output-usd"
-          className="num rounded-md border border-gain/40 bg-gain/10 px-2 py-1 font-semibold text-gain"
+          className="num rounded-lg border border-gain/45 bg-gain/12 px-2.5 py-1 font-semibold text-gain shadow-xs shadow-gain/10"
         >
           {formatUsdValue(effectiveOutUsd)} ({targetSymbol})
         </span>

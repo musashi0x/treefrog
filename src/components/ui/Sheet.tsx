@@ -41,6 +41,7 @@ export function SheetContent({
   ...rest
 }: SheetContentProps) {
   const prefersReducedMotion = useReducedMotion();
+  const isInstant = Boolean(prefersReducedMotion) || process.env.NODE_ENV === 'test';
   const previousFocusRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
@@ -57,23 +58,23 @@ export function SheetContent({
     typeof window.matchMedia === 'function' &&
     window.matchMedia('(min-width: 768px)').matches;
 
-  const initialMotion = prefersReducedMotion
+  const initialMotion = isInstant
     ? { opacity: 0 }
     : isDesktop
       ? { opacity: 0, x: '100%' }
       : { opacity: 0, y: '100%' };
 
-  const animateMotion = prefersReducedMotion
+  const animateMotion = isInstant
     ? { opacity: 1 }
     : { opacity: 1, x: 0, y: 0 };
 
-  const exitMotion = prefersReducedMotion
+  const exitMotion = isInstant
     ? { opacity: 0 }
     : isDesktop
       ? { opacity: 0, x: '100%' }
       : { opacity: 0, y: '100%' };
 
-  const transition = prefersReducedMotion
+  const transition = isInstant
     ? { duration: 0.01 }
     : { type: 'spring' as const, stiffness: 380, damping: 36, mass: 0.9 };
 
@@ -87,10 +88,8 @@ export function SheetContent({
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              transition={
-                prefersReducedMotion ? { duration: 0.01 } : { duration: 0.18 }
-              }
-              className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs"
+              transition={isInstant ? { duration: 0.01 } : { duration: 0.18 }}
+              className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm"
             />
           </DialogPrimitive.Overlay>
 
@@ -112,8 +111,12 @@ export function SheetContent({
               animate={animateMotion}
               exit={exitMotion}
               transition={transition}
-              className={`fixed inset-x-0 bottom-0 z-50 flex max-h-[92vh] w-full flex-col overflow-y-auto rounded-t-2xl border-t border-border bg-surface p-5 text-fg shadow-2xl shadow-black/80 outline-none md:inset-y-0 md:right-0 md:left-auto md:max-h-none md:max-w-2xl md:rounded-none md:border-t-0 md:border-l sm:p-6 ${className}`}
+              className={`fixed inset-x-0 bottom-0 z-50 flex max-h-[92vh] w-full flex-col overflow-y-auto rounded-t-2xl border-t border-border/90 bg-gradient-to-b from-surface-2/40 via-surface to-surface p-5 text-fg shadow-[inset_0_1px_0_0_rgba(237,244,239,0.08),0_25px_60px_-15px_rgba(0,0,0,0.88)] backdrop-blur-md outline-none md:inset-y-0 md:right-0 md:left-auto md:max-h-none md:max-w-2xl md:rounded-none md:border-t-0 md:border-l md:shadow-[inset_1px_0_0_0_rgba(237,244,239,0.07),-20px_0_50px_-15px_rgba(0,0,0,0.85)] sm:p-6 ${className}`}
             >
+              <div
+                aria-hidden="true"
+                className="mx-auto mb-3 h-1 w-10 shrink-0 rounded-full bg-border md:hidden"
+              />
               {children}
             </motion.div>
           </DialogPrimitive.Content>

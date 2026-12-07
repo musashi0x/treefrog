@@ -570,4 +570,51 @@ describe('TokenExitTable', () => {
     const mobileCard = screen.getByTestId(`token-card-${lowImpactToken.mint}`);
     expect(mobileCard.getAttribute('id')).toBe(`token-card-${lowImpactToken.mint}`);
   });
+
+  it('renders color-coded Recoverable-% micro-bars and token report links to /token/[mint]', () => {
+    const moderateHaircutToken: TokenExitBreakdown = {
+      ...DRAINED_MEME,
+      mint: 'Moderate11111111111111111111111111111111111',
+      symbol: 'MODX',
+      paperValueUsd: 1000,
+      realExitValueUsd: 750,
+      lossUsd: 250,
+      haircutPct: 25,
+      priceImpactPct: 0.25,
+      primaryPool: {
+        ...DRAINED_MEME.primaryPool!,
+        isDrained: false,
+        drainSeverity: 'NONE',
+        status: 'Healthy',
+      },
+    };
+
+    render(
+      <TokenExitTable
+        tokens={[LIQUID_USDC, moderateHaircutToken, DRAINED_MEME, TRAPPED_TOKEN]}
+        onSelectSmartSplit={() => {}}
+        onSelectExitNow={() => {}}
+      />,
+    );
+
+    // Recoverable-% micro-bars color-coded by recovery ratio
+    const usdcBar = screen.getByTestId(`recoverable-bar-${LIQUID_USDC.mint}`);
+    expect(usdcBar.textContent).toContain('100%');
+    expect(usdcBar.innerHTML).toContain('bg-gain');
+
+    const modBar = screen.getByTestId(`recoverable-bar-${moderateHaircutToken.mint}`);
+    expect(modBar.textContent).toContain('75%');
+    expect(modBar.innerHTML).toContain('bg-warn');
+
+    const trappedBar = screen.getByTestId(`recoverable-bar-${TRAPPED_TOKEN.mint}`);
+    expect(trappedBar.textContent).toContain('0%');
+    expect(trappedBar.innerHTML).toContain('bg-loss');
+
+    // Token symbol links directly to /token/[mint]
+    const reportLink = screen.getByTestId(
+      `token-report-link-${DRAINED_MEME.mint}`,
+    ) as HTMLAnchorElement;
+    expect(reportLink.getAttribute('href')).toBe(`/token/${DRAINED_MEME.mint}`);
+    expect(reportLink.textContent).toContain('RUGX');
+  });
 });

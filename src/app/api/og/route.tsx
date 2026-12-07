@@ -1,8 +1,17 @@
 import { ImageResponse } from 'next/og';
 import type { NextRequest } from 'next/server';
+import {
+  OG_DUMP_PRESSURE_BUDGET_MS,
+  fetchDumpPressureWithBudget,
+} from '@/lib/dump-pressure';
+import { buildOgCardSummary } from '@/lib/dump-pressure-math';
 import { getTokenGuardReportForCard } from '@/lib/token-report';
 import { isValidSolanaAddress, parseTokenPositionUsd } from '@/lib/wallet-url';
-import type { TokenGuardReportResponse, TrapVerdict } from '@/lib/types';
+import type {
+  DumpPressureResponse,
+  TokenGuardReportResponse,
+  TrapVerdict,
+} from '@/lib/types';
 
 export const runtime = 'nodejs';
 
@@ -219,16 +228,15 @@ function renderDefaultBrandedCard() {
   );
 }
 
-function renderTokenGuardCard(report: TokenGuardReportResponse) {
-  const {
-    token,
-    buyUsd,
-    quote,
-    maxSafeBuy,
-    verdict,
-    verdictLabel,
-    primaryPool,
-  } = report;
+function renderTokenGuardCard(
+  report: TokenGuardReportResponse,
+  dumpPressure?: DumpPressureResponse | null,
+) {
+  const { token, buyUsd, quote, maxSafeBuy, primaryPool } = report;
+  const { verdict, verdictLabel, dumpLine } = buildOgCardSummary(
+    report,
+    dumpPressure,
+  );
   const palette = getVerdictPalette(verdict);
   const isTrap = verdict === 'TRAP_UNSELLABLE';
   const drainStatus = primaryPool?.isDrained
@@ -248,7 +256,7 @@ function renderTokenGuardCard(report: TokenGuardReportResponse) {
         backgroundColor: '#050907',
         backgroundImage:
           'radial-gradient(circle at 15% 0%, rgba(101, 232, 88, 0.14), transparent 55%), radial-gradient(circle at 85% 20%, rgba(45, 212, 191, 0.12), transparent 50%)',
-        padding: '44px 56px',
+        padding: dumpLine ? '38px 56px' : '44px 56px',
         color: '#edf4ef',
         fontFamily: 'sans-serif',
       }}
@@ -370,27 +378,49 @@ function renderTokenGuardCard(report: TokenGuardReportResponse) {
         </div>
       </div>
 
-      {/* Bottom Footer: Drain Radar Status */}
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          padding: '16px 22px',
-          borderRadius: 14,
-          backgroundColor: '#0b120e',
-          border: primaryPool?.isDrained
-            ? '1px solid rgba(244, 63, 94, 0.55)'
-            : '1px solid #1d2f25',
-          fontSize: 19,
-          color: primaryPool?.isDrained ? '#f43f5e' : '#cbd5e1',
-          fontWeight: primaryPool?.isDrained ? 700 : 500,
-        }}
-      >
-        <span>{drainStatus}</span>
-        <span style={{ color: '#2dd4bf', fontWeight: 700 }}>
-          Jupiter V2 · CoinGecko Onchain
-        </span>
+      {/* Bottom Footer: Optional Dump Pressure Line + Drain Radar Status */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        {dumpLine ? (
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              padding: '10px 20px',
+              borderRadius: 12,
+              backgroundColor: 'rgba(251, 191, 36, 0.1)',
+              border: '1px solid rgba(251, 191, 36, 0.45)',
+              fontSize: 18,
+              color: '#fbbf24',
+              fontWeight: 700,
+            }}
+          >
+            <span>Holder Dump Pressure</span>
+            <span>{dumpLine}</span>
+          </div>
+        ) : null}
+
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            padding: '16px 22px',
+            borderRadius: 14,
+            backgroundColor: '#0b120e',
+            border: primaryPool?.isDrained
+              ? '1px solid rgba(244, 63, 94, 0.55)'
+              : '1px solid #1d2f25',
+            fontSize: 19,
+            color: primaryPool?.isDrained ? '#f43f5e' : '#cbd5e1',
+            fontWeight: primaryPool?.isDrained ? 700 : 500,
+          }}
+        >
+          <span>{drainStatus}</span>
+          <span style={{ color: '#2dd4bf', fontWeight: 700 }}>
+            Jupiter V2 · CoinGecko Onchain
+          </span>
+        </div>
       </div>
     </div>
   );
@@ -409,8 +439,13 @@ export async function GET(request: NextRequest) {
       ? await getTokenGuardReportForCard(mint, sizeUsd, 3000)
       : null;
 
+  const dumpPressure =
+    guardReport && mint
+      ? await fetchDumpPressureWithBudget(mint, sizeUsd, OG_DUMP_PRESSURE_BUDGET_MS)
+      : null;
+
   const element = guardReport
-    ? renderTokenGuardCard(guardReport)
+    ? renderTokenGuardCard(guardReport, dumpPressure)
     : renderDefaultBrandedCard();
 
   const headers: Record<string, string> = {

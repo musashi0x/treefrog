@@ -14,6 +14,7 @@ import { RoundTripCurveChart } from '@/components/ui/ExitCurveChart';
 import { StepRail } from '@/components/ui/StepRail';
 import { useStepPlayback } from '@/components/ui/useStepPlayback';
 import {
+  buildDumpPressureSteps,
   buildMaxSafeBuySteps,
   buildRiskScoreSteps,
   buildRoundTripSteps,
@@ -23,9 +24,18 @@ import {
 } from '@/lib/calc-walkthrough';
 import { RISK_WALKTHROUGH_COPY as R, WALKTHROUGH_COPY as C } from '@/lib/copy';
 import { formatRelativeTime, formatUsd } from '@/lib/trace-utils';
-import type { TokenGuardReportResponse } from '@/lib/types';
+import {
+  DUMP_COHORT_LABELS,
+  type DumpCohortId,
+  type DumpPressureResponse,
+  type TokenGuardReportResponse,
+} from '@/lib/types';
 
-export type CalcWalkthroughVariant = 'round-trip' | 'max-safe-buy' | 'risk-score';
+export type CalcWalkthroughVariant =
+  | 'round-trip'
+  | 'max-safe-buy'
+  | 'risk-score'
+  | 'dump-pressure';
 
 export interface CalcWalkthroughSheetProps {
   open: boolean;
@@ -33,6 +43,8 @@ export interface CalcWalkthroughSheetProps {
   report: TokenGuardReportResponse;
   variant: CalcWalkthroughVariant;
   focus?: WalkthroughFocusKey;
+  dumpPressure?: DumpPressureResponse;
+  dumpCohortId?: DumpCohortId;
   /** Override the per-step delay (ms). */
   intervalMs?: number;
   /** Force instant reveal (defaults to reduced-motion / test env). */
@@ -86,12 +98,16 @@ export function CalcWalkthroughSheet({
   report,
   variant,
   focus,
+  dumpPressure,
+  dumpCohortId,
   intervalMs = 600,
   instant,
 }: CalcWalkthroughSheetProps) {
   const prefersReducedMotion = useReducedMotion();
   const isInstant =
     instant ?? (Boolean(prefersReducedMotion) || process.env.NODE_ENV === 'test');
+
+  const activeCohortId = dumpCohortId ?? 'top5';
 
   const msb = useMemo(
     () => (variant === 'max-safe-buy' ? buildMaxSafeBuySteps(report) : null),
@@ -103,22 +119,30 @@ export function CalcWalkthroughSheet({
         ? msb.steps
         : variant === 'risk-score'
           ? buildRiskScoreSteps(report)
-          : buildRoundTripSteps(report),
-    [msb, variant, report],
+          : variant === 'dump-pressure'
+            ? dumpPressure
+              ? buildDumpPressureSteps(dumpPressure, activeCohortId)
+              : []
+            : buildRoundTripSteps(report),
+    [msb, variant, report, dumpPressure, activeCohortId],
   );
   const focusIndex = focus ? findFocusStepIndex(steps, focus) : undefined;
 
   const playback = useStepPlayback(open ? steps.length : 0, {
     intervalMs,
     instant: isInstant,
-    resetKey: `${variant}:${focus ?? ''}:${report.scannedAt}:${report.buyUsd}`,
+    resetKey: `${variant}:${focus ?? ''}:${dumpCohortId ?? ''}:${report.scannedAt}:${report.buyUsd}`,
   });
 
   const isDemo =
     Boolean(report.demoScenarioId) || report.dataSource === 'demo_fallback';
   const quotedAt = report.calcTrace?.quotedAt ?? report.scannedAt;
   const metaTime =
-    variant === 'risk-score' ? (report.drainRadar?.checkedAt ?? report.scannedAt) : quotedAt;
+    variant === 'risk-score'
+      ? (report.drainRadar?.checkedAt ?? report.scannedAt)
+      : variant === 'dump-pressure'
+        ? (dumpPressure?.holdersUpdatedAt ?? dumpPressure?.scannedAt ?? report.scannedAt)
+        : quotedAt;
   const slippageLabel =
     report.calcTrace?.slippageBps !== undefined
       ? C.SLIPPAGE_BPS(report.calcTrace.slippageBps)
@@ -145,7 +169,9 @@ export function CalcWalkthroughSheet({
                   ? C.MAX_SAFE_BUY_TITLE
                   : variant === 'risk-score'
                     ? R.SHEET_TITLE
-                    : C.SHEET_TITLE}
+                    : variant === 'dump-pressure'
+                      ? `Holder Dump Pressure (${DUMP_COHORT_LABELS[activeCohortId]})`
+                      : C.SHEET_TITLE}
               </SheetTitle>
               <SheetDescription
                 id="calc-walkthrough-desc"
@@ -155,7 +181,9 @@ export function CalcWalkthroughSheet({
                   ? C.MAX_SAFE_BUY_SUBTITLE
                   : variant === 'risk-score'
                     ? R.SHEET_SUBTITLE
-                    : C.ROUND_TRIP_SUBTITLE}
+                    : variant === 'dump-pressure'
+                      ? 'Step-by-step math for what your exit is worth if this cohort sells before you.'
+                      : C.ROUND_TRIP_SUBTITLE}
               </SheetDescription>
             </div>
             <SheetClose
@@ -186,7 +214,13 @@ export function CalcWalkthroughSheet({
                   : C.SCANNED_AT(formatRelativeTime(metaTime))}
               </time>
               <span aria-hidden="true">·</span>
-              <span>{variant === 'risk-score' ? R.SOURCES : slippageLabel}</span>
+              <span>
+                {variant === 'risk-score'
+                  ? R.SOURCES
+                  : variant === 'dump-pressure'
+                    ? 'CoinGecko Onchain · Jupiter V2'
+                    : slippageLabel}
+              </span>
             </span>
             {steps.length > 1 && !(isInstant && playback.isComplete) ? (
               <button

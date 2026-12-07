@@ -1,5 +1,6 @@
 import { RISK_WALKTHROUGH_COPY as R, WALKTHROUGH_COPY as C } from '@/lib/copy';
 import {
+  DUMP_PRESSURE_RULES,
   interpolateMaxSafeBuyUsdWithTrace,
   PRICE_COLLAPSE_RULES,
   RISK_FACTOR_ORDER,
@@ -13,6 +14,8 @@ import {
 import { formatSpotPrice, formatTokenAmount, formatUsd } from '@/lib/trace-utils';
 import {
   DRAIN_RULES,
+  type DumpCohortId,
+  type DumpPressureResponse,
   type ExitRiskFactor,
   type MaxSafeBuyThreshold,
   type SwapRouteHop,
@@ -737,6 +740,149 @@ export function buildRiskScoreSteps(
       targetKeys: ['risk-pool-activity'],
     });
   }
+
+  return steps;
+}
+
+// ----------------------------------------------------------------------------
+// Holder Dump Pressure walkthrough
+// ----------------------------------------------------------------------------
+
+export function buildDumpPressureSteps(
+  dp: DumpPressureResponse,
+  cohortId: DumpCohortId,
+): WalkthroughStep[] {
+  if (!dp.available) {
+    return [
+      {
+        id: 'dump-unavailable',
+        title: 'Dump simulation unavailable',
+        sentence: dp.unavailableMessage ?? 'Holder Dump Pressure is unavailable for this token.',
+        source: 'coingecko',
+        status: 'unavailable',
+        targetKeys: [],
+      },
+    ];
+  }
+  const s = dp.scenarios.find((x) => x.cohortId === cohortId);
+  if (!s) return [];
+
+  const p0 = dp.spotPriceUsd ?? 0;
+  const reserve = dp.primaryPoolReserveUsd ?? 0;
+  const q = dp.traderTokenOutUi ?? 0;
+  const excludedCount = dp.holders.filter((h) => h.excluded).length;
+  const iFrac = Math.min(0.95, Math.max(1e-6, s.dumpImpactPct / 100));
+  const impliedDepth = (s.dumpValueAtSpotUsd * (1 - iFrac)) / iFrac;
+  const steps: WalkthroughStep[] = [];
+
+  steps.push({
+    id: 'dump-cohort',
+    title: `${s.label} cohort balance`,
+    sentence: s.empty
+      ? `No eligible wallets in the ${s.label} cohort after filtering ${excludedCount} non-trading account(s).`
+      : `${s.walletCount} wallet(s) hold ${formatTokenAmount(s.tokenAmountUi)} tokens${
+          s.supplyPct !== undefined ? ` (${s.supplyPct.toFixed(2)}% of supply)` : ''
+        }. ${excludedCount} LP / burn / exchange account(s) were excluded first.`,
+    formula: s.empty
+      ? undefined
+      : `V = ${formatTokenAmount(s.tokenAmountUi)} × ${formatSpotPrice(p0)} = ${formatUsd(s.dumpValueAtSpotUsd)}`,
+    why: 'These are the wallets that could sell before you. Pool vaults and burn addresses are not sellers.',
+    result: s.empty ? '$0' : formatUsd(s.dumpValueAtSpotUsd),
+    source: 'coingecko',
+    status: s.empty ? 'unavailable' : 'ok',
+    targetKeys: [],
+  });
+  if (s.empty) return steps;
+
+  steps.push({
+    id: 'dump-quote',
+    title: 'Real dump quote',
+    sentence: s.routeFound && !s.exhaustsLiquidity
+      ? `Selling the whole cohort balance on Jupiter returns ${formatUsd(s.dumpProceedsUsd)} with ${s.dumpImpactPct.toFixed(1)}% price impact.`
+      : 'The cohort balance cannot be sold without exhausting liquidity (no route or > 95% impact).',
+    result: s.routeFound && !s.exhaustsLiquidity
+      ? `${formatUsd(s.dumpProceedsUsd)} · ${s.dumpImpactPct.toFixed(1)}% impact`
+      : 'Exhausts liquidity',
+    source: 'jupiter',
+    status: s.routeFound && !s.exhaustsLiquidity ? 'ok' : 'failed',
+    targetKeys: [],
+  });
+
+  steps.push({
+    id: 'dump-depth',
+    title: 'Effective market depth',
+    sentence: 'We infer how deep the market really is from the dump quote, and never assume less than the primary pool.',
+    formula: s.exhaustsLiquidity
+      ? `y_eff = pool reserve / 2 = ${formatUsd(reserve)} / 2 = ${formatUsd(s.effectiveDepthUsd)}`
+      : `y_eff = max(${formatUsd(reserve)} / 2, ${formatUsd(s.dumpValueAtSpotUsd)} × (1 − ${iFrac.toFixed(4)}) / ${iFrac.toFixed(4)}) = max(${formatUsd(reserve / 2)}, ${formatUsd(impliedDepth)})`,
+    result: formatUsd(s.effectiveDepthUsd),
+    source: 'calculated',
+    status: 'ok',
+    targetKeys: [],
+  });
+
+  steps.push({
+    id: 'dump-post-pool',
+    title: 'Pool after they sell',
+    sentence: `USD liquidity left after the dump, and the new price under a constant-product pool.`,
+    formulaLines: [
+      s.exhaustsLiquidity
+        ? `y' = 10% × ${formatUsd(s.effectiveDepthUsd)} = ${formatUsd(s.postDumpDepthUsd)}`
+        : `y' = max(${formatUsd(s.effectiveDepthUsd)} − ${formatUsd(s.dumpProceedsUsd)}, 10% × y_eff) = ${formatUsd(s.postDumpDepthUsd)}`,
+      `price factor = (y' / y_eff)² = (${formatUsd(s.postDumpDepthUsd)} / ${formatUsd(s.effectiveDepthUsd)})² = ${s.postDumpPriceFactor.toFixed(4)}`,
+    ],
+    result: `Price → ${(s.postDumpPriceFactor * 100).toFixed(1)}% of spot`,
+    source: 'calculated',
+    status: 'ok',
+    targetKeys: [],
+  });
+
+  const valueAfter = q * p0 * s.postDumpPriceFactor;
+  steps.push({
+    id: 'dump-your-exit',
+    title: 'Your exit after the dump',
+    sentence: `You sell your ${formatTokenAmount(q)} tokens into the smaller pool at the lower price. A calibration factor carries over the real fees and routing losses from your own quote.`,
+    formulaLines: [
+      `value at new price = ${formatTokenAmount(q)} × ${formatSpotPrice(p0)} × ${s.postDumpPriceFactor.toFixed(4)} = ${formatUsd(valueAfter)}`,
+      `exit = y' × v / (y' + v) × c, with c = ${s.calibrationFactor.toFixed(4)}`,
+      `= ${formatUsd(s.projectedExitProceedsUsd)} vs ${formatUsd(s.baselineExitProceedsUsd)} today`,
+    ],
+    why: 'This is an estimate: concentrated-liquidity pools can behave differently from a constant-product curve.',
+    result: `−${s.exitValueDropPct.toFixed(1)}% exit value`,
+    source: 'calculated',
+    status: 'ok',
+    targetKeys: [],
+  });
+
+  const outcome = dp.escalation?.outcome ?? 'none';
+  steps.push({
+    id: 'dump-escalation',
+    title: 'Verdict rule',
+    sentence: `Only the Top 1 and Top 5 cohorts can change the verdict. The worst of them drops your exit by ${(
+      dp.escalation?.worstDropPct ?? 0
+    ).toFixed(1)}%.`,
+    rules: [
+      {
+        label: `≥ ${DUMP_PRESSURE_RULES.escalateDropPct}%`,
+        value: 'Verdict steps up one level (max High Risk)',
+        matched: outcome === 'escalate',
+      },
+      {
+        label: `≥ ${DUMP_PRESSURE_RULES.infoDropPct}%`,
+        value: 'Warning added, verdict unchanged',
+        matched: outcome === 'info',
+      },
+      {
+        label: `< ${DUMP_PRESSURE_RULES.infoDropPct}%`,
+        value: 'No change',
+        matched: outcome === 'none',
+      },
+    ],
+    result: dp.escalation?.reason ?? 'No change',
+    source: 'calculated',
+    status: 'ok',
+    targetKeys: [],
+  });
 
   return steps;
 }

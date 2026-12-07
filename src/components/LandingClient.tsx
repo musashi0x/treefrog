@@ -30,7 +30,15 @@ import {
   PoolCardSkeletonGrid,
   ScanningProgressBar,
 } from '@/components/ui/LoadingStates';
+import type { CSSProperties } from 'react';
 import { DiscoverySafetyBoard } from '@/components/ui/DiscoverySafetyBoard';
+import { SonarScope } from '@/components/ui/SonarScope';
+import {
+  HudCorners,
+  SpotlightCard,
+  updateSpotlightVars,
+} from '@/components/ui/SpotlightCard';
+import { ThemeSwitcher } from '@/components/ui/ThemeSwitcher';
 import { TreefrogLogo } from '@/components/ui/TreefrogLogo';
 import { BRAND_NAME, BRAND_TAGLINE, GUARD_TERMS, TRAP_VERDICT_LABELS } from '@/lib/copy';
 import { GUARD_DEMO_SCENARIOS } from '@/lib/demo-wallets';
@@ -234,14 +242,21 @@ export function LandingClient() {
 
   return (
     <main className="treefrog-canopy-bg flex min-h-screen w-full flex-col overflow-x-clip bg-bg text-fg">
+      {/* Breathing Aurora Atmosphere & Tactile Grain */}
+      <div aria-hidden="true" className="hud-aurora-layer">
+        <div className="hud-aurora-orb-1" />
+        <div className="hud-aurora-orb-2" />
+        <div className="hud-noise-overlay" />
+      </div>
+
       {/* Slim Sticky Header */}
-      <header className="sticky top-0 z-40 w-full border-b border-border/80 bg-bg/85 shadow-[0_1px_0_0_rgb(237_244_239/0.03),0_8px_24px_-16px_rgb(0_0_0/0.8)] backdrop-blur-xl">
-        <div className="mx-auto flex w-full max-w-5xl items-center justify-between gap-3 px-4 py-2.5 sm:px-6 lg:px-8">
+      <header className="sticky top-0 z-40 w-full border-b border-border/80 bg-bg/85 shadow-[0_1px_0_0_var(--hud-specular),0_8px_24px_-16px_var(--hud-shadow)] backdrop-blur-xl">
+        <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-2.5 px-4 py-2.5 sm:px-6 lg:px-8">
           <Link
             href="/"
             className="group flex min-w-0 items-center gap-2.5 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
           >
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-accent/35 bg-accent/10 shadow-[0_0_16px_-4px_rgb(101_232_88/0.35)] transition group-hover:border-accent/60 group-hover:bg-accent/15">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-accent/35 bg-accent/10 shadow-[0_0_16px_-4px_rgb(var(--hud-accent-rgb)/0.35)] transition group-hover:border-accent/60 group-hover:bg-accent/15">
               <TreefrogLogo
                 className="h-6 w-6"
                 animate={isInstantMotion ? 'none' : 'idle'}
@@ -258,13 +273,15 @@ export function LandingClient() {
           </Link>
 
           <div className="flex items-center gap-2">
-            <span className="hidden items-center gap-1.5 rounded-xl border border-border/80 bg-surface/80 px-2.5 py-1.5 text-[11px] font-medium text-fg-muted md:inline-flex">
+            <span className="hidden items-center gap-1.5 rounded-xl border border-border/80 bg-surface/80 px-2.5 py-1.5 text-[11px] font-medium text-fg-muted lg:inline-flex">
               <span
                 aria-hidden="true"
                 className="h-1.5 w-1.5 rounded-full bg-gain"
               />
               Solana Mainnet · Jupiter V2 + CoinGecko
             </span>
+
+            <ThemeSwitcher />
 
             <div
               className="shrink-0"
@@ -302,38 +319,52 @@ export function LandingClient() {
         </div>
       </header>
 
-      <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-6 px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
-        {/* Hero: Check Before You Ape */}
+      <div className="relative z-10 mx-auto flex w-full max-w-6xl flex-1 flex-col gap-5 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+        {/* Asymmetric Bento Command Deck Hero */}
         <section
           aria-label="Treefrog Guard Pre-Trade Check"
-          className="treefrog-hero-glow relative overflow-hidden rounded-xl border border-border/90 bg-surface p-5 sm:p-8"
+          className="grid gap-3.5 lg:grid-cols-12"
         >
+          {/* Left Primary Command Cell */}
           <motion.div
             initial={isInstantMotion ? false : { opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: isInstantMotion ? 0 : 0.3 }}
-            className="flex flex-col gap-5"
+            transition={{ duration: isInstantMotion ? 0 : 0.28 }}
+            className="lg:col-span-8"
           >
-            <div className="flex items-start justify-between gap-6">
-              <div className="min-w-0 space-y-2.5">
-                <div className="inline-flex items-center gap-2 rounded-full border border-accent/35 bg-accent/10 px-3 py-1 text-[11px] font-semibold text-accent">
-                  <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Check Before You Ape · Pre-Trade Liquidity Guard</span>
+            <SpotlightCard
+              corners
+              className="treefrog-hero-glow hud-panel flex h-full flex-col justify-between gap-5 rounded-xl border border-border/90 p-5 sm:p-7"
+            >
+              <div className="relative z-10 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="inline-flex items-center gap-2 rounded-full border border-accent/40 bg-accent/12 px-3 py-1 text-[11px] font-semibold text-accent shadow-[0_0_20px_-6px_rgb(var(--hud-accent-rgb)/0.5)]">
+                    <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Check Before You Ape · Pre-Trade Liquidity Guard</span>
+                  </div>
+
+                  <span className="hidden items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-fg-subtle sm:inline-flex">
+                    <span
+                      aria-hidden="true"
+                      className={`h-1.5 w-1.5 rounded-full bg-gain ${isInstantMotion ? '' : 'animate-pulse'}`}
+                    />
+                    TELEMETRY READY
+                  </span>
                 </div>
 
-                <h1 className="font-display text-2xl font-bold tracking-tight text-fg sm:text-4xl">
+                <h1 className="font-display text-3xl font-bold tracking-[-0.03em] text-fg sm:text-4xl lg:text-[2.85rem] lg:leading-[1.05]">
                   Know your{' '}
-                  <span className="text-accent">
+                  <span className="hud-gradient-text">
                     {GUARD_TERMS.MAX_SAFE_BUY}
                   </span>{' '}
                   and{' '}
-                  <span className="text-accent">
+                  <span className="hud-gradient-text">
                     {GUARD_TERMS.ROUND_TRIP_COST}
                   </span>{' '}
                   before you buy.
                 </h1>
 
-                <p className="max-w-2xl text-sm leading-relaxed text-fg-muted sm:text-base">
+                <p className="max-w-2xl text-sm leading-relaxed text-fg-muted sm:text-[15px]">
                   Paste any Solana token mint and target buy size. {BRAND_NAME}{' '}
                   runs chained{' '}
                   <strong className="font-semibold text-fg">
@@ -344,185 +375,190 @@ export function LandingClient() {
                 </p>
               </div>
 
-              {/* Animated Treefrog Mascot Medallion */}
-              <div
-                data-testid="hero-frog-mascot"
-                aria-hidden="true"
-                className="group relative hidden shrink-0 items-center justify-center sm:flex"
+              {/* Mint + Buy Size Form with Traveling Border Beam */}
+              <form
+                onSubmit={handleSubmit}
+                data-testid="guard-search-form"
+                className="hud-border-beam relative z-10 flex flex-col gap-3 rounded-xl border border-border/90 bg-bg/90 p-3.5 shadow-[inset_0_1px_0_0_var(--hud-specular),0_16px_40px_-22px_var(--hud-shadow)]"
               >
-                <div className="relative flex h-24 w-24 items-center justify-center rounded-2xl border border-accent/35 bg-bg/85 shadow-[0_0_32px_-8px_rgb(101_232_88/0.45),inset_0_1px_0_0_rgb(101_232_88/0.2)] transition group-hover:border-accent/65 lg:h-28 lg:w-28">
-                  {!isInstantMotion ? (
-                    <span className="treefrog-radar-ring pointer-events-none absolute inset-2 rounded-xl border border-accent/35" />
-                  ) : null}
-                  <TreefrogLogo
-                    className="relative z-10 h-16 w-16 lg:h-20 lg:w-20"
-                    animate={isInstantMotion ? 'none' : 'mascot'}
-                  />
-                </div>
-              </div>
-            </div>
-
-            {/* Mint + Buy Size Form */}
-            <form
-              onSubmit={handleSubmit}
-              data-testid="guard-search-form"
-              className="flex flex-col gap-3 rounded-xl border border-border/90 bg-bg/85 p-4"
-            >
-              <div className="flex flex-col gap-2.5 sm:flex-row">
-                <div className="relative min-w-0 flex-1">
-                  <Search
-                    className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-fg-subtle"
-                    aria-hidden="true"
-                  />
-                  <input
-                    type="text"
-                    value={mintInput}
-                    onChange={(e) => {
-                      setInputHint(null);
-                      setMintInput(e.target.value);
-                    }}
-                    aria-label="Solana token mint address"
-                    placeholder="Paste Solana token mint address (Base58)..."
-                    className="h-11 w-full min-w-0 rounded-lg border border-border bg-surface pr-3.5 pl-10 font-mono text-xs text-fg placeholder-fg-subtle transition focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25 sm:text-sm"
-                  />
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={isNavigating}
-                  data-testid="guard-check-submit"
-                  className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-lg bg-accent px-5 text-sm font-semibold text-accent-fg shadow-sm shadow-accent/20 transition hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  {isNavigating ? (
-                    <>
-                      <Loader2
-                        className="h-4 w-4 animate-spin"
-                        aria-hidden="true"
-                      />
-                      <span>Checking...</span>
-                    </>
-                  ) : (
-                    <>
-                      <span className="whitespace-nowrap">
-                        Check {formatUsd(effectiveBuyUsd)} Buy
-                      </span>
-                      <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    </>
-                  )}
-                </button>
-              </div>
-
-              {/* Buy Size Presets + Custom Input */}
-              <div className="flex flex-col gap-2 pt-0.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="mr-1 text-[11px] font-medium uppercase tracking-wider text-fg-subtle">
-                    Target Buy:
-                  </span>
-                  {GUARD_BUY_SIZE_PRESETS.map((preset) => {
-                    const isSelected =
-                      !customBuyInput.trim() && buyUsd === preset;
-                    return (
-                      <button
-                        key={preset}
-                        type="button"
-                        data-testid={`buy-size-preset-${preset}`}
-                        aria-pressed={isSelected}
-                        onClick={() => {
-                          setCustomBuyInput('');
-                          setBuyUsd(preset);
-                          setInputHint(null);
-                        }}
-                        className={`num inline-flex h-8 items-center justify-center rounded-md border px-2.5 font-mono text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 ${
-                          isSelected
-                            ? 'border-accent/70 bg-accent/15 text-accent'
-                            : 'border-border bg-surface text-fg-muted hover:border-fg-subtle hover:text-fg'
-                        }`}
-                      >
-                        {formatUsd(preset)}
-                      </button>
-                    );
-                  })}
-
-                  <div className="relative flex items-center">
-                    <span className="pointer-events-none absolute left-2.5 font-mono text-xs text-fg-subtle">
-                      $
-                    </span>
+                <div className="flex flex-col gap-2.5 sm:flex-row">
+                  <div className="relative min-w-0 flex-1">
+                    <Search
+                      className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-fg-subtle"
+                      aria-hidden="true"
+                    />
                     <input
-                      type="number"
-                      min={10}
-                      max={1_000_000}
-                      step={50}
-                      value={customBuyInput}
+                      type="text"
+                      value={mintInput}
                       onChange={(e) => {
                         setInputHint(null);
-                        setCustomBuyInput(e.target.value);
+                        setMintInput(e.target.value);
                       }}
-                      aria-label="Custom buy size in USD"
-                      data-testid="custom-buy-size-input"
-                      placeholder="Custom"
-                      className="num h-8 w-26 rounded-md border border-border bg-surface pr-2.5 pl-6 font-mono text-xs text-fg placeholder-fg-subtle transition focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25"
+                      aria-label="Solana token mint address"
+                      placeholder="Paste Solana token mint address (Base58)..."
+                      className="h-11 w-full min-w-0 rounded-lg border border-border bg-surface pr-3.5 pl-10 font-mono text-xs text-fg placeholder-fg-subtle transition focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25 sm:text-sm"
                     />
                   </div>
+
+                  <button
+                    type="submit"
+                    disabled={isNavigating}
+                    data-testid="guard-check-submit"
+                    className="hud-cta-btn inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-lg px-5 text-sm font-bold text-accent-fg transition hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    {isNavigating ? (
+                      <>
+                        <Loader2
+                          className="h-4 w-4 animate-spin"
+                          aria-hidden="true"
+                        />
+                        <span>Checking...</span>
+                      </>
+                    ) : (
+                      <>
+                        <span className="whitespace-nowrap">
+                          Check {formatUsd(effectiveBuyUsd)} Buy
+                        </span>
+                        <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      </>
+                    )}
+                  </button>
                 </div>
 
-                <span className="text-[11px] leading-snug text-fg-subtle">
-                  {connected
-                    ? 'Connected wallet checked for combined-bag impact'
-                    : 'Optional: connect wallet to check combined-bag exit impact'}
-                </span>
-              </div>
+                {/* Buy Size Presets + Custom Input */}
+                <div className="flex flex-col gap-2 pt-0.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="mr-1 text-[11px] font-medium uppercase tracking-wider text-fg-subtle">
+                      Target Buy:
+                    </span>
+                    {GUARD_BUY_SIZE_PRESETS.map((preset) => {
+                      const isSelected =
+                        !customBuyInput.trim() && buyUsd === preset;
+                      return (
+                        <button
+                          key={preset}
+                          type="button"
+                          data-testid={`buy-size-preset-${preset}`}
+                          aria-pressed={isSelected}
+                          onClick={() => {
+                            setCustomBuyInput('');
+                            setBuyUsd(preset);
+                            setInputHint(null);
+                          }}
+                          className={`num relative inline-flex h-8 items-center justify-center rounded-md border px-2.5 font-mono text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 ${
+                            isSelected
+                              ? 'border-accent/60 text-accent'
+                              : 'border-border bg-surface text-fg-muted hover:border-fg-subtle hover:text-fg'
+                          }`}
+                        >
+                          {isSelected ? (
+                            isInstantMotion ? (
+                              <span
+                                aria-hidden="true"
+                                className="absolute inset-0 rounded-[5px] bg-accent/15"
+                              />
+                            ) : (
+                              <motion.span
+                                layoutId="landing-buy-pill"
+                                aria-hidden="true"
+                                transition={{ type: 'spring', stiffness: 450, damping: 34 }}
+                                className="absolute inset-0 rounded-[5px] bg-accent/15"
+                              />
+                            )
+                          ) : null}
+                          <span className="relative z-10">{formatUsd(preset)}</span>
+                        </button>
+                      );
+                    })}
 
-              {inputHint ? (
-                <p
-                  role="alert"
-                  data-testid="guard-input-hint"
-                  className="flex items-center gap-1.5 text-xs text-warn"
-                >
-                  <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  <span>{inputHint}</span>
-                </p>
-              ) : null}
-            </form>
+                    <div className="relative flex items-center">
+                      <span className="pointer-events-none absolute left-2.5 font-mono text-xs text-fg-subtle">
+                        $
+                      </span>
+                      <input
+                        type="number"
+                        min={10}
+                        max={1_000_000}
+                        step={50}
+                        value={customBuyInput}
+                        onChange={(e) => {
+                          setInputHint(null);
+                          setCustomBuyInput(e.target.value);
+                        }}
+                        aria-label="Custom buy size in USD"
+                        data-testid="custom-buy-size-input"
+                        placeholder="Custom"
+                        className="num h-8 w-26 rounded-md border border-border bg-surface pr-2.5 pl-6 font-mono text-xs text-fg placeholder-fg-subtle transition focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25"
+                      />
+                    </div>
+                  </div>
 
-            {/* Value Props Strip */}
-            <div className="grid gap-2.5 sm:grid-cols-3">
-              <div className="flex min-w-0 items-start gap-2.5 rounded-lg border border-border/70 bg-bg/55 px-3 py-2.5">
+                  <span className="text-[11px] leading-snug text-fg-subtle">
+                    {connected
+                      ? 'Connected wallet checked for combined-bag impact'
+                      : 'Optional: connect wallet to check combined-bag exit impact'}
+                  </span>
+                </div>
+
+                {inputHint ? (
+                  <p
+                    role="alert"
+                    data-testid="guard-input-hint"
+                    className="flex items-center gap-1.5 text-xs text-warn"
+                  >
+                    <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>{inputHint}</span>
+                  </p>
+                ) : null}
+              </form>
+            </SpotlightCard>
+          </motion.div>
+
+          {/* Right HUD Telemetry & Sweeping Sonar Scope Deck */}
+          <motion.div
+            initial={isInstantMotion ? false : { opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: isInstantMotion ? 0 : 0.3, delay: isInstantMotion ? 0 : 0.05 }}
+            className="flex flex-col gap-3 lg:col-span-4"
+          >
+            <SonarScope instant={isInstantMotion} />
+
+            {/* Tactical Capabilities Bento Stack */}
+            <SpotlightCard className="hud-panel flex flex-1 flex-col justify-between gap-2 rounded-xl border border-border/90 p-3.5">
+              <div className="relative z-10 flex items-start gap-2.5 rounded-lg border border-border/75 bg-bg/70 px-3 py-2">
                 <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
                 <div className="min-w-0 text-xs">
                   <p className="font-semibold text-fg">
                     Chained {GUARD_TERMS.ROUND_TRIP_COST}
                   </p>
-                  <p className="mt-0.5 text-[11px] leading-relaxed text-fg-muted">
-                    Live Jupiter Buy → Sell quotes expose hidden transfer taxes
-                    and honeypots.
+                  <p className="mt-0.5 text-[11px] leading-snug text-fg-muted">
+                    Buy → Sell quotes expose transfer taxes &amp; honeypots.
                   </p>
                 </div>
               </div>
-              <div className="flex min-w-0 items-start gap-2.5 rounded-lg border border-border/70 bg-bg/55 px-3 py-2.5">
+              <div className="relative z-10 flex items-start gap-2.5 rounded-lg border border-border/75 bg-bg/70 px-3 py-2">
                 <Radar className="mt-0.5 h-4 w-4 shrink-0 text-warn" aria-hidden="true" />
                 <div className="min-w-0 text-xs">
                   <p className="font-semibold text-fg">
                     {GUARD_TERMS.LP_DRAIN_STRESS_TEST}
                   </p>
-                  <p className="mt-0.5 text-[11px] leading-relaxed text-fg-muted">
-                    Simulate 25%–75% LP pulls alongside live CoinGecko Drain
-                    Radar alerts.
+                  <p className="mt-0.5 text-[11px] leading-snug text-fg-muted">
+                    Simulate 25%–75% LP pulls + CoinGecko Drain Radar.
                   </p>
                 </div>
               </div>
-              <div className="flex min-w-0 items-start gap-2.5 rounded-lg border border-border/70 bg-bg/55 px-3 py-2.5">
+              <div className="relative z-10 flex items-start gap-2.5 rounded-lg border border-border/75 bg-bg/70 px-3 py-2">
                 <Split className="mt-0.5 h-4 w-4 shrink-0 text-gain" aria-hidden="true" />
                 <div className="min-w-0 text-xs">
                   <p className="font-semibold text-fg">
                     Safe Buy &amp; Smart Split Entry
                   </p>
-                  <p className="mt-0.5 text-[11px] leading-relaxed text-fg-muted">
-                    Auto-cap at {GUARD_TERMS.MAX_SAFE_BUY} or split into 4x /
-                    10x non-custodial tranches.
+                  <p className="mt-0.5 text-[11px] leading-snug text-fg-muted">
+                    Cap at {GUARD_TERMS.MAX_SAFE_BUY} or split into 4x / 10x tranches.
                   </p>
                 </div>
               </div>
-            </div>
+            </SpotlightCard>
           </motion.div>
         </section>
 
@@ -549,14 +585,28 @@ export function LandingClient() {
               const tone = verdictToTone(scenario.expectedVerdict);
               const verdictLabel =
                 TRAP_VERDICT_LABELS[scenario.expectedVerdict];
+              const topEdgeClass =
+                tone === 'gain'
+                  ? 'border-t-gain/75'
+                  : tone === 'warn'
+                    ? 'border-t-warn/75'
+                    : 'border-t-loss/80';
+              const spotRgbVar =
+                tone === 'gain'
+                  ? 'var(--hud-gain-rgb)'
+                  : tone === 'warn'
+                    ? 'var(--hud-warn-rgb)'
+                    : 'var(--hud-loss-rgb)';
               return (
                 <Link
                   key={scenario.id}
                   href={buildTokenPath(scenario.mint, scenario.defaultBuyUsd)}
                   data-testid={`demo-scenario-${scenario.id}`}
-                  className="canopy-card-interactive group flex h-full min-w-0 flex-col justify-between rounded-xl border border-border bg-surface p-4 hover:border-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+                  onMouseMove={updateSpotlightVars}
+                  style={{ '--spot-rgb': spotRgbVar } as CSSProperties}
+                  className={`hud-spotlight-card canopy-card-interactive group flex h-full min-w-0 flex-col justify-between rounded-xl border border-t-2 border-border bg-surface p-4 hover:border-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 ${topEdgeClass}`}
                 >
-                  <div className="min-w-0 space-y-2.5">
+                  <div className="relative z-10 min-w-0 space-y-2.5">
                     <div className="flex min-w-0 flex-wrap items-center justify-between gap-1.5">
                       <span
                         className={`inline-flex max-w-full items-center gap-1.5 whitespace-nowrap rounded-md border px-2 py-0.5 text-[10px] font-semibold ${TONE_BADGE_CLASSES[tone]}`}
@@ -586,10 +636,10 @@ export function LandingClient() {
                     </p>
                   </div>
 
-                  <div className="mt-3 flex items-center justify-between border-t border-border/70 pt-2.5 text-[11px] font-semibold text-accent">
+                  <div className="relative z-10 mt-3 flex items-center justify-between border-t border-border/70 pt-2.5 text-[11px] font-semibold text-accent">
                     <span>Run Guard Check</span>
                     <ArrowRight
-                      className="h-3.5 w-3.5 shrink-0 transition-transform group-hover:translate-x-0.5"
+                      className="h-3.5 w-3.5 shrink-0 transition-transform group-hover:translate-x-1"
                       aria-hidden="true"
                     />
                   </div>
@@ -604,15 +654,17 @@ export function LandingClient() {
           aria-label="Live CoinGecko Solana Pools"
           data-testid="discovery-pools-section"
           aria-busy={isLoadingDiscovery || undefined}
-          className="canopy-card relative space-y-3.5 overflow-hidden rounded-xl border border-border bg-surface p-4 sm:p-5"
+          onMouseMove={updateSpotlightVars}
+          className="hud-panel hud-spotlight-card relative space-y-3.5 overflow-hidden rounded-xl border border-border p-4 sm:p-5"
         >
+          <HudCorners />
           <ScanningProgressBar
             active={isLoadingDiscovery && safeDiscoveredPools.length > 0}
             label="Refreshing live Solana pools"
             className="absolute inset-x-0 top-0 rounded-none"
           />
 
-          <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="relative z-10 flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2">
               <Sparkles className="h-4 w-4 text-accent" aria-hidden="true" />
               <h2 className="font-display text-sm font-bold uppercase tracking-wider text-fg">
@@ -640,61 +692,97 @@ export function LandingClient() {
                 data-testid="discovery-tab-trending"
                 aria-pressed={discoveryKind === 'trending'}
                 onClick={() => setDiscoveryKind('trending')}
-                className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-xs font-semibold transition ${
+                className={`relative inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-xs font-semibold transition ${
                   discoveryKind === 'trending'
-                    ? 'bg-accent/15 text-accent'
+                    ? 'text-accent'
                     : 'text-fg-muted hover:text-fg'
                 }`}
               >
-                {isLoadingDiscovery && discoveryKind === 'trending' ? (
-                  <Loader2
-                    className={`h-3.5 w-3.5 ${isInstantMotion ? '' : 'animate-spin'}`}
-                    aria-hidden="true"
-                  />
-                ) : (
-                  <Flame className="h-3.5 w-3.5" aria-hidden="true" />
-                )}
-                Trending
+                {discoveryKind === 'trending' ? (
+                  isInstantMotion ? (
+                    <span
+                      aria-hidden="true"
+                      className="absolute inset-0 rounded-md bg-accent/15"
+                    />
+                  ) : (
+                    <motion.span
+                      layoutId="discovery-tab-pill"
+                      aria-hidden="true"
+                      transition={{ type: 'spring', stiffness: 450, damping: 34 }}
+                      className="absolute inset-0 rounded-md bg-accent/15"
+                    />
+                  )
+                ) : null}
+                <span className="relative z-10 inline-flex items-center gap-1.5">
+                  {isLoadingDiscovery && discoveryKind === 'trending' ? (
+                    <Loader2
+                      className={`h-3.5 w-3.5 ${isInstantMotion ? '' : 'animate-spin'}`}
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    <Flame className="h-3.5 w-3.5" aria-hidden="true" />
+                  )}
+                  Trending
+                </span>
               </button>
               <button
                 type="button"
                 data-testid="discovery-tab-new"
                 aria-pressed={discoveryKind === 'new'}
                 onClick={() => setDiscoveryKind('new')}
-                className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-xs font-semibold transition ${
+                className={`relative inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-xs font-semibold transition ${
                   discoveryKind === 'new'
-                    ? 'bg-accent/15 text-accent'
+                    ? 'text-accent'
                     : 'text-fg-muted hover:text-fg'
                 }`}
               >
-                {isLoadingDiscovery && discoveryKind === 'new' ? (
-                  <Loader2
-                    className={`h-3.5 w-3.5 ${isInstantMotion ? '' : 'animate-spin'}`}
-                    aria-hidden="true"
-                  />
-                ) : (
-                  <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                )}
-                New Pools
+                {discoveryKind === 'new' ? (
+                  isInstantMotion ? (
+                    <span
+                      aria-hidden="true"
+                      className="absolute inset-0 rounded-md bg-accent/15"
+                    />
+                  ) : (
+                    <motion.span
+                      layoutId="discovery-tab-pill"
+                      aria-hidden="true"
+                      transition={{ type: 'spring', stiffness: 450, damping: 34 }}
+                      className="absolute inset-0 rounded-md bg-accent/15"
+                    />
+                  )
+                ) : null}
+                <span className="relative z-10 inline-flex items-center gap-1.5">
+                  {isLoadingDiscovery && discoveryKind === 'new' ? (
+                    <Loader2
+                      className={`h-3.5 w-3.5 ${isInstantMotion ? '' : 'animate-spin'}`}
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                  )}
+                  New Pools
+                </span>
               </button>
             </div>
           </div>
 
-          {isLoadingDiscovery && safeDiscoveredPools.length === 0 ? (
-            <PoolCardSkeletonGrid count={6} />
-          ) : safeDiscoveredPools.length === 0 ? (
-            <p className="rounded-lg border border-border bg-bg px-4 py-6 text-center text-xs text-fg-muted">
-              No live Solana pools returned right now. Paste any mint above or
-              try a curated demo scenario.
-            </p>
-          ) : (
-            <DiscoverySafetyBoard
-              pools={safeDiscoveredPools}
-              scanSizeUsd={scanSizeUsd}
-              buildHref={(mint) => buildTokenPath(mint, effectiveBuyUsd)}
-              dimmed={isLoadingDiscovery}
-            />
-          )}
+          <div className="relative z-10">
+            {isLoadingDiscovery && safeDiscoveredPools.length === 0 ? (
+              <PoolCardSkeletonGrid count={6} />
+            ) : safeDiscoveredPools.length === 0 ? (
+              <p className="rounded-lg border border-border bg-bg px-4 py-6 text-center text-xs text-fg-muted">
+                No live Solana pools returned right now. Paste any mint above or
+                try a curated demo scenario.
+              </p>
+            ) : (
+              <DiscoverySafetyBoard
+                pools={safeDiscoveredPools}
+                scanSizeUsd={scanSizeUsd}
+                buildHref={(mint) => buildTokenPath(mint, effectiveBuyUsd)}
+                dimmed={isLoadingDiscovery}
+              />
+            )}
+          </div>
         </section>
       </div>
     </main>

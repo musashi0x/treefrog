@@ -7,6 +7,10 @@ import {
   type CoinGeckoTokenSecurity,
   type CombinedBagImpact,
   type DrainRadarResponse,
+  type DumpCohortId,
+  type DumpCohortScenario,
+  type DumpPressureEscalation,
+  type DumpPressureResponse,
   type ExitCurvePoint,
   type ExitRiskAssessment,
   type ExitRiskFactor,
@@ -2190,5 +2194,93 @@ export function buildSmartSplitEntryPlan(params: {
             'Execution blocked: chained sell-back quote failed or exceeded 95% impact (Unsellable Trap).',
         }
       : {}),
+  };
+}
+
+// ----------------------------------------------------------------------------
+// Holder Dump Pressure — Capped Verdict Escalation (shared by UI, OG, MCP)
+// ----------------------------------------------------------------------------
+
+export const DUMP_PRESSURE_RULES = {
+  /** Worst Top 1 / Top 5 exit value drop (pp) that steps the verdict up one level. */
+  escalateDropPct: 50,
+  /** Worst Top 1 / Top 5 exit value drop (pp) that appends an informational reason. */
+  infoDropPct: 25,
+  /** Cohorts considered for escalation. */
+  cohorts: ['top1', 'top5'] as const satisfies readonly DumpCohortId[],
+  /** Escalation never exceeds this verdict. */
+  ceiling: 'HIGH_RISK' as TrapVerdict,
+} as const;
+
+const DUMP_COHORT_PHRASES: Record<DumpCohortId, string> = {
+  top1: 'the top holder sells',
+  top5: 'the top 5 holders sell',
+  top10: 'the top 10 holders sell',
+  inProfit: 'in-profit traders sell',
+};
+
+export function computeDumpPressureEscalation(
+  scenarios: readonly DumpCohortScenario[],
+): DumpPressureEscalation {
+  let worst: DumpCohortScenario | undefined;
+  for (const s of scenarios) {
+    if (s.empty) continue;
+    if (!(DUMP_PRESSURE_RULES.cohorts as readonly DumpCohortId[]).includes(s.cohortId)) continue;
+    if (!worst || s.exitValueDropPct > worst.exitValueDropPct) worst = s;
+  }
+  if (!worst) {
+    return { worstDropPct: 0, outcome: 'none' };
+  }
+  const dropPct = worst.exitValueDropPct;
+  const reason = `If ${DUMP_COHORT_PHRASES[worst.cohortId]} first, your exit loses ${Math.round(dropPct)}%.`;
+  if (dropPct >= DUMP_PRESSURE_RULES.escalateDropPct) {
+    return { worstCohortId: worst.cohortId, worstDropPct: dropPct, outcome: 'escalate', reason };
+  }
+  if (dropPct >= DUMP_PRESSURE_RULES.infoDropPct) {
+    return { worstCohortId: worst.cohortId, worstDropPct: dropPct, outcome: 'info', reason };
+  }
+  return { worstCohortId: worst.cohortId, worstDropPct: dropPct, outcome: 'none' };
+}
+
+export function applyDumpPressureEscalation(params: {
+  verdict: TrapVerdict;
+  reasons: readonly string[];
+  dumpPressure?: Pick<DumpPressureResponse, 'available' | 'scenarios'> | null;
+}): {
+  verdict: TrapVerdict;
+  label: string;
+  reasons: string[];
+  escalated: boolean;
+  escalation?: DumpPressureEscalation;
+} {
+  const { verdict, dumpPressure } = params;
+  const reasons = [...params.reasons];
+  const unchanged = { verdict, label: TRAP_VERDICT_LABELS[verdict], reasons, escalated: false };
+
+  if (!dumpPressure?.available || verdict === 'TRAP_UNSELLABLE') {
+    return unchanged;
+  }
+
+  const escalation = computeDumpPressureEscalation(dumpPressure.scenarios);
+  if (escalation.outcome === 'none' || !escalation.reason) {
+    return { ...unchanged, escalation };
+  }
+
+  let next: TrapVerdict = verdict;
+  if (escalation.outcome === 'escalate') {
+    const stepped = stepUpVerdict(verdict);
+    next =
+      VERDICT_RANK[stepped] > VERDICT_RANK[DUMP_PRESSURE_RULES.ceiling]
+        ? verdict
+        : stepped;
+  }
+  const escalated = next !== verdict;
+
+  return {
+    verdict: next,
+    label: TRAP_VERDICT_LABELS[next],
+    reasons: escalated ? [escalation.reason, ...reasons] : [...reasons, escalation.reason],
+    escalated,
+    escalation,
   };
 }

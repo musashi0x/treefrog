@@ -658,3 +658,110 @@ export const DRAIN_RULES = {
   /** Reserve delta: drop ≥ 45% vs baseline → critical. */
   criticalReserveDropRatio: 0.45,
 } as const;
+
+// ----------------------------------------------------------------------------
+// Holder Dump Pressure — Sell-First Cohort Simulation Types
+// ----------------------------------------------------------------------------
+
+export type DumpCohortId = 'top1' | 'top5' | 'top10' | 'inProfit';
+
+export const DUMP_COHORT_ORDER: readonly DumpCohortId[] = [
+  'top1',
+  'top5',
+  'top10',
+  'inProfit',
+] as const;
+
+export const DUMP_COHORT_LABELS: Record<DumpCohortId, string> = {
+  top1: 'Top 1',
+  top5: 'Top 5',
+  top10: 'Top 10',
+  inProfit: 'In-Profit',
+};
+
+export type DumpPressureUnavailableReason =
+  | 'PLAN_UNAVAILABLE'
+  | 'UPSTREAM_ERROR'
+  | 'POOL_DEPTH_UNAVAILABLE'
+  | 'BASELINE_UNSELLABLE'
+  | 'NO_DEMO_DATA';
+
+export interface DumpPressureHolder {
+  rank: number;
+  address: string;
+  label?: string;
+  /** UI token amount held. */
+  amountUi: number;
+  /** Share of total supply in percentage points (0..100). */
+  supplyPct?: number;
+  valueUsd?: number;
+  unrealizedPnlUsd?: number;
+  unrealizedPnlPct?: number;
+  explorerUrl?: string;
+  excluded: boolean;
+  excludedReason?: string;
+  /** Source list(s) the wallet came from. */
+  source: 'holders' | 'traders' | 'both';
+}
+
+/** Size-independent dump quote for a cohort (cacheable per mint). */
+export interface DumpCohortQuote {
+  cohortId: DumpCohortId;
+  walletCount: number;
+  addresses: string[];
+  tokenAmountUi: number;
+  tokenAmountRaw: string;
+  supplyPct?: number;
+  /** Cohort balance valued at pre-dump spot. */
+  dumpValueAtSpotUsd: number;
+  /** Real Jupiter sell proceeds for the cohort's combined balance. */
+  dumpProceedsUsd: number;
+  /** Jupiter dump price impact in percentage points (0..100). */
+  dumpImpactPct: number;
+  routeFound: boolean;
+}
+
+export interface DumpCohortScenario extends DumpCohortQuote {
+  label: string;
+  empty: boolean;
+  exhaustsLiquidity: boolean;
+  /** USD-side effective depth inferred from the dump quote (y_eff). */
+  effectiveDepthUsd: number;
+  /** USD-side depth left after the dump (y'). */
+  postDumpDepthUsd: number;
+  /** Post-dump spot price as a fraction of pre-dump spot (p1 / p0). */
+  postDumpPriceFactor: number;
+  calibrationFactor: number;
+  baselineExitProceedsUsd: number;
+  projectedExitProceedsUsd: number;
+  /** Drop of the trader's exit value vs baseline in percentage points (0..100). */
+  exitValueDropPct: number;
+}
+
+export interface DumpPressureEscalation {
+  worstCohortId?: DumpCohortId;
+  worstDropPct: number;
+  /** 'escalate' steps verdict up one level; 'info' only appends a reason. */
+  outcome: 'none' | 'info' | 'escalate';
+  reason?: string;
+}
+
+export interface DumpPressureResponse {
+  mint: string;
+  buyUsd: number;
+  available: boolean;
+  unavailableReason?: DumpPressureUnavailableReason;
+  unavailableMessage?: string;
+  scenarios: DumpCohortScenario[];
+  holders: DumpPressureHolder[];
+  /** Trader inputs used for projection (for the walkthrough). */
+  traderTokenOutUi?: number;
+  spotPriceUsd?: number;
+  primaryPoolReserveUsd?: number;
+  baselineVerdict?: TrapVerdict;
+  escalation?: DumpPressureEscalation;
+  holdersUpdatedAt?: string;
+  scannedAt: string;
+  dataSource: PortfolioDataSource;
+  cacheHit: boolean;
+}

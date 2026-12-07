@@ -16,6 +16,7 @@ Wallet connection is strictly optional and scoped to two pre-trade actions:
 - **Max Safe Buy**: Maximum USD buy size staying within `2%`, `5%`, or `10%` round-trip cost.
 - **Trap Verdict**: `SAFE`, `CAUTION`, `HIGH_RISK`, or `TRAP_UNSELLABLE`.
 - **LP Drain Stress Test**: Interactive AMM simulation of `0%`–`90%` pool reserve removal (`25%`, `50%`, `75%` presets + continuous slider).
+- **Holder Dump Pressure**: Sell-first cohort simulation (`Top 1`, `Top 5`, `Top 10`, `In-Profit`) combining CoinGecko Onchain holder/trader data, a real Jupiter dump quote, and constant-product post-dump exit projection, with capped verdict escalation (`SAFE → CAUTION`, `CAUTION → HIGH_RISK`).
 
 ## System Architecture
 
@@ -32,6 +33,12 @@ Landing (/) ──► Token Guard Report (/token/[mint]?size=<usd>)
             │     └── Existing wallet balance for Combined-Bag Impact
             └── Pure Guard Math (src/lib/exit-math.ts)
                   └── Max Safe Buy interpolation, TrapVerdict, LP Drain Stress, Smart Split Entry
+
+        GET /api/guard/dump-pressure?mint=<mint>&size=<usd> (lazy, 60s Redis cache)
+            ├── CoinGecko Onchain (top_holders + top_traders, Analyst+ plan)
+            ├── Jupiter Swap V2 (cohort dump sell quotes, concurrency 2)
+            └── Pure Dump Math & Escalation (src/lib/dump-pressure-math.ts, src/lib/exit-math.ts)
+                  └── Filtered cohorts, calibrated AMM post-dump exit, capped verdict step-up
 ```
 
 ## Key Modules
@@ -41,7 +48,9 @@ Landing (/) ──► Token Guard Report (/token/[mint]?size=<usd>)
 - `src/lib/demo-wallets.ts` — 4 deterministic demo scenarios (`Safe Liquid Entry`, `High Round-Trip Trap`, `Active LP Drain`, `Unsellable / Honeypot`).
 - `src/lib/jupiter.ts` — Bounded-concurrency Jupiter Swap V2 client with `quoteTokenBuyFromUsd`, `quoteRoundTrip`, and `quoteRoundTripsBatch`.
 - `src/lib/token-report.ts` — Orchestrates Jupiter, CoinGecko, Helius, and Redis caching into `TokenGuardReportResponse`.
+- `src/lib/dump-pressure-math.ts` & `src/lib/dump-pressure.ts` — Client-safe sell-first cohort math and server orchestration for Holder Dump Pressure.
+- `src/app/api/guard/dump-pressure/route.ts` — Lazy `GET /api/guard/dump-pressure` handler.
 - `src/app/api/exit/swap-tx/route.ts` — Builds unsigned `USDC`/`SOL -> Token` Safe Buy & Split Entry transactions while rejecting `TRAP_UNSELLABLE` mints.
 - `src/app/api/actions/guard/route.ts` & `src/app/actions.json/route.ts` — Solana Actions / Blinks "Safe Entry Check".
 - `src/app/api/og/route.tsx` — Dynamic `1200x630` PNG Pre-Trade Safety card.
-- `src/components/LandingClient.tsx`, `src/components/TokenReportClient.tsx`, `src/components/SmartSplitDrawer.tsx`, `src/components/ui/ExitCurveChart.tsx`, `src/components/ui/WhatIfExitSlider.tsx` — Token-first Treefrog Guard UI.
+- `src/components/LandingClient.tsx`, `src/components/TokenReportClient.tsx`, `src/components/SmartSplitDrawer.tsx`, `src/components/ui/ExitCurveChart.tsx`, `src/components/ui/WhatIfExitSlider.tsx`, `src/components/ui/HolderDumpPressurePanel.tsx` — Token-first Treefrog Guard UI.

@@ -13,6 +13,7 @@ export const CACHE_TTLS = {
   tokenInfo: 300,
   discoveryPools: 60,
   tokenMeta: 300,
+  dumpPressure: 60,
 } as const;
 
 export const REDIS_OP_TIMEOUT_MS = 800;
@@ -66,6 +67,10 @@ export function discoveryPoolsKey(kind: 'trending' | 'new'): string {
 
 export function tokenMetaKey(mint: string): string {
   return `exit:token-meta:v1:${mint}`;
+}
+
+export function dumpPressureKey(mint: string): string {
+  return `exit:dump:v1:${mint}`;
 }
 
 export interface RedisSetOptions {

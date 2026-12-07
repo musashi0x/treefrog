@@ -183,7 +183,7 @@ export function GuardScanLoader({ mint, buyUsd }: GuardScanLoaderProps) {
                   />
                 </>
               ) : null}
-              <div className="relative z-10 flex h-11 w-11 items-center justify-center rounded-xl border border-accent/45 bg-accent/12 shadow-[0_0_20px_-4px_rgb(101_232_88/0.45)]">
+              <div className="relative z-10 flex h-11 w-11 items-center justify-center rounded-xl border border-accent/45 bg-accent/12 shadow-[0_0_20px_-4px_rgb(var(--hud-accent-rgb)/0.45)]">
                 <TreefrogLogo
                   className="h-8 w-8"
                   animate={skipAnimation ? 'none' : 'scan'}
@@ -266,7 +266,7 @@ export function GuardScanLoader({ mint, buyUsd }: GuardScanLoaderProps) {
                     <span
                       className={`relative z-10 flex h-6 w-6 items-center justify-center rounded-full border text-[10px] font-bold transition-colors duration-200 ${
                         isCurrent
-                          ? 'border-accent bg-accent/20 text-accent shadow-[0_0_12px_rgba(101,232,88,0.35)]'
+                          ? 'border-accent bg-accent/20 text-accent shadow-[0_0_12px_rgb(var(--hud-accent-rgb)/0.35)]'
                           : isDone
                             ? 'border-gain/60 bg-gain/15 text-gain'
                             : 'border-border bg-bg text-fg-subtle'
@@ -302,7 +302,7 @@ export function GuardScanLoader({ mint, buyUsd }: GuardScanLoaderProps) {
                 <div
                   className={`flex items-center gap-2 rounded-lg border px-2.5 py-2 text-xs transition-colors duration-200 ${
                     isCurrent
-                      ? 'border-accent/55 bg-accent/10 text-fg shadow-[inset_0_1px_0_0_rgba(101,232,88,0.16)]'
+                      ? 'border-accent/55 bg-accent/10 text-fg shadow-[inset_0_1px_0_0_rgb(var(--hud-accent-rgb)/0.16)]'
                       : isDone
                         ? 'border-gain/35 bg-gain/5 text-gain'
                         : 'border-border/80 bg-bg/90 text-fg-subtle'

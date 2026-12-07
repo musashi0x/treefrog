@@ -301,7 +301,7 @@ export function LpDrainStressTester({
     return (
       <div
         data-testid="lp-drain-stress-unavailable"
-        className="canopy-card flex h-full flex-col justify-between rounded-xl border border-border bg-surface p-4 text-xs sm:p-5"
+        className="hud-panel canopy-card flex h-full flex-col justify-between rounded-xl border border-border p-4 text-xs sm:p-5"
       >
         <div className="flex items-center gap-2 font-display font-semibold text-fg">
           <Droplets className="h-4 w-4 text-fg-subtle" aria-hidden="true" />
@@ -349,7 +349,7 @@ export function LpDrainStressTester({
   return (
     <div
       data-testid="lp-drain-stress-tester"
-      className="canopy-card flex h-full flex-col justify-between rounded-xl border border-border bg-surface p-4 text-xs sm:p-5"
+      className="hud-panel canopy-card flex h-full flex-col justify-between rounded-xl border border-border p-4 text-xs sm:p-5"
     >
       <div>
         <div className="flex flex-wrap items-start justify-between gap-2">

@@ -96,7 +96,7 @@ export function SheetContent({
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               transition={isInstant ? { duration: 0.01 } : { duration: 0.18 }}
-              className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm"
+              className="fixed inset-0 z-50 bg-[var(--hud-backdrop)] backdrop-blur-sm"
             />
           </DialogPrimitive.Overlay>
 
@@ -118,7 +118,7 @@ export function SheetContent({
               animate={animateMotion}
               exit={exitMotion}
               transition={transition}
-              className={`fixed inset-x-0 bottom-0 z-50 flex w-full flex-col rounded-t-2xl border-t border-border/90 bg-gradient-to-b from-surface-2/40 via-surface to-surface text-fg shadow-[inset_0_1px_0_0_rgba(237,244,239,0.08),0_25px_60px_-15px_rgba(0,0,0,0.88)] backdrop-blur-md outline-none md:inset-y-0 md:right-0 md:left-auto md:max-h-none md:max-w-2xl md:rounded-none md:border-t-0 md:border-l md:shadow-[inset_1px_0_0_0_rgba(237,244,239,0.07),-20px_0_50px_-15px_rgba(0,0,0,0.85)] ${layoutClasses} ${className}`}
+              className={`fixed inset-x-0 bottom-0 z-50 flex w-full flex-col rounded-t-2xl border-t border-border/90 bg-gradient-to-b from-surface-2/40 via-surface to-surface text-fg shadow-[inset_0_1px_0_0_var(--hud-specular),0_25px_60px_-15px_var(--hud-shadow)] backdrop-blur-md outline-none md:inset-y-0 md:right-0 md:left-auto md:max-h-none md:max-w-2xl md:rounded-none md:border-t-0 md:border-l md:shadow-[inset_1px_0_0_0_var(--hud-specular),-20px_0_50px_-15px_var(--hud-shadow)] ${layoutClasses} ${className}`}
             >
               <div
                 aria-hidden="true"

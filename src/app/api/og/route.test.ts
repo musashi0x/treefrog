@@ -1,7 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, spyOn } from 'bun:test';
 import { NextRequest } from 'next/server';
 import { GET } from './route';
-import { DEMO_MINT_ADDRESSES } from '@/lib/demo-wallets';
+import { fetchDumpPressureWithBudget } from '@/lib/dump-pressure';
+import {
+  buildOgCardSummary,
+  formatDumpPressureOgLine,
+} from '@/lib/dump-pressure-math';
+import {
+  DEMO_MINT_ADDRESSES,
+  getDemoDumpPressure,
+  getDemoTokenGuardReport,
+} from '@/lib/demo-wallets';
 import * as redisModule from '@/lib/redis';
 import { RedisCacheClient } from '@/lib/redis';
 
@@ -64,5 +73,54 @@ describe('GET /api/og (Treefrog Guard Pre-Trade Safety Card)', () => {
     expect(res.headers.get('content-disposition')).toBeNull();
     const bytes = new Uint8Array(await res.arrayBuffer());
     expect(bytes.length).toBeGreaterThan(500);
+  });
+
+  it('returns 200 image/png with dump-pressure line for Active LP Drain demo', async () => {
+    const req = new NextRequest(
+      `http://localhost:3000/api/og?mint=${DEMO_MINT_ADDRESSES.RUGPEPE}&size=2500`,
+    );
+    const res = await GET(req);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toContain('image/png');
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    expect(bytes[0]).toBe(0x89);
+    expect(bytes[1]).toBe(0x50);
+    expect(bytes[2]).toBe(0x4e);
+    expect(bytes[3]).toBe(0x47);
+  });
+
+  it('formats dump-pressure line and applies capped verdict escalation in OG summary', () => {
+    const dp = getDemoDumpPressure(DEMO_MINT_ADDRESSES.RUGPEPE, 2500)!;
+    expect(formatDumpPressureOgLine(dp)).toBe('Top-5 dump → your exit −68%');
+
+    const safeReport = getDemoTokenGuardReport(DEMO_MINT_ADDRESSES.LIQFROG, 1000)!;
+    const escalatedSummary = buildOgCardSummary(safeReport, dp);
+    expect(escalatedSummary.verdict).toBe('CAUTION');
+    expect(escalatedSummary.verdictLabel).toBe('Caution');
+    expect(escalatedSummary.escalated).toBe(true);
+    expect(escalatedSummary.dumpLine).toBe('Top-5 dump → your exit −68%');
+
+    const hpReport = getDemoTokenGuardReport(DEMO_MINT_ADDRESSES.GHOST, 1000)!;
+    const hpDp = getDemoDumpPressure(DEMO_MINT_ADDRESSES.GHOST, 1000)!;
+    expect(formatDumpPressureOgLine(hpDp)).toBeNull();
+    expect(formatDumpPressureOgLine(null)).toBeNull();
+
+    const hpSummary = buildOgCardSummary(hpReport, hpDp);
+    expect(hpSummary.verdict).toBe('TRAP_UNSELLABLE');
+    expect(hpSummary.dumpLine).toBeNull();
+  });
+
+  it('returns null when dump-pressure fetch exceeds its time budget', async () => {
+    const slowFetcher = async () => {
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      return getDemoDumpPressure(DEMO_MINT_ADDRESSES.RUGPEPE, 2500)!;
+    };
+    const result = await fetchDumpPressureWithBudget(
+      DEMO_MINT_ADDRESSES.RUGPEPE,
+      2500,
+      30,
+      slowFetcher,
+    );
+    expect(result).toBeNull();
   });
 });

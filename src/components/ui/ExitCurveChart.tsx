@@ -671,7 +671,7 @@ export function RoundTripCurveChart({
   return (
     <div
       data-testid="round-trip-curve-chart"
-      className="canopy-card flex h-full flex-col justify-between rounded-xl border border-border bg-surface p-4 sm:p-5"
+      className="hud-panel canopy-card flex h-full flex-col justify-between rounded-xl border border-border p-4 sm:p-5"
     >
       <div className="mb-2 flex flex-wrap items-start justify-between gap-2 text-xs">
         <div className="min-w-0">

@@ -1,10 +1,12 @@
 'use client';
 
 import {
+  type CSSProperties,
   type FormEvent,
   type ReactNode,
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -47,11 +49,18 @@ import {
   OhlcvSparkline,
 } from '@/components/ui/DrainRadarCharts';
 import { RoundTripCurveChart } from '@/components/ui/ExitCurveChart';
+import {
+  HolderDumpPressurePanel,
+  type HolderDumpPressureState,
+} from '@/components/ui/HolderDumpPressurePanel';
 import { InfoTip } from '@/components/ui/InfoTip';
 import {
   GuardScanLoader,
   ScanningProgressBar,
 } from '@/components/ui/LoadingStates';
+import { RiskGauge } from '@/components/ui/RiskGauge';
+import { HudCorners, updateSpotlightVars } from '@/components/ui/SpotlightCard';
+import { ThemeSwitcher } from '@/components/ui/ThemeSwitcher';
 import { TreefrogLogo } from '@/components/ui/TreefrogLogo';
 import { useToast } from '@/components/ui/Toaster';
 import { LpDrainStressTester } from '@/components/ui/WhatIfExitSlider';
@@ -71,6 +80,7 @@ import type {
   WalkthroughFocusKey,
 } from '@/lib/calc-walkthrough';
 import { buildBlinkDialUrl } from '@/lib/solana-actions';
+import { applyDumpPressureEscalation } from '@/lib/exit-math';
 import {
   formatCompactUsd,
   formatDetectionMethodLabel,
@@ -82,6 +92,8 @@ import {
 import {
   GUARD_BUY_SIZE_PRESETS,
   type ApiErrorResponse,
+  type DumpCohortId,
+  type DumpPressureResponse,
   type TokenGuardReportResponse,
   type TrapVerdict,
 } from '@/lib/types';
@@ -93,7 +105,7 @@ import {
 const emptySubscribe = () => () => {};
 
 const WALKTHROUGH_TILE_CLASS =
-  'group relative flex min-w-0 cursor-pointer flex-col justify-between rounded-xl border border-border bg-bg p-3.5 transition hover:border-accent/50 hover:bg-accent/5 focus-within:border-accent/50';
+  'hud-spotlight-card group relative flex min-w-0 cursor-pointer flex-col justify-between rounded-xl border border-border bg-bg/90 p-3.5 shadow-[inset_0_1px_0_0_var(--hud-specular)] transition hover:border-accent/55 hover:bg-accent/5 focus-within:border-accent/55';
 
 /**
  * Stretched invisible button covering the whole KPI tile, so the tile opens the
@@ -170,11 +182,13 @@ function getVerdictBannerStyle(verdict: TrapVerdict): {
 export interface TokenReportClientProps {
   mint: string;
   initialPositionUsd: number;
+  dumpRetryDelayMs?: number;
 }
 
 export function TokenReportClient({
   mint,
   initialPositionUsd,
+  dumpRetryDelayMs = 2000,
 }: TokenReportClientProps) {
   const router = useRouter();
   const { publicKey, connected, connecting } = useWallet();
@@ -202,9 +216,16 @@ export function TokenReportClient({
   const [error, setError] = useState<string | null>(null);
   const [copiedLink, setCopiedLink] = useState<boolean>(false);
   const [drawerMode, setDrawerMode] = useState<DrawerMode | null>(null);
+  const [dumpPressureState, setDumpPressureState] =
+    useState<HolderDumpPressureState>({ status: 'loading' });
+  const [dumpRefreshState, setDumpRefreshState] = useState<{
+    nonce: number;
+    force: boolean;
+  }>({ nonce: 0, force: false });
   const [walkthrough, setWalkthrough] = useState<{
     variant: CalcWalkthroughVariant;
     focus?: WalkthroughFocusKey;
+    dumpCohortId?: DumpCohortId;
   } | null>(null);
   const openRiskWalkthrough = useCallback(
     (focus: RiskFocusKey) => setWalkthrough({ variant: 'risk-score', focus }),
@@ -212,6 +233,11 @@ export function TokenReportClient({
   );
   const openRoundTripWalkthrough = useCallback(
     (focus: RoundTripFocusKey) => setWalkthrough({ variant: 'round-trip', focus }),
+    [],
+  );
+  const openDumpPressureWalkthrough = useCallback(
+    (cohortId: DumpCohortId) =>
+      setWalkthrough({ variant: 'dump-pressure', dumpCohortId: cohortId }),
     [],
   );
 
@@ -291,6 +317,100 @@ export function TokenReportClient({
     return () => controller.abort();
   }, [mint, buyUsd, activeWalletAddress, fetchGuardReport]);
 
+  useEffect(() => {
+    if (!report) {
+      return;
+    }
+    const controller = new AbortController();
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+
+    const runFetch = async (attempt: number) => {
+      if (controller.signal.aborted) return;
+      if (attempt === 0) {
+        setDumpPressureState({ status: 'loading' });
+      }
+      try {
+        const refreshParam = dumpRefreshState.force ? '&refresh=1' : '';
+        const response = await fetch(
+          `/api/guard/dump-pressure?mint=${encodeURIComponent(report.mint)}&size=${encodeURIComponent(String(report.buyUsd))}${refreshParam}`,
+          { signal: controller.signal },
+        );
+        const payload = (await response.json().catch(() => null)) as
+          | (DumpPressureResponse & Partial<ApiErrorResponse>)
+          | null;
+
+        if (
+          response.ok &&
+          payload &&
+          typeof payload.available === 'boolean' &&
+          Array.isArray(payload.scenarios)
+        ) {
+          if (
+            !payload.available &&
+            payload.unavailableReason === 'UPSTREAM_ERROR' &&
+            attempt === 0
+          ) {
+            retryTimer = setTimeout(() => {
+              void runFetch(1);
+            }, dumpRetryDelayMs);
+            return;
+          }
+          if (!controller.signal.aborted) {
+            setDumpPressureState({ status: 'ready', data: payload });
+          }
+          return;
+        }
+
+        const errorMsg =
+          payload && typeof payload.error === 'string'
+            ? payload.error
+            : `Dump pressure scan failed (HTTP ${response.status}).`;
+
+        if (attempt === 0 && response.status >= 500) {
+          retryTimer = setTimeout(() => {
+            void runFetch(1);
+          }, dumpRetryDelayMs);
+          return;
+        }
+        if (!controller.signal.aborted) {
+          setDumpPressureState({ status: 'error', message: errorMsg });
+        }
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') {
+          return;
+        }
+        if (attempt === 0) {
+          retryTimer = setTimeout(() => {
+            void runFetch(1);
+          }, dumpRetryDelayMs);
+          return;
+        }
+        if (!controller.signal.aborted) {
+          setDumpPressureState({
+            status: 'error',
+            message:
+              err instanceof Error
+                ? err.message
+                : 'Holder data is temporarily unavailable.',
+          });
+        }
+      }
+    };
+
+    void runFetch(0);
+
+    return () => {
+      controller.abort();
+      if (retryTimer !== undefined) {
+        clearTimeout(retryTimer);
+      }
+    };
+  }, [
+    report,
+    dumpRefreshState,
+    dumpRetryDelayMs,
+  ]);
+
   const handleSelectBuySize = (nextUsd: number) => {
     setCustomBuyInput('');
     setBuyUsd(nextUsd);
@@ -324,13 +444,32 @@ export function TokenReportClient({
     router.push(buildTokenPath(trimmed, buyUsd));
   };
 
+  const dumpPressureData =
+    dumpPressureState.status === 'ready' ? dumpPressureState.data : null;
+
+  const effectiveVerdict = useMemo(
+    () =>
+      report
+        ? applyDumpPressureEscalation({
+            verdict: report.verdict,
+            reasons: report.verdictReasons,
+            dumpPressure: dumpPressureData,
+          })
+        : null,
+    [report, dumpPressureData],
+  );
+
+  const displayedVerdict = effectiveVerdict?.verdict ?? report?.verdict;
+  const displayedReasons =
+    effectiveVerdict?.reasons ?? report?.verdictReasons ?? [];
+
   const sharePath = buildTokenPath(mint, buyUsd);
   const origin =
     mounted && typeof window !== 'undefined' ? window.location.origin : '';
   const fullShareUrl = `${origin}${sharePath}`;
   const blinkUrl = buildBlinkDialUrl(origin || 'https://treefrog.app', mint, buyUsd);
-  const shareTweetText = report
-    ? `${BRAND_NAME} check on $${report.token.symbol} (${formatUsd(report.buyUsd)} buy): ${report.quote.roundTripLossPct.toFixed(1)}% Round-Trip Cost · Max Safe Buy ${formatUsd(report.maxSafeBuy.at5Pct.maxBuyUsd)} · Verdict: ${TRAP_VERDICT_LABELS[report.verdict]}`
+  const shareTweetText = report && displayedVerdict
+    ? `${BRAND_NAME} check on $${report.token.symbol} (${formatUsd(report.buyUsd)} buy): ${report.quote.roundTripLossPct.toFixed(1)}% Round-Trip Cost · Max Safe Buy ${formatUsd(report.maxSafeBuy.at5Pct.maxBuyUsd)} · Verdict: ${TRAP_VERDICT_LABELS[displayedVerdict]}`
     : `${BRAND_NAME} pre-trade liquidity check`;
   const xShareHref = `https://x.com/intent/tweet?text=${encodeURIComponent(shareTweetText)}&url=${encodeURIComponent(fullShareUrl)}`;
 
@@ -356,16 +495,35 @@ export function TokenReportClient({
   };
 
   const isTrapped =
-    report?.verdict === 'TRAP_UNSELLABLE' || Boolean(report?.quote.trapped);
+    displayedVerdict === 'TRAP_UNSELLABLE' || Boolean(report?.quote.trapped);
   const isRefetching = isLoading && Boolean(report);
-  const verdictStyle = report
-    ? getVerdictBannerStyle(report.verdict)
+  const verdictStyle = displayedVerdict
+    ? getVerdictBannerStyle(displayedVerdict)
     : getVerdictBannerStyle('SAFE');
 
   return (
-    <div className="treefrog-canopy-bg flex min-h-screen w-full flex-col overflow-x-clip bg-bg text-fg">
+    <div
+      data-verdict={displayedVerdict}
+      className="hud-verdict-bg flex min-h-screen w-full flex-col overflow-x-clip bg-bg text-fg"
+    >
+      {/* Verdict-Reactive Aurora Atmosphere & Tactile Grain */}
+      <div
+        aria-hidden="true"
+        style={
+          {
+            '--hud-orb-primary': 'var(--verdict-rgb)',
+            '--hud-orb-secondary': 'var(--hud-accent-rgb)',
+          } as CSSProperties
+        }
+        className="hud-aurora-layer"
+      >
+        <div className="hud-aurora-orb-1" />
+        <div className="hud-aurora-orb-2" />
+        <div className="hud-noise-overlay" />
+      </div>
+
       {/* Top Bar */}
-      <header className="sticky top-0 z-40 w-full border-b border-border/80 bg-bg/85 shadow-[0_1px_0_0_rgb(237_244_239/0.03),0_8px_24px_-16px_rgb(0_0_0/0.8)] backdrop-blur-xl">
+      <header className="sticky top-0 z-40 w-full border-b border-border/80 bg-bg/85 shadow-[0_1px_0_0_var(--hud-specular),0_8px_24px_-16px_var(--hud-shadow)] backdrop-blur-xl">
         <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-2.5 px-4 py-2.5 sm:gap-3 sm:px-6 lg:px-8">
           <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
             <Link
@@ -384,7 +542,7 @@ export function TokenReportClient({
               href="/"
               className="group flex min-w-0 items-center gap-2.5 rounded-xl py-0.5 pr-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
             >
-              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-accent/35 bg-accent/10 shadow-[0_0_16px_-4px_rgb(101_232_88/0.35)] transition group-hover:border-accent/60 group-hover:bg-accent/15">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-accent/35 bg-accent/10 shadow-[0_0_16px_-4px_rgb(var(--hud-accent-rgb)/0.35)] transition group-hover:border-accent/60 group-hover:bg-accent/15">
                 <TreefrogLogo
                   className="h-5 w-5"
                   animate={isInstantMotion ? 'none' : 'idle'}
@@ -442,6 +600,7 @@ export function TokenReportClient({
           </form>
 
           <div className="order-2 flex shrink-0 items-center gap-2 md:order-3">
+            <ThemeSwitcher />
             <div
               className="shrink-0"
               data-testid="connect-wallet-slot"
@@ -483,11 +642,11 @@ export function TokenReportClient({
         ) : null}
       </header>
 
-      <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-5 px-4 py-6 sm:px-6 lg:px-8">
+      <main className="relative z-10 mx-auto flex w-full max-w-6xl flex-1 flex-col gap-4 px-4 py-5 sm:px-6 lg:px-8">
         {/* Buy Size Control Bar */}
         <section
           aria-label="Target Buy Size Controls"
-          className="canopy-card relative flex flex-col gap-3 overflow-hidden rounded-xl border border-border bg-surface px-4 py-3 lg:flex-row lg:items-center lg:justify-between"
+          className="hud-panel relative flex flex-col gap-3 overflow-hidden rounded-xl border border-border px-4 py-3 lg:flex-row lg:items-center lg:justify-between"
         >
           <ScanningProgressBar
             active={isRefetching}
@@ -498,22 +657,40 @@ export function TokenReportClient({
             <span className="text-[10px] font-semibold uppercase tracking-wider text-fg-subtle sm:text-[11px]">
               Simulated Buy:
             </span>
-            {GUARD_BUY_SIZE_PRESETS.map((preset) => (
-              <button
-                key={preset}
-                type="button"
-                data-testid={`report-size-${preset}`}
-                aria-pressed={buyUsd === preset}
-                onClick={() => handleSelectBuySize(preset)}
-                className={`num inline-flex h-8 items-center justify-center rounded-md border px-2 font-mono text-xs font-semibold transition sm:px-2.5 ${
-                  buyUsd === preset
-                    ? 'border-accent/70 bg-accent/15 text-accent'
-                    : 'border-border bg-bg text-fg-muted hover:border-fg-subtle hover:text-fg'
-                }`}
-              >
-                {formatUsd(preset)}
-              </button>
-            ))}
+            {GUARD_BUY_SIZE_PRESETS.map((preset) => {
+              const isSelected = buyUsd === preset;
+              return (
+                <button
+                  key={preset}
+                  type="button"
+                  data-testid={`report-size-${preset}`}
+                  aria-pressed={isSelected}
+                  onClick={() => handleSelectBuySize(preset)}
+                  className={`num relative inline-flex h-8 items-center justify-center rounded-md border px-2 font-mono text-xs font-semibold transition sm:px-2.5 ${
+                    isSelected
+                      ? 'border-accent/65 text-accent'
+                      : 'border-border bg-bg text-fg-muted hover:border-fg-subtle hover:text-fg'
+                  }`}
+                >
+                  {isSelected ? (
+                    isInstantMotion ? (
+                      <span
+                        aria-hidden="true"
+                        className="absolute inset-0 rounded-[5px] bg-accent/15"
+                      />
+                    ) : (
+                      <motion.span
+                        layoutId="report-buy-pill"
+                        aria-hidden="true"
+                        transition={{ type: 'spring', stiffness: 450, damping: 34 }}
+                        className="absolute inset-0 rounded-[5px] bg-accent/15"
+                      />
+                    )
+                  ) : null}
+                  <span className="relative z-10">{formatUsd(preset)}</span>
+                </button>
+              );
+            })}
 
             <form
               onSubmit={handleApplyCustomBuy}
@@ -584,9 +761,13 @@ export function TokenReportClient({
             <button
               type="button"
               disabled={isLoading}
-              onClick={() =>
-                void fetchGuardReport(mint, buyUsd, activeWalletAddress, true)
-              }
+              onClick={() => {
+                void fetchGuardReport(mint, buyUsd, activeWalletAddress, true);
+                setDumpRefreshState((prev) => ({
+                  nonce: prev.nonce + 1,
+                  force: true,
+                }));
+              }}
               aria-label="Refresh Pre-Trade Guard check"
               className="ml-auto inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-border bg-bg text-fg-muted transition hover:border-accent/60 hover:text-accent disabled:opacity-50 sm:ml-0"
             >
@@ -660,7 +841,7 @@ export function TokenReportClient({
               </div>
             ) : null}
 
-            {/* Hero Card: Round-Trip Cost + Trap Verdict + Actions */}
+            {/* Hero Card: Asymmetric Bento Command Deck (Risk Gauge + KPI Matrix + Actions) */}
             <motion.section
               aria-label="Pre-Trade Round-Trip Summary"
               data-testid="guard-hero-card"
@@ -671,15 +852,17 @@ export function TokenReportClient({
                 duration: isInstantMotion ? 0 : 0.24,
                 ease: [0.22, 1, 0.36, 1],
               }}
-              className="treefrog-hero-glow relative overflow-hidden rounded-xl border border-border bg-surface p-5 sm:p-6"
+              style={{ '--beam-rgb': 'var(--verdict-rgb)' } as CSSProperties}
+              className="hud-verdict-hero hud-panel hud-border-beam relative overflow-hidden rounded-xl border p-5 sm:p-6"
             >
+              <HudCorners tone="verdict" />
               <ScanningProgressBar
                 active={isRefetching}
                 label="Updating round-trip quote"
                 className="absolute inset-x-0 top-0 rounded-none"
               />
               {/* Token Identity Row */}
-              <div className="flex flex-col gap-3 border-b border-border pb-4 sm:flex-row sm:items-start sm:justify-between">
+              <div className="flex flex-col gap-3 border-b border-border/80 pb-4 sm:flex-row sm:items-start sm:justify-between">
                 <div className="min-w-0 flex-1 space-y-1.5">
                   <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5">
                     <h1 className="break-words font-display text-2xl font-bold tracking-tight text-fg sm:text-3xl">
@@ -691,7 +874,7 @@ export function TokenReportClient({
                     <Address
                       address={report.token.mint}
                       type="token"
-                      className="shrink-0 rounded border border-border bg-bg px-2 py-0.5 text-xs"
+                      className="shrink-0 rounded border border-border bg-bg/90 px-2 py-0.5 text-xs"
                     />
                   </div>
                   <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-fg-muted">
@@ -730,11 +913,12 @@ export function TokenReportClient({
                 <div className="flex shrink-0 flex-col items-start gap-1.5 sm:items-end">
                   <span
                     data-testid="trap-verdict-badge"
+                    data-escalated={effectiveVerdict?.escalated ? 'true' : 'false'}
                     className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 py-1 font-display text-xs font-bold uppercase tracking-wider ${verdictStyle.badge}`}
                   >
-                    {report.verdict === 'TRAP_UNSELLABLE' ? (
+                    {displayedVerdict === 'TRAP_UNSELLABLE' ? (
                       <ShieldAlert className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    ) : report.verdict === 'SAFE' ? (
+                    ) : displayedVerdict === 'SAFE' ? (
                       <ShieldCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                     ) : (
                       <AlertTriangle
@@ -742,7 +926,7 @@ export function TokenReportClient({
                         aria-hidden="true"
                       />
                     )}
-                    {TRAP_VERDICT_LABELS[report.verdict]}
+                    {TRAP_VERDICT_LABELS[displayedVerdict ?? report.verdict]}
                   </span>
                   <span className="inline-flex items-center gap-1 whitespace-nowrap text-[11px] text-fg-subtle">
                     {isRefetching ? (
@@ -763,155 +947,199 @@ export function TokenReportClient({
                 </div>
               </div>
 
-              {/* Verdict Explanation */}
+              {/* Bento Body: Left Radial Risk Gauge + Verdict Reason | Right 2x2 KPI Matrix */}
               <div
-                data-testid="verdict-reason-banner"
-                className={`mt-4 rounded-lg border px-3.5 py-2.5 text-xs ${verdictStyle.border}`}
-              >
-                <p className="font-medium leading-relaxed text-fg">
-                  {report.verdictReasons[0] ?? report.verdictLabel}
-                </p>
-              </div>
-
-              {/* 4 Round-Trip KPI Tiles */}
-              <div
-                className={`mt-4 grid items-stretch gap-3 transition-opacity duration-200 sm:grid-cols-2 lg:grid-cols-4 ${
+                className={`mt-4 grid items-stretch gap-3.5 transition-opacity duration-200 lg:grid-cols-12 ${
                   isRefetching ? 'opacity-65' : 'opacity-100'
                 }`}
               >
-                <div className="flex min-w-0 flex-col justify-between rounded-xl border border-border bg-bg p-3.5">
-                  <div className="flex min-h-[1.25rem] items-center justify-between gap-2">
-                    <span className="text-[10px] font-semibold uppercase tracking-wider text-fg-subtle">
-                      Target Buy Size
-                    </span>
-                  </div>
-                  <div className="num my-1.5 font-mono text-2xl font-bold text-fg">
-                    <CountUp value={report.buyUsd} format={formatUsd} />
-                  </div>
-                  <span className="text-[11px] text-fg-muted">
-                    Simulated immediate entry
-                  </span>
-                </div>
-
-                <div className={WALKTHROUGH_TILE_CLASS}>
-                  <WalkthroughTileTrigger
-                    focusKey="sell-back"
-                    label="Immediate Sell-Back"
-                    onOpen={openRoundTripWalkthrough}
+                {/* Left Telemetry Column: Radial Gauge + Verdict Explanation */}
+                <div className="flex min-w-0 flex-col justify-between gap-2.5 lg:col-span-4">
+                  <RiskGauge
+                    roundTripLossPct={report.quote.roundTripLossPct}
+                    riskScore={
+                      report.riskAssessment?.score ??
+                      (isTrapped
+                        ? 100
+                        : Math.min(95, Math.round(report.quote.roundTripLossPct * 2)))
+                    }
+                    verdict={displayedVerdict ?? report.verdict}
+                    isTrapped={isTrapped}
+                    instant={isInstantMotion}
+                    onInspectRisk={
+                      report.riskAssessment
+                        ? () => openRiskWalkthrough('risk-score')
+                        : undefined
+                    }
                   />
-                  <div className="flex min-h-[1.25rem] items-center justify-between gap-2">
-                    <span className="text-[10px] font-semibold uppercase tracking-wider text-fg-subtle">
-                      Immediate Sell-Back
-                    </span>
-                    <TileHeaderActions>
-                      <InfoTip term="ROUND_TRIP_COST" />
-                    </TileHeaderActions>
-                  </div>
-                  <div
-                    data-testid="round-trip-proceeds"
-                    className={`num my-1.5 font-mono text-2xl font-bold ${
-                      isTrapped ? 'text-loss' : 'text-fg'
-                    }`}
-                  >
-                    {isTrapped ? (
-                      '$0'
-                    ) : (
-                      <CountUp
-                        value={report.quote.roundTripProceedsUsd}
-                        format={formatUsd}
-                      />
-                    )}
-                  </div>
-                  <span className="text-[11px] text-fg-muted">
-                    {isTrapped
-                      ? 'Unsellable / no viable exit route'
-                      : `Returned in ${report.quote.quoteAsset}`}
-                  </span>
-                </div>
 
-                <div className={WALKTHROUGH_TILE_CLASS}>
-                  <WalkthroughTileTrigger
-                    focusKey="round-trip-cost"
-                    label={GUARD_TERMS.ROUND_TRIP_COST}
-                    onOpen={openRoundTripWalkthrough}
-                  />
-                  <div className="flex min-h-[1.25rem] items-center justify-between gap-2">
-                    <span className="text-[10px] font-semibold uppercase tracking-wider text-fg-subtle">
-                      {GUARD_TERMS.ROUND_TRIP_COST}
-                    </span>
-                    <TileHeaderActions>
-                      <InfoTip term="ROUND_TRIP_COST" />
-                    </TileHeaderActions>
-                  </div>
                   <div
-                    data-testid="round-trip-cost-pct"
-                    className={`num my-1.5 font-mono text-2xl font-bold ${verdictStyle.text}`}
+                    data-testid="verdict-reason-banner"
+                    className={`rounded-xl border px-3.5 py-2.5 text-xs ${verdictStyle.border}`}
                   >
-                    {isTrapped ? (
-                      '100.0%'
-                    ) : (
-                      <CountUp
-                        value={report.quote.roundTripLossPct}
-                        format={(n) => `${n.toFixed(1)}%`}
-                      />
-                    )}
-                  </div>
-                  <span className="num text-[11px] text-fg-muted">
-                    -
-                    <CountUp
-                      value={report.quote.roundTripLossUsd}
-                      format={formatUsd}
-                    />{' '}
-                    instant friction
-                  </span>
-                </div>
-
-                <div className={WALKTHROUGH_TILE_CLASS}>
-                  <WalkthroughTileTrigger
-                    focusKey="entry-exit-impact"
-                    label="Entry + Exit Impact"
-                    onOpen={openRoundTripWalkthrough}
-                  />
-                  <div className="flex min-h-[1.25rem] items-center justify-between gap-2">
-                    <span className="text-[10px] font-semibold uppercase tracking-wider text-fg-subtle">
-                      Entry + Exit Impact
-                    </span>
-                    <TileHeaderActions>
-                      <InfoTip term="ENTRY_IMPACT" />
-                    </TileHeaderActions>
-                  </div>
-                  <div
-                    data-testid="entry-exit-impact"
-                    className="mt-2 space-y-1.5 font-mono text-xs"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="truncate text-fg-muted">
-                        {GUARD_TERMS.ENTRY_IMPACT}
-                      </span>
-                      <strong className="num shrink-0 text-fg">
-                        {report.quote.buyRouteAvailable
-                          ? `${report.quote.entryImpactPct.toFixed(1)}%`
-                          : 'No route'}
-                      </strong>
-                    </div>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="truncate text-fg-muted">
-                        {GUARD_TERMS.EXIT_IMPACT}
-                      </span>
-                      <strong
-                        className={`num shrink-0 ${
-                          !report.quote.sellRouteAvailable ||
-                          report.quote.exitImpactPct >= 15
-                            ? 'text-loss'
-                            : report.quote.exitImpactPct >= 5
-                              ? 'text-warn'
-                              : 'text-gain'
-                        }`}
+                    <p className="font-medium leading-relaxed text-fg">
+                      {displayedReasons[0] ?? report.verdictLabel}
+                    </p>
+                    {effectiveVerdict?.escalation?.reason &&
+                    displayedReasons[0] !== effectiveVerdict.escalation.reason ? (
+                      <p
+                        data-testid="verdict-dump-reason"
+                        className="mt-1 text-[11px] leading-relaxed text-fg-muted"
                       >
-                        {report.quote.sellRouteAvailable
-                          ? `${report.quote.exitImpactPct.toFixed(1)}%`
-                          : 'Trapped'}
-                      </strong>
+                        {effectiveVerdict.escalation.reason}
+                      </p>
+                    ) : null}
+                  </div>
+                </div>
+
+                {/* Right 2x2 KPI Bento Matrix */}
+                <div className="grid min-w-0 items-stretch gap-3 sm:grid-cols-2 lg:col-span-8">
+                  <div
+                    onMouseMove={updateSpotlightVars}
+                    className="hud-spotlight-card flex min-w-0 flex-col justify-between rounded-xl border border-border bg-bg/90 p-3.5 shadow-[inset_0_1px_0_0_var(--hud-specular)]"
+                  >
+                    <div className="relative z-10 flex min-h-[1.25rem] items-center justify-between gap-2">
+                      <span className="text-[10px] font-semibold uppercase tracking-wider text-fg-subtle">
+                        Target Buy Size
+                      </span>
+                    </div>
+                    <div className="num relative z-10 my-1.5 font-mono text-2xl font-bold tracking-tight text-fg sm:text-[1.85rem]">
+                      <CountUp value={report.buyUsd} format={formatUsd} />
+                    </div>
+                    <span className="relative z-10 text-[11px] text-fg-muted">
+                      Simulated immediate entry
+                    </span>
+                  </div>
+
+                  <div
+                    onMouseMove={updateSpotlightVars}
+                    className={WALKTHROUGH_TILE_CLASS}
+                  >
+                    <WalkthroughTileTrigger
+                      focusKey="sell-back"
+                      label="Immediate Sell-Back"
+                      onOpen={openRoundTripWalkthrough}
+                    />
+                    <div className="relative z-10 flex min-h-[1.25rem] items-center justify-between gap-2">
+                      <span className="text-[10px] font-semibold uppercase tracking-wider text-fg-subtle">
+                        Immediate Sell-Back
+                      </span>
+                      <TileHeaderActions>
+                        <InfoTip term="ROUND_TRIP_COST" />
+                      </TileHeaderActions>
+                    </div>
+                    <div
+                      data-testid="round-trip-proceeds"
+                      className={`num relative z-10 my-1.5 font-mono text-2xl font-bold tracking-tight sm:text-[1.85rem] ${
+                        isTrapped ? 'text-loss' : 'text-fg'
+                      }`}
+                    >
+                      {isTrapped ? (
+                        '$0'
+                      ) : (
+                        <CountUp
+                          value={report.quote.roundTripProceedsUsd}
+                          format={formatUsd}
+                        />
+                      )}
+                    </div>
+                    <span className="relative z-10 text-[11px] text-fg-muted">
+                      {isTrapped
+                        ? 'Unsellable / no viable exit route'
+                        : `Returned in ${report.quote.quoteAsset}`}
+                    </span>
+                  </div>
+
+                  <div
+                    onMouseMove={updateSpotlightVars}
+                    className={WALKTHROUGH_TILE_CLASS}
+                  >
+                    <WalkthroughTileTrigger
+                      focusKey="round-trip-cost"
+                      label={GUARD_TERMS.ROUND_TRIP_COST}
+                      onOpen={openRoundTripWalkthrough}
+                    />
+                    <div className="relative z-10 flex min-h-[1.25rem] items-center justify-between gap-2">
+                      <span className="text-[10px] font-semibold uppercase tracking-wider text-fg-subtle">
+                        {GUARD_TERMS.ROUND_TRIP_COST}
+                      </span>
+                      <TileHeaderActions>
+                        <InfoTip term="ROUND_TRIP_COST" />
+                      </TileHeaderActions>
+                    </div>
+                    <div
+                      data-testid="round-trip-cost-pct"
+                      className={`num relative z-10 my-1.5 font-mono text-2xl font-bold tracking-tight sm:text-[1.85rem] ${verdictStyle.text}`}
+                    >
+                      {isTrapped ? (
+                        '100.0%'
+                      ) : (
+                        <CountUp
+                          value={report.quote.roundTripLossPct}
+                          format={(n) => `${n.toFixed(1)}%`}
+                        />
+                      )}
+                    </div>
+                    <span className="num relative z-10 text-[11px] text-fg-muted">
+                      -
+                      <CountUp
+                        value={report.quote.roundTripLossUsd}
+                        format={formatUsd}
+                      />{' '}
+                      instant friction
+                    </span>
+                  </div>
+
+                  <div
+                    onMouseMove={updateSpotlightVars}
+                    className={WALKTHROUGH_TILE_CLASS}
+                  >
+                    <WalkthroughTileTrigger
+                      focusKey="entry-exit-impact"
+                      label="Entry + Exit Impact"
+                      onOpen={openRoundTripWalkthrough}
+                    />
+                    <div className="relative z-10 flex min-h-[1.25rem] items-center justify-between gap-2">
+                      <span className="text-[10px] font-semibold uppercase tracking-wider text-fg-subtle">
+                        Entry + Exit Impact
+                      </span>
+                      <TileHeaderActions>
+                        <InfoTip term="ENTRY_IMPACT" />
+                      </TileHeaderActions>
+                    </div>
+                    <div
+                      data-testid="entry-exit-impact"
+                      className="relative z-10 mt-2 space-y-1.5 font-mono text-xs"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="truncate text-fg-muted">
+                          {GUARD_TERMS.ENTRY_IMPACT}
+                        </span>
+                        <strong className="num shrink-0 text-fg">
+                          {report.quote.buyRouteAvailable
+                            ? `${report.quote.entryImpactPct.toFixed(1)}%`
+                            : 'No route'}
+                        </strong>
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="truncate text-fg-muted">
+                          {GUARD_TERMS.EXIT_IMPACT}
+                        </span>
+                        <strong
+                          className={`num shrink-0 ${
+                            !report.quote.sellRouteAvailable ||
+                            report.quote.exitImpactPct >= 15
+                              ? 'text-loss'
+                              : report.quote.exitImpactPct >= 5
+                                ? 'text-warn'
+                                : 'text-gain'
+                          }`}
+                        >
+                          {report.quote.sellRouteAvailable
+                            ? `${report.quote.exitImpactPct.toFixed(1)}%`
+                            : 'Trapped'}
+                        </strong>
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -997,7 +1225,7 @@ export function TokenReportClient({
                     disabled={isTrapped}
                     data-testid="cta-buy-safe-max"
                     onClick={() => setDrawerMode('safe-buy')}
-                    className="inline-flex h-10 w-full items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-accent px-4 text-xs font-bold text-accent-fg shadow-sm shadow-accent/20 transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-45 sm:w-auto"
+                    className="hud-cta-btn inline-flex h-10 w-full items-center justify-center gap-2 whitespace-nowrap rounded-lg px-4 text-xs font-bold text-accent-fg transition hover:brightness-110 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45 sm:w-auto"
                   >
                     <Zap className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                     <span>
@@ -1039,7 +1267,7 @@ export function TokenReportClient({
                   delay: isInstantMotion ? 0 : 0.04,
                   ease: [0.22, 1, 0.36, 1],
                 }}
-                className={`rounded-xl border border-accent/40 bg-surface p-4 text-xs transition-opacity duration-200 ${
+                className={`hud-panel rounded-xl border border-accent/40 p-4 text-xs transition-opacity duration-200 ${
                   isRefetching ? 'opacity-70' : 'opacity-100'
                 }`}
               >
@@ -1137,7 +1365,7 @@ export function TokenReportClient({
                 delay: isInstantMotion ? 0 : 0.07,
                 ease: [0.22, 1, 0.36, 1],
               }}
-              className={`grid items-stretch gap-5 transition-opacity duration-200 lg:grid-cols-2 ${
+              className={`grid items-stretch gap-4 transition-opacity duration-200 lg:grid-cols-2 ${
                 isRefetching ? 'opacity-70' : 'opacity-100'
               }`}
             >
@@ -1156,6 +1384,33 @@ export function TokenReportClient({
               />
             </motion.div>
 
+            {/* Holder Dump Pressure Simulation */}
+            <motion.section
+              aria-label="Holder Dump Pressure"
+              initial={isInstantMotion ? false : { opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{
+                duration: isInstantMotion ? 0 : 0.26,
+                delay: isInstantMotion ? 0 : 0.095,
+                ease: [0.22, 1, 0.36, 1],
+              }}
+              className={`transition-opacity duration-200 ${
+                isRefetching ? 'opacity-75' : 'opacity-100'
+              }`}
+            >
+              <HolderDumpPressurePanel
+                symbol={report.token.symbol}
+                state={dumpPressureState}
+                onOpenWalkthrough={openDumpPressureWalkthrough}
+                onRetry={() =>
+                  setDumpRefreshState((prev) => ({
+                    nonce: prev.nonce + 1,
+                    force: true,
+                  }))
+                }
+              />
+            </motion.section>
+
             {/* Live CoinGecko Drain Radar + Token Security Panel */}
             <motion.section
               aria-label="Live Drain Radar and Token Security"
@@ -1167,12 +1422,12 @@ export function TokenReportClient({
                 delay: isInstantMotion ? 0 : 0.12,
                 ease: [0.22, 1, 0.36, 1],
               }}
-              className={`grid items-stretch gap-5 transition-opacity duration-200 lg:grid-cols-2 ${
+              className={`grid items-stretch gap-4 transition-opacity duration-200 lg:grid-cols-2 ${
                 isRefetching ? 'opacity-75' : 'opacity-100'
               }`}
             >
               {/* Pool Drain Radar */}
-              <div className="canopy-card flex h-full min-w-0 flex-col justify-between gap-3.5 rounded-xl border border-border bg-surface p-4 text-xs sm:p-5">
+              <div className="hud-panel canopy-card flex h-full min-w-0 flex-col justify-between gap-3.5 rounded-xl border border-border p-4 text-xs sm:p-5">
                 <div className="min-w-0 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex min-w-0 items-center gap-2 font-display text-sm font-bold text-fg">
@@ -1281,7 +1536,7 @@ export function TokenReportClient({
               </div>
 
               {/* Token Security Signals */}
-              <div className="canopy-card flex h-full min-w-0 flex-col gap-3 rounded-xl border border-border bg-surface p-4 text-xs sm:p-5">
+              <div className="hud-panel canopy-card flex h-full min-w-0 flex-col gap-3 rounded-xl border border-border p-4 text-xs sm:p-5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex min-w-0 items-center gap-2 font-display text-sm font-bold text-fg">
                     <ShieldCheck
@@ -1413,6 +1668,8 @@ export function TokenReportClient({
           report={report}
           variant={walkthrough?.variant ?? 'round-trip'}
           focus={walkthrough?.focus}
+          dumpPressure={dumpPressureData ?? undefined}
+          dumpCohortId={walkthrough?.dumpCohortId}
         />
       ) : null}
       {drawerMode && report ? (

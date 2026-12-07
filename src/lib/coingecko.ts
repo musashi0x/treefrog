@@ -1397,3 +1397,257 @@ export async function fetchDiscoveryPools(
     return { pools: [], cacheHit: false, degraded: true };
   }
 }
+
+// ----------------------------------------------------------------------------
+// Holder Dump Pressure — Top Holders & Top Traders (Analyst plan endpoints)
+// ----------------------------------------------------------------------------
+
+export type CoinGeckoHolderDataErrorCode = 'PLAN_UNAVAILABLE' | 'UPSTREAM_ERROR';
+
+export class CoinGeckoHolderDataError extends Error {
+  readonly code: CoinGeckoHolderDataErrorCode;
+  readonly status?: number;
+
+  constructor(code: CoinGeckoHolderDataErrorCode, message: string, status?: number) {
+    super(message);
+    this.name = 'CoinGeckoHolderDataError';
+    this.code = code;
+    this.status = status;
+  }
+}
+
+export interface CoinGeckoTopHolder {
+  rank: number;
+  address: string;
+  label?: string;
+  amountUi: number;
+  supplyPct?: number;
+  valueUsd?: number;
+  averageBuyPriceUsd?: number;
+  unrealizedPnlUsd?: number;
+  unrealizedPnlPct?: number;
+  realizedPnlUsd?: number;
+  explorerUrl?: string;
+}
+
+export interface CoinGeckoTopTrader {
+  address: string;
+  name?: string;
+  label?: string;
+  type?: string;
+  tokenBalanceUi?: number;
+  realizedPnlUsd?: number;
+  unrealizedPnlUsd?: number;
+  averageBuyPriceUsd?: number;
+  totalBuyUsd?: number;
+  totalSellUsd?: number;
+  explorerUrl?: string;
+}
+
+export interface TopHoldersResult {
+  holders: CoinGeckoTopHolder[];
+  lastUpdatedAt?: string;
+}
+
+interface RawTopHolder {
+  rank?: number | string | null;
+  address?: string | null;
+  label?: string | null;
+  amount?: string | number | null;
+  percentage?: string | number | null;
+  value?: string | number | null;
+  average_buy_price_usd?: string | number | null;
+  unrealized_pnl_usd?: string | number | null;
+  unrealized_pnl_percentage?: string | number | null;
+  realized_pnl_usd?: string | number | null;
+  explorer_url?: string | null;
+}
+
+interface RawTopTrader {
+  address?: string | null;
+  name?: string | null;
+  label?: string | null;
+  type?: string | null;
+  token_balance?: string | number | null;
+  realized_pnl_usd?: string | number | null;
+  unrealized_pnl_usd?: string | number | null;
+  average_buy_price_usd?: string | number | null;
+  total_buy_usd?: string | number | null;
+  total_sell_usd?: string | number | null;
+  explorer_url?: string | null;
+}
+
+interface RawHoldersPayload {
+  data?: {
+    attributes?: {
+      last_updated_at?: string | null;
+      holders?: RawTopHolder[] | null;
+    };
+  };
+}
+
+interface RawTradersPayload {
+  data?: {
+    attributes?: {
+      traders?: RawTopTrader[] | null;
+    };
+  };
+}
+
+function optionalTrimmed(val: string | null | undefined): string | undefined {
+  const trimmed = typeof val === 'string' ? val.trim() : '';
+  return trimmed.length > 0 ? trimmed : undefined;
+}
+
+export function parseTopHoldersPayload(payload: RawHoldersPayload): TopHoldersResult {
+  const rawHolders = payload?.data?.attributes?.holders ?? [];
+  const holders: CoinGeckoTopHolder[] = [];
+  rawHolders.forEach((raw, index) => {
+    const address = optionalTrimmed(raw?.address);
+    if (!address) return;
+    const amountUi = Math.max(0, toFiniteNumber(raw.amount));
+    const rank = toOptionalFiniteNumber(raw.rank);
+    const holder: CoinGeckoTopHolder = {
+      rank: rank !== undefined ? Math.round(rank) : index + 1,
+      address,
+      amountUi,
+    };
+    const label = optionalTrimmed(raw.label);
+    if (label) holder.label = label;
+    const supplyPct = toOptionalFiniteNumber(raw.percentage);
+    if (supplyPct !== undefined) holder.supplyPct = supplyPct;
+    const valueUsd = toOptionalFiniteNumber(raw.value);
+    if (valueUsd !== undefined) holder.valueUsd = valueUsd;
+    const avgBuy = toOptionalFiniteNumber(raw.average_buy_price_usd);
+    if (avgBuy !== undefined) holder.averageBuyPriceUsd = avgBuy;
+    const upnl = toOptionalFiniteNumber(raw.unrealized_pnl_usd);
+    if (upnl !== undefined) holder.unrealizedPnlUsd = upnl;
+    const upnlPct = toOptionalFiniteNumber(raw.unrealized_pnl_percentage);
+    if (upnlPct !== undefined) holder.unrealizedPnlPct = upnlPct;
+    const rpnl = toOptionalFiniteNumber(raw.realized_pnl_usd);
+    if (rpnl !== undefined) holder.realizedPnlUsd = rpnl;
+    const explorerUrl = optionalTrimmed(raw.explorer_url);
+    if (explorerUrl) holder.explorerUrl = explorerUrl;
+    holders.push(holder);
+  });
+  holders.sort((a, b) => a.rank - b.rank);
+  const lastUpdatedAt = optionalTrimmed(payload?.data?.attributes?.last_updated_at);
+  return { holders, ...(lastUpdatedAt ? { lastUpdatedAt } : {}) };
+}
+
+export function parseTopTradersPayload(payload: RawTradersPayload): CoinGeckoTopTrader[] {
+  const rawTraders = payload?.data?.attributes?.traders ?? [];
+  const traders: CoinGeckoTopTrader[] = [];
+  for (const raw of rawTraders) {
+    const address = optionalTrimmed(raw?.address);
+    if (!address) continue;
+    const trader: CoinGeckoTopTrader = { address };
+    const name = optionalTrimmed(raw.name);
+    if (name) trader.name = name;
+    const label = optionalTrimmed(raw.label);
+    if (label) trader.label = label;
+    const type = optionalTrimmed(raw.type);
+    if (type) trader.type = type;
+    const balance = toOptionalFiniteNumber(raw.token_balance);
+    if (balance !== undefined) trader.tokenBalanceUi = Math.max(0, balance);
+    const rpnl = toOptionalFiniteNumber(raw.realized_pnl_usd);
+    if (rpnl !== undefined) trader.realizedPnlUsd = rpnl;
+    const upnl = toOptionalFiniteNumber(raw.unrealized_pnl_usd);
+    if (upnl !== undefined) trader.unrealizedPnlUsd = upnl;
+    const avgBuy = toOptionalFiniteNumber(raw.average_buy_price_usd);
+    if (avgBuy !== undefined) trader.averageBuyPriceUsd = avgBuy;
+    const buyUsd = toOptionalFiniteNumber(raw.total_buy_usd);
+    if (buyUsd !== undefined) trader.totalBuyUsd = buyUsd;
+    const sellUsd = toOptionalFiniteNumber(raw.total_sell_usd);
+    if (sellUsd !== undefined) trader.totalSellUsd = sellUsd;
+    const explorerUrl = optionalTrimmed(raw.explorer_url);
+    if (explorerUrl) trader.explorerUrl = explorerUrl;
+    traders.push(trader);
+  }
+  return traders;
+}
+
+async function fetchHolderDataJson<T>(
+  path: string,
+  options: CoinGeckoClientOptions,
+): Promise<T> {
+  const env = getEnv(process.env);
+  const apiKey = options.apiKey ?? env.COINGECKO_API_KEY;
+  const baseUrl = (
+    options.baseUrl ??
+    process.env.COINGECKO_API_BASE_URL ??
+    DEFAULT_COINGECKO_BASE_URL
+  ).replace(/\/$/, '');
+  const timeoutMs = options.timeoutMs ?? DEFAULT_COINGECKO_TIMEOUT_MS;
+  const fetchImpl = options.fetchFn ?? fetch;
+
+  if (!apiKey) {
+    throw new CoinGeckoHolderDataError('UPSTREAM_ERROR', 'COINGECKO_API_KEY is not configured.');
+  }
+
+  let response: Response;
+  try {
+    response = await fetchImpl(`${baseUrl}${path}`, {
+      method: 'GET',
+      headers: buildHeaders(apiKey, baseUrl),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+  } catch (error) {
+    throw new CoinGeckoHolderDataError(
+      'UPSTREAM_ERROR',
+      error instanceof Error ? error.message : 'CoinGecko request failed.',
+    );
+  }
+
+  if (response.status === 401 || response.status === 403) {
+    throw new CoinGeckoHolderDataError(
+      'PLAN_UNAVAILABLE',
+      'Holder data requires a CoinGecko Analyst plan or above.',
+      response.status,
+    );
+  }
+  if (!response.ok) {
+    throw new CoinGeckoHolderDataError(
+      'UPSTREAM_ERROR',
+      `CoinGecko responded with HTTP ${response.status}.`,
+      response.status,
+    );
+  }
+
+  try {
+    return (await response.json()) as T;
+  } catch {
+    throw new CoinGeckoHolderDataError('UPSTREAM_ERROR', 'Invalid CoinGecko JSON payload.');
+  }
+}
+
+export async function fetchTokenTopHolders(
+  mint: string,
+  options: CoinGeckoClientOptions = {},
+): Promise<TopHoldersResult> {
+  const payload = await fetchHolderDataJson<RawHoldersPayload>(
+    `/onchain/networks/solana/tokens/${encodeURIComponent(mint)}/top_holders?holders=40&include_pnl_details=true`,
+    options,
+  );
+  return parseTopHoldersPayload(payload);
+}
+
+export async function fetchTokenTopTraders(
+  mint: string,
+  options: CoinGeckoClientOptions = {},
+): Promise<CoinGeckoTopTrader[]> {
+  let payload: RawTradersPayload;
+  try {
+    payload = await fetchHolderDataJson<RawTradersPayload>(
+      `/onchain/networks/solana/tokens/${encodeURIComponent(mint)}/top_traders?traders=50&sort=token_balance_desc`,
+      options,
+    );
+  } catch (error) {
+    // Large / older tokens can return 404 (no trader index) — treat as no traders.
+    if (error instanceof CoinGeckoHolderDataError && error.status === 404) {
+      return [];
+    }
+    throw error;
+  }
+  return parseTopTradersPayload(payload);
+}

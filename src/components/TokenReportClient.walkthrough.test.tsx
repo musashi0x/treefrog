@@ -3,14 +3,23 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import type { ComponentType } from 'react';
 import { WalletContext, type WalletContextState } from '@solana/wallet-adapter-react';
 import { WalletModalContext } from '@solana/wallet-adapter-react-ui';
-import { DEMO_MINT_ADDRESSES, getDemoTokenGuardReport } from '@/lib/demo-wallets';
+import {
+  DEMO_MINT_ADDRESSES,
+  getDemoDumpPressure,
+  getDemoTokenGuardReport,
+} from '@/lib/demo-wallets';
+import type { DumpPressureResponse, TokenGuardReportResponse } from '@/lib/types';
 import { Toaster } from '@/components/ui/Toaster';
 
 const routerReplace = mock(() => {});
 const routerPush = mock(() => {});
 const ORIGINAL_FETCH = globalThis.fetch;
 
-let TokenReportClient: ComponentType<{ mint: string; initialPositionUsd: number }>;
+let TokenReportClient: ComponentType<{
+  mint: string;
+  initialPositionUsd: number;
+  dumpRetryDelayMs?: number;
+}>;
 
 beforeAll(async () => {
   const realNav = await import('next/navigation');
@@ -55,23 +64,73 @@ const WALLET_CONTEXT: WalletContextState = {
   signIn: undefined,
 };
 
-function renderReport(mint: string, buyUsd = 1000) {
-  const report = getDemoTokenGuardReport(mint, buyUsd);
-  globalThis.fetch = (async () =>
-    new Response(JSON.stringify(report), {
+function renderReport(
+  mint: string,
+  buyUsd = 1000,
+  overrides?: {
+    report?: TokenGuardReportResponse;
+    dumpPressure?:
+      | DumpPressureResponse
+      | ((sizeUsd: number, callIndex: number) => DumpPressureResponse);
+    dumpRetryDelayMs?: number;
+  },
+) {
+  const report = overrides?.report ?? getDemoTokenGuardReport(mint, buyUsd)!;
+  const seenUrls: string[] = [];
+  let dumpCallCount = 0;
+
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = typeof input === 'string' ? input : input.toString();
+    seenUrls.push(url);
+    if (url.startsWith('/api/guard/dump-pressure')) {
+      dumpCallCount += 1;
+      const parsed = new URL(url, 'http://localhost');
+      const sizeUsd = Number(parsed.searchParams.get('size') ?? buyUsd);
+      const dpPayload =
+        typeof overrides?.dumpPressure === 'function'
+          ? overrides.dumpPressure(sizeUsd, dumpCallCount)
+          : (overrides?.dumpPressure ?? getDemoDumpPressure(mint, sizeUsd)!);
+      return new Response(JSON.stringify(dpPayload), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      });
+    }
+
+    let reqBuyUsd = buyUsd;
+    if (init?.body && typeof init.body === 'string') {
+      try {
+        const body = JSON.parse(init.body) as { buyUsd?: number };
+        if (typeof body.buyUsd === 'number') {
+          reqBuyUsd = body.buyUsd;
+        }
+      } catch {
+        // Ignore parse failures
+      }
+    }
+    const reportPayload =
+      overrides?.report && reqBuyUsd === buyUsd
+        ? overrides.report
+        : getDemoTokenGuardReport(mint, reqBuyUsd)!;
+    return new Response(JSON.stringify(reportPayload), {
       status: 200,
       headers: { 'Content-Type': 'application/json' },
-    })) as unknown as typeof fetch;
+    });
+  }) as unknown as typeof fetch;
+
   render(
     <WalletContext.Provider value={WALLET_CONTEXT}>
       <WalletModalContext.Provider value={{ visible: false, setVisible: () => {} }}>
         <Toaster>
-          <TokenReportClient mint={mint} initialPositionUsd={buyUsd} />
+          <TokenReportClient
+            mint={mint}
+            initialPositionUsd={buyUsd}
+            dumpRetryDelayMs={overrides?.dumpRetryDelayMs}
+          />
         </Toaster>
       </WalletModalContext.Provider>
     </WalletContext.Provider>,
   );
-  return report!;
+  return { report, seenUrls, getDumpCallCount: () => dumpCallCount };
 }
 
 describe('TokenReportClient calculation walkthrough', () => {
@@ -111,7 +170,7 @@ describe('TokenReportClient calculation walkthrough', () => {
   }, 15_000);
 
   it('"How?" opens the Max Safe Buy walkthrough while badges still set the buy size', async () => {
-    const report = renderReport(DEMO_MINT_ADDRESSES.LIQFROG);
+    const { report } = renderReport(DEMO_MINT_ADDRESSES.LIQFROG);
     expect(report.maxSafeBuy.at5Pct.maxBuyUsd).toBeGreaterThan(0);
     const badge = await screen.findByTestId('max-safe-buy-5pct');
     fireEvent.click(badge);
@@ -125,7 +184,7 @@ describe('TokenReportClient calculation walkthrough', () => {
   }, 15_000);
 
   it('a security signal card opens the risk walkthrough focused on that signal', async () => {
-    const report = renderReport(DEMO_MINT_ADDRESSES.RUGPEPE);
+    const { report } = renderReport(DEMO_MINT_ADDRESSES.RUGPEPE);
     const firstFactor = report.riskAssessment!.factors[0];
     fireEvent.click(await screen.findByTestId(`risk-trigger-${firstFactor.id}`));
     const sheet = await screen.findByTestId('calc-walkthrough-sheet');
@@ -140,7 +199,7 @@ describe('TokenReportClient calculation walkthrough', () => {
   }, 15_000);
 
   it('the risk badge opens the walkthrough focused on the final score step', async () => {
-    const report = renderReport(DEMO_MINT_ADDRESSES.RUGPEPE);
+    const { report } = renderReport(DEMO_MINT_ADDRESSES.RUGPEPE);
     fireEvent.click(await screen.findByTestId('risk-trigger-score'));
     const sheet = await screen.findByTestId('calc-walkthrough-sheet');
     const cap = await within(sheet).findByTestId('walkthrough-step-risk-score-cap');
@@ -155,5 +214,84 @@ describe('TokenReportClient calculation walkthrough', () => {
     const act = await within(sheet).findByTestId('walkthrough-step-risk-pool-activity');
     await waitFor(() => expect(act.getAttribute('data-focus')).toBe('true'));
     expect(within(act).getByTestId('step-not-scored')).toBeTruthy();
+  }, 15_000);
+
+  it('escalates a SAFE verdict when Top-5 dump pressure is >= 50%', async () => {
+    const baseReport = getDemoTokenGuardReport(DEMO_MINT_ADDRESSES.LIQFROG, 1000)!;
+    const drainDump = getDemoDumpPressure(DEMO_MINT_ADDRESSES.RUGPEPE, 2500)!;
+    const heavyDump: DumpPressureResponse = {
+      ...drainDump,
+      mint: DEMO_MINT_ADDRESSES.LIQFROG,
+      buyUsd: 1000,
+    };
+
+    renderReport(DEMO_MINT_ADDRESSES.LIQFROG, 1000, {
+      report: baseReport,
+      dumpPressure: heavyDump,
+    });
+
+    const badge = await screen.findByTestId('trap-verdict-badge');
+    await waitFor(() => {
+      expect(badge.getAttribute('data-escalated')).toBe('true');
+      expect(badge.textContent).toContain('Caution');
+    });
+    expect(screen.getByTestId('verdict-reason-banner').textContent).toContain(
+      'top 5 holders sell first',
+    );
+  }, 15_000);
+
+  it('opens the dump-pressure walkthrough from HolderDumpPressurePanel', async () => {
+    renderReport(DEMO_MINT_ADDRESSES.RUGPEPE, 2500);
+    const trigger = await screen.findByTestId('dump-pressure-walkthrough');
+    fireEvent.click(trigger);
+
+    const sheet = await screen.findByTestId('calc-walkthrough-sheet');
+    expect(sheet.getAttribute('data-variant')).toBe('dump-pressure');
+    expect(within(sheet).getByText('Holder Dump Pressure (Top 5)')).toBeTruthy();
+    await waitFor(() => {
+      expect(within(sheet).getByTestId('walkthrough-step-dump-cohort')).toBeTruthy();
+      expect(within(sheet).getByTestId('walkthrough-step-dump-escalation')).toBeTruthy();
+    });
+  }, 15_000);
+
+  it('refetches dump pressure when buy size changes', async () => {
+    const { seenUrls } = renderReport(DEMO_MINT_ADDRESSES.LIQFROG, 1000);
+    await screen.findByTestId('holder-dump-pressure-panel');
+
+    expect(
+      seenUrls.some((u) => u.includes('/api/guard/dump-pressure') && u.includes('size=1000')),
+    ).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: '$5,000' }));
+    await waitFor(() => {
+      expect(
+        seenUrls.some((u) => u.includes('/api/guard/dump-pressure') && u.includes('size=5000')),
+      ).toBe(true);
+    });
+  }, 15_000);
+
+  it('retries once on UPSTREAM_ERROR before settling to ready', async () => {
+    const valid = getDemoDumpPressure(DEMO_MINT_ADDRESSES.RUGPEPE, 2500)!;
+    const { getDumpCallCount } = renderReport(DEMO_MINT_ADDRESSES.RUGPEPE, 2500, {
+      dumpRetryDelayMs: 10,
+      dumpPressure: (_size, callIdx) =>
+        callIdx === 1
+          ? {
+              mint: DEMO_MINT_ADDRESSES.RUGPEPE,
+              buyUsd: 2500,
+              available: false,
+              unavailableReason: 'UPSTREAM_ERROR',
+              unavailableMessage: 'Holder or quote data is temporarily unavailable.',
+              scenarios: [],
+              holders: [],
+              scannedAt: new Date().toISOString(),
+              dataSource: 'live',
+              cacheHit: false,
+            }
+          : valid,
+    });
+
+    await screen.findByTestId('holder-dump-pressure-panel');
+    expect(getDumpCallCount()).toBe(2);
   }, 15_000);
 });

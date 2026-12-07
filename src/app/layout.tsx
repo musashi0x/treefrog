@@ -4,6 +4,7 @@ import { Inter, JetBrains_Mono, Space_Grotesk } from 'next/font/google';
 import { AppProviders } from '@/components/AppProviders';
 import { WalletProviders } from '@/components/WalletProviders';
 import { DEFAULT_APP_URL } from '@/lib/env';
+import { DEFAULT_THEME, THEME_INIT_SCRIPT } from '@/lib/theme';
 import './globals.css';
 
 const spaceGrotesk = Space_Grotesk({
@@ -42,8 +43,11 @@ const APP_DESCRIPTION =
   'Check before you ape. Simulate chained Buy → Sell round-trip cost, calculate Max Safe Buy, stress-test LP drains, and execute Safe-Sized Buys non-custodially on Solana.';
 
 export const viewport: Viewport = {
-  themeColor: '#050907',
-  colorScheme: 'dark',
+  themeColor: [
+    { media: '(prefers-color-scheme: dark)', color: '#040806' },
+    { media: '(prefers-color-scheme: light)', color: '#f3f7f4' },
+  ],
+  colorScheme: 'dark light',
 };
 
 export const metadata: Metadata = {
@@ -93,8 +97,13 @@ export default function RootLayout({
   return (
     <html
       lang="en"
+      data-theme={DEFAULT_THEME}
+      suppressHydrationWarning
       className={`dark ${spaceGrotesk.variable} ${inter.variable} ${jetbrainsMono.variable}`}
     >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
       <body className="min-h-screen bg-bg font-sans text-fg antialiased selection:bg-accent/25 selection:text-fg">
         <WalletProviders>
           <AppProviders>{children}</AppProviders>

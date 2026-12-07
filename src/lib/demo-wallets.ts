@@ -1,4 +1,13 @@
 import { getEnv } from './env';
+import type { CoinGeckoTopHolder, CoinGeckoTopTrader } from './coingecko';
+import {
+  SOLANA_INCINERATOR_ADDRESS,
+  buildDumpCohorts,
+  buildDumpPressureResponse,
+  buildUnavailableDumpPressure,
+  excludeNonDumpingHolders,
+  syntheticAmmDumpQuote,
+} from './dump-pressure-math';
 import {
   aggregatePortfolioExitValue,
   buildCurveSampleSizes,
@@ -39,6 +48,7 @@ import {
   type DiscoveredSolanaPool,
   type DiscoveryPoolKind,
   type DrainRadarResponse,
+  type DumpPressureResponse,
   type GuardDemoScenario,
   type GuardDemoScenarioId,
   type LiquidityRemoveEvent,
@@ -1867,4 +1877,135 @@ export function getDemoTokenGuardReport(
           }),
     },
   };
+}
+
+// ----------------------------------------------------------------------------
+// Holder Dump Pressure — Deterministic Demo Fixtures (4 Curated Scenarios)
+// ----------------------------------------------------------------------------
+
+/**
+ * Cohort dump value multipliers (× USD-side pool depth) per scenario, solved so
+ * that at the scenario's default buy size the projected exit drops are:
+ *   Safe Liquid Entry   — Top1 ≈ 4%,  Top5 ≈ 12%, Top10 ≈ 18%, In-Profit ≈ 8%
+ *   High Round-Trip     — Top1 ≈ 15%, Top5 ≈ 38%, Top10 ≈ 52%, In-Profit ≈ 30%
+ *   Active LP Drain     — Top1 ≈ 40%, Top5 ≈ 68%, Top10 ≈ 80%, In-Profit ≈ 60%
+ */
+const DEMO_DUMP_MULTIPLIERS: Partial<
+  Record<GuardDemoScenarioId, { top1: number; top5: number; top10: number; inProfit: number; tag: string }>
+> = {
+  'safe-liquid-entry': { top1: 0.0206, top5: 0.0661, top10: 0.1044, inProfit: 0.0426, tag: 'SAFE' },
+  'high-round-trip-trap': { top1: 0.0991, top5: 0.3169, top10: 0.5211, inProfit: 0.229, tag: 'HRTT' },
+  'active-lp-drain': { top1: 0.3604, top5: 0.9564, top10: 1.5448, inProfit: 0.7226, tag: 'LPDR' },
+};
+
+const DEMO_HOLDER_INDEX = 'ABCDEFGHJK';
+
+function demoAddress(tag: string, kind: string, index: number): string {
+  const base = `${tag}${kind}${DEMO_HOLDER_INDEX[index] ?? 'Z'}`;
+  return base.padEnd(44, '1');
+}
+
+export function getDemoDumpPressure(
+  mint: string,
+  buyUsd: number,
+): DumpPressureResponse | undefined {
+  const scenario = getGuardDemoScenario(mint);
+  if (!scenario) return undefined;
+  const report = getDemoTokenGuardReport(scenario.mint, buyUsd);
+  if (!report) return undefined;
+  const nowIso = new Date().toISOString();
+
+  const multipliers = DEMO_DUMP_MULTIPLIERS[scenario.id];
+  if (!multipliers) {
+    return buildUnavailableDumpPressure({
+      mint: scenario.mint,
+      buyUsd,
+      reason: 'BASELINE_UNSELLABLE',
+      dataSource: 'demo_fallback',
+      baselineVerdict: report.verdict,
+      nowIso,
+    });
+  }
+
+  // Holder set is size-independent: anchor it on the scenario's default report.
+  const anchor = getDemoTokenGuardReport(scenario.mint, scenario.defaultBuyUsd) ?? report;
+  const p0 = anchor.token.spotPriceUsd;
+  const reserve = anchor.primaryPool?.reserveInUsd ?? 0;
+  const poolAddress = anchor.primaryPool?.poolAddress ?? demoAddress(multipliers.tag, 'Poo', 0);
+  const y = reserve / 2;
+  const tokensFor = (mult: number) => (mult * y) / p0;
+  const poolTokens = y / p0;
+  const totalSupply = poolTokens / 0.12; // LP vault holds ~12% of supply
+  const pct = (amount: number) => roundTo((amount / totalSupply) * 100, 4);
+
+  const top1 = tokensFor(multipliers.top1);
+  const each2to5 = (tokensFor(multipliers.top5) - top1) / 4;
+  const each6to10 = (tokensFor(multipliers.top10) - tokensFor(multipliers.top5)) / 5;
+
+  const holders: CoinGeckoTopHolder[] = [
+    { rank: 1, address: poolAddress, label: 'LP', amountUi: poolTokens, supplyPct: pct(poolTokens) },
+    {
+      rank: 2,
+      address: SOLANA_INCINERATOR_ADDRESS,
+      amountUi: top1 * 1.5,
+      supplyPct: pct(top1 * 1.5),
+    },
+  ];
+  const whaleAmounts = [top1, ...Array(4).fill(each2to5), ...Array(5).fill(each6to10)] as number[];
+  whaleAmounts.forEach((amountUi, i) => {
+    // Holders #2 and #4 among whales are in profit; the top whale is underwater.
+    const inProfit = i === 1 || i === 3;
+    const unrealizedPnlUsd = inProfit
+      ? roundTo(amountUi * p0 * 0.8, 2)
+      : i === 0
+        ? roundTo(-amountUi * p0 * 0.35, 2)
+        : i % 2 === 0
+          ? roundTo(-amountUi * p0 * 0.1, 2)
+          : undefined;
+    holders.push({
+      rank: i + 3,
+      address: demoAddress(multipliers.tag, 'Hodr', i),
+      amountUi: roundTo(amountUi, 6),
+      supplyPct: pct(amountUi),
+      valueUsd: roundTo(amountUi * p0, 2),
+      ...(unrealizedPnlUsd !== undefined ? { unrealizedPnlUsd } : {}),
+      explorerUrl: `https://solscan.io/account/${demoAddress(multipliers.tag, 'Hodr', i)}`,
+    });
+  });
+
+  // Trader-only in-profit wallets fill the In-Profit cohort to its target size.
+  const inProfitFromHolders = whaleAmounts[1] + whaleAmounts[3];
+  const traderEach = Math.max(0, tokensFor(multipliers.inProfit) - inProfitFromHolders) / 3;
+  const traders: CoinGeckoTopTrader[] = [0, 1, 2].map((i) => ({
+    address: demoAddress(multipliers.tag, 'Trdr', i),
+    tokenBalanceUi: roundTo(traderEach, 6),
+    unrealizedPnlUsd: roundTo(traderEach * p0 * (3 - i), 2),
+    explorerUrl: `https://solscan.io/account/${demoAddress(multipliers.tag, 'Trdr', i)}`,
+  }));
+
+  const merged = excludeNonDumpingHolders({
+    holders,
+    traders,
+    poolAddresses: new Set([poolAddress]),
+  });
+  const quotes = buildDumpCohorts(merged).map((cohort) =>
+    syntheticAmmDumpQuote({
+      cohort,
+      spotPriceUsd: p0,
+      primaryPoolReserveUsd: reserve,
+      decimals: anchor.token.decimals,
+    }),
+  );
+
+  return buildDumpPressureResponse({
+    mint: scenario.mint,
+    buyUsd,
+    report,
+    holders: merged,
+    quotes,
+    holdersUpdatedAt: nowIso,
+    dataSource: 'demo_fallback',
+    cacheHit: false,
+    nowIso,
+  });
 }

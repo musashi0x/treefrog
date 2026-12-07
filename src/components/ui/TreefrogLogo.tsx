@@ -49,9 +49,9 @@ export function TreefrogLogo({
           y2="52"
           gradientUnits="userSpaceOnUse"
         >
-          <stop offset="0%" stopColor="#82f575" />
-          <stop offset="55%" stopColor="#65e858" />
-          <stop offset="100%" stopColor="#2dd4bf" />
+          <stop offset="0%" stopColor="color-mix(in srgb, var(--color-accent) 72%, white)" />
+          <stop offset="55%" stopColor="var(--color-accent)" />
+          <stop offset="100%" stopColor="var(--color-gain)" />
         </linearGradient>
         <linearGradient
           id={radarGradId}
@@ -61,9 +61,9 @@ export function TreefrogLogo({
           y2="16"
           gradientUnits="userSpaceOnUse"
         >
-          <stop offset="0%" stopColor="#2dd4bf" stopOpacity="0.45" />
-          <stop offset="50%" stopColor="#65e858" stopOpacity="0.95" />
-          <stop offset="100%" stopColor="#2dd4bf" stopOpacity="0.45" />
+          <stop offset="0%" stopColor="var(--color-gain)" stopOpacity="0.45" />
+          <stop offset="50%" stopColor="var(--color-accent)" stopOpacity="0.95" />
+          <stop offset="100%" stopColor="var(--color-gain)" stopOpacity="0.45" />
         </linearGradient>
       </defs>
 
@@ -74,7 +74,7 @@ export function TreefrogLogo({
           cy="56.5"
           rx="14"
           ry="2.6"
-          fill="#65e858"
+          fill="var(--color-accent)"
           fillOpacity="0.28"
           className={isScan ? 'treefrog-shadow-pulse' : undefined}
         />
@@ -109,32 +109,32 @@ export function TreefrogLogo({
         />
         {/* Left bioluminescent eye */}
         <g className={eyeGroupClass}>
-          <circle cx="19.5" cy="27.5" r="4.2" fill="#050907" />
+          <circle cx="19.5" cy="27.5" r="4.2" fill="#040806" />
           <circle
             cx="20.7"
             cy="26.3"
             r="1.4"
-            fill="#edf4ef"
+            fill="#eef6f0"
             className={pupilClass}
           />
         </g>
         {/* Right bioluminescent eye */}
         <g className={eyeGroupClass}>
-          <circle cx="44.5" cy="27.5" r="4.2" fill="#050907" />
+          <circle cx="44.5" cy="27.5" r="4.2" fill="#040806" />
           <circle
             cx="45.7"
             cy="26.3"
             r="1.4"
-            fill="#edf4ef"
+            fill="#eef6f0"
             className={pupilClass}
           />
         </g>
         {/* Minimalist mouth & nostrils */}
-        <circle cx="29" cy="36" r="1.2" fill="#050907" />
-        <circle cx="35" cy="36" r="1.2" fill="#050907" />
+        <circle cx="29" cy="36" r="1.2" fill="#040806" />
+        <circle cx="35" cy="36" r="1.2" fill="#040806" />
         <path
           d="M23 41.5C26.2 44.2 37.8 44.2 41 41.5"
-          stroke="#050907"
+          stroke="#040806"
           strokeWidth="2.8"
           strokeLinecap="round"
         />

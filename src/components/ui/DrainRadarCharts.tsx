@@ -139,7 +139,7 @@ export function OhlcvSparkline({ candles }: { candles: OhlcvCandle[] }) {
   return (
     <div
       data-testid="drain-ohlcv-sparkline"
-      className="flex min-h-[164px] flex-col justify-between rounded-lg border border-border bg-bg/85 p-3.5 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.03)]"
+      className="flex min-h-[164px] flex-col justify-between rounded-lg border border-border bg-bg/85 p-3.5 shadow-[inset_0_1px_0_0_var(--hud-specular)]"
     >
       <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
         <div className="flex items-center gap-1.5">
@@ -423,7 +423,7 @@ export function LiquidityEventTimeline({
   return (
     <div
       data-testid="drain-event-timeline"
-      className="flex min-h-[164px] flex-col justify-between rounded-lg border border-border bg-bg/85 p-3.5 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.03)]"
+      className="flex min-h-[164px] flex-col justify-between rounded-lg border border-border bg-bg/85 p-3.5 shadow-[inset_0_1px_0_0_var(--hud-specular)]"
     >
       <div>
         <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">

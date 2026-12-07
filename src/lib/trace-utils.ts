@@ -94,12 +94,37 @@ export function isTokenDrained(
   );
 }
 
-function isTokenTrappedSafe(token: TokenExitBreakdown): boolean {
+export function isTokenTrapped(token: TokenExitBreakdown): boolean {
   return (
     token.status === 'ILLIQUID_TRAPPED' ||
     !token.routeFound ||
     token.priceImpactPct > TRAPPED_PRICE_IMPACT_THRESHOLD
   );
+}
+
+const isTokenTrappedSafe = isTokenTrapped;
+
+export function formatPct(pct: number, decimals = 1): string {
+  if (!Number.isFinite(pct) || Number.isNaN(pct) || Math.abs(pct) < 0.05) {
+    return '0%';
+  }
+  return `${pct.toFixed(decimals)}%`;
+}
+
+export function formatRelativeTime(isoTimestamp: string, nowMs = Date.now()): string {
+  const parsed = Date.parse(isoTimestamp);
+  if (!Number.isFinite(parsed)) {
+    return 'just now';
+  }
+  const diffSec = Math.max(0, Math.floor((nowMs - parsed) / 1000));
+  if (diffSec < 5) return 'just now';
+  if (diffSec < 60) return `${diffSec}s ago`;
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin}m ago`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `${diffHr}h ago`;
+  const diffDay = Math.floor(diffHr / 24);
+  return `${diffDay}d ago`;
 }
 
 function formatCompactUsdInline(amount: number): string {
@@ -146,6 +171,8 @@ export function formatUsdValue(amount: number): string {
   }).format(abs);
   return `${sign}${formattedSmall}`;
 }
+
+export const formatUsd = formatUsdValue;
 
 export function formatCompactUsd(amount: number): string {
   if (!Number.isFinite(amount) || Number.isNaN(amount)) {
@@ -203,6 +230,8 @@ export function formatTokenBalance(amount: number): string {
     maximumFractionDigits: 6,
   }).format(amount);
 }
+
+export const formatTokenAmount = formatTokenBalance;
 
 export function formatSpotPrice(price: number): string {
   if (!Number.isFinite(price) || price <= 0) return '$0.00';
@@ -359,7 +388,7 @@ export function computePortfolioInsights(
       gradeLabel = 'Severe Exit Trap';
     } else if (haircutPct >= 35) {
       grade = 'D';
-      gradeLabel = 'Heavy Liquidity Haircut';
+      gradeLabel = 'Heavy Round-Trip Impact';
     } else if (haircutPct >= 15 || drainedCount > 0) {
       grade = 'C';
       gradeLabel = 'Moderate Exit Friction';

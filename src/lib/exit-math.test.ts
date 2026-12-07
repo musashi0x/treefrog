@@ -2,25 +2,39 @@ import { describe, expect, it } from 'bun:test';
 import {
   aggregatePortfolioExitValue,
   assessPriceCollapse,
+  buildCurveSampleSizes,
+  buildSmartSplitEntryPlan,
   buildSmartSplitResponse,
+  classifyTrapVerdict,
   computeAmmImpactCurvePoints,
+  computeCombinedBagImpact,
   computeExitRiskAssessment,
   computeFractionRawAmount,
   computeLiquidityHaircutPct,
+  computeLpDrainStressScenario,
+  computeLpDrainStressSummary,
+  computeMaxSafeBuyThresholds,
   computeOhlcvRiskParams,
   computePaperValueUsd,
+  computeRoundTripQuotePoint,
   computeSmartSplitIntervalMinutes,
   computeSplitChunkRawAmount,
+  interpolateMaxSafeBuyUsd,
   isTrappedExit,
   sortTokensByLossDesc,
   toPoolDrainSummary,
   usdToRawBalance,
   valuateTokenExit,
 } from './exit-math';
+import {
+  GUARD_DEMO_SCENARIOS,
+  getDemoTokenGuardReport,
+  getGuardDemoScenario,
+} from './demo-wallets';
 import { SOL_MINT, USDC_MINT, type TokenExitBreakdown } from './types';
 
 describe('exit-math core formulas', () => {
-  it('computes Paper Value_i = Balance_i * Spot Price USD_i and handles non-positive values', () => {
+  it('computes spot valuation = Balance_i * Spot Price USD_i and handles non-positive values', () => {
     expect(computePaperValueUsd(1000, 0.25)).toBe(250);
     expect(computePaperValueUsd(0, 10)).toBe(0);
     expect(computePaperValueUsd(100, 0)).toBe(0);
@@ -28,7 +42,7 @@ describe('exit-math core formulas', () => {
     expect(computePaperValueUsd(Number.NaN, 10)).toBe(0);
   });
 
-  it('guards Liquidity Haircut (%) against Paper Value === 0 without NaN or Infinity', () => {
+  it('guards slippage pct against zero spot valuation without NaN or Infinity', () => {
     expect(computeLiquidityHaircutPct(0, 0)).toBe(0);
     expect(computeLiquidityHaircutPct(0, 50)).toBe(0);
     expect(computeLiquidityHaircutPct(12400, 4100)).toBe(66.9);
@@ -92,7 +106,7 @@ describe('exit-math core formulas', () => {
     expect(solWithQuote.status).toBe('LIQUID');
   });
 
-  it('overrides Real Exit Value to $0 and ILLIQUID_TRAPPED for NO_ROUTE and priceImpactPct > 0.95, keeping 0.95 valid', () => {
+  it('overrides executable proceeds to $0 and ILLIQUID_TRAPPED for NO_ROUTE and priceImpactPct > 0.95, keeping 0.95 valid', () => {
     expect(isTrappedExit(false, 0)).toBe(true);
     expect(isTrappedExit(true, 0.9501)).toBe(true);
     expect(isTrappedExit(true, 0.95)).toBe(false);
@@ -747,5 +761,316 @@ describe('exit-math Smart Split formulas', () => {
       ],
     });
     expect(gapped.hourlyVolatility).toBeCloseTo(0.1, 4);
+  });
+});
+
+describe('Treefrog Guard — round-trip, Max Safe Buy, LP Drain Stress Test, and demo scenarios', () => {
+  it('computes liquid round-trip quote points and flags unsellable/honeypot traps', () => {
+    const liquid = computeRoundTripQuotePoint({
+      buyUsd: 1000,
+      buyRouteAvailable: true,
+      sellRouteAvailable: true,
+      tokenOutRaw: '6600000000',
+      tokenOutUi: 6600,
+      entryImpactFraction: 0.004,
+      exitImpactFraction: 0.005,
+      sellProceedsUsd: 988.5,
+      quoteAsset: 'USDC',
+    });
+
+    expect(liquid.trapped).toBe(false);
+    expect(liquid.entryImpactPct).toBe(0.4);
+    expect(liquid.exitImpactPct).toBe(0.5);
+    expect(liquid.roundTripProceedsUsd).toBe(988.5);
+    expect(liquid.roundTripLossUsd).toBe(11.5);
+    expect(liquid.roundTripLossPct).toBe(1.15);
+
+    // Honeypot: buy route succeeds, sell route fails
+    const honeypot = computeRoundTripQuotePoint({
+      buyUsd: 1000,
+      buyRouteAvailable: true,
+      sellRouteAvailable: false,
+      tokenOutRaw: '50000000',
+      tokenOutUi: 50,
+      entryImpactFraction: 0.02,
+      exitImpactFraction: 1,
+      sellProceedsUsd: 0,
+    });
+
+    expect(honeypot.trapped).toBe(true);
+    expect(honeypot.roundTripProceedsUsd).toBe(0);
+    expect(honeypot.roundTripLossUsd).toBe(1000);
+    expect(honeypot.roundTripLossPct).toBe(100);
+    expect(honeypot.sellRouteAvailable).toBe(false);
+
+    // >95% sell-back impact also triggers trapped
+    const extremeExit = computeRoundTripQuotePoint({
+      buyUsd: 500,
+      buyRouteAvailable: true,
+      sellRouteAvailable: true,
+      tokenOutRaw: '10000000',
+      tokenOutUi: 10,
+      entryImpactFraction: 0.1,
+      exitImpactFraction: 0.96,
+      sellProceedsUsd: 18,
+    });
+    expect(extremeExit.trapped).toBe(true);
+    expect(extremeExit.roundTripProceedsUsd).toBe(0);
+    expect(extremeExit.roundTripLossPct).toBe(100);
+  });
+
+  it('builds 5-point sorted curve sample sizes including custom buyUsd', () => {
+    expect(buildCurveSampleSizes(1000)).toEqual([250, 1000, 2500, 10000, 25000]);
+    const custom = buildCurveSampleSizes(5000);
+    expect(custom).toHaveLength(5);
+    expect(custom).toContain(5000);
+    expect([...custom].sort((a, b) => a - b)).toEqual(custom);
+  });
+
+  it('interpolates Max Safe Buy (2%, 5%, 10%) via piecewise-linear interpolation and clamps edges', () => {
+    const mkPoint = (buyUsd: number, roundTripLossPct: number, trapped = false) =>
+      computeRoundTripQuotePoint({
+        buyUsd,
+        buyRouteAvailable: true,
+        sellRouteAvailable: !trapped,
+        tokenOutRaw: '1000000',
+        tokenOutUi: 1,
+        entryImpactFraction: roundTripLossPct / 200,
+        exitImpactFraction: roundTripLossPct / 200,
+        sellProceedsUsd: trapped ? 0 : buyUsd * (1 - roundTripLossPct / 100),
+      });
+
+    // Piecewise-linear curve:
+    // $250 -> 1%, $1000 -> 4%, $2000 -> 9%, $10000 -> 25%
+    const curve = [
+      mkPoint(250, 1),
+      mkPoint(1000, 4),
+      mkPoint(2000, 9),
+      mkPoint(10000, 25),
+    ];
+
+    const thresholds = computeMaxSafeBuyThresholds(curve);
+    // 2% lies 1/3 between $250 (1%) and $1000 (4%) -> $250 + 250 = $500
+    expect(thresholds.at2Pct.maxBuyUsd).toBe(500);
+    expect(thresholds.at2Pct.exceedsSampledMax).toBe(false);
+    // 5% lies 1/5 between $1000 (4%) and $2000 (9%) -> $1000 + 200 = $1200
+    expect(thresholds.at5Pct.maxBuyUsd).toBe(1200);
+    expect(thresholds.recommendedMaxBuyUsd).toBe(1200);
+    // 10% lies 1/16 between $2000 (9%) and $10000 (25%) -> $2000 + 500 = $2500
+    expect(thresholds.at10Pct.maxBuyUsd).toBe(2500);
+
+    // All trapped -> $0 across all tolerances
+    const allTrapped = [mkPoint(250, 100, true), mkPoint(1000, 100, true)];
+    const zeroThresholds = computeMaxSafeBuyThresholds(allTrapped);
+    expect(zeroThresholds.at2Pct.maxBuyUsd).toBe(0);
+    expect(zeroThresholds.at5Pct.maxBuyUsd).toBe(0);
+    expect(zeroThresholds.at10Pct.maxBuyUsd).toBe(0);
+
+    // Super liquid -> exceedsSampledMax = true
+    const deepCurve = [mkPoint(250, 0.2), mkPoint(25000, 1.4)];
+    const deep = interpolateMaxSafeBuyUsd(deepCurve, 5);
+    expect(deep.maxBuyUsd).toBe(25000);
+    expect(deep.exceedsSampledMax).toBe(true);
+
+    // Smallest point already exceeds 2% -> clamps to $0
+    const shallowCurve = [mkPoint(250, 3.5), mkPoint(1000, 12)];
+    expect(interpolateMaxSafeBuyUsd(shallowCurve, 2)).toEqual({
+      maxBuyUsd: 0,
+      exceedsSampledMax: false,
+    });
+  });
+
+  it('classifies TrapVerdict across SAFE, CAUTION, HIGH_RISK, TRAP_UNSELLABLE and upgrades on LP drain', () => {
+    const liquidQuote = computeRoundTripQuotePoint({
+      buyUsd: 1000,
+      buyRouteAvailable: true,
+      sellRouteAvailable: true,
+      tokenOutRaw: '1000000',
+      tokenOutUi: 1,
+      entryImpactFraction: 0.005,
+      exitImpactFraction: 0.005,
+      sellProceedsUsd: 990,
+    });
+
+    expect(classifyTrapVerdict({ quote: liquidQuote }).verdict).toBe('SAFE');
+
+    // Active CRITICAL LP drain upgrades even a low-slippage quote to HIGH_RISK
+    const drainedVerdict = classifyTrapVerdict({
+      quote: liquidQuote,
+      primaryPool: {
+        poolAddress: 'PoolDrainX',
+        dex: 'PumpSwap',
+        reserveInUsd: 12000,
+        volume24hUsd: 5000,
+        isDrained: true,
+        drainSeverity: 'CRITICAL',
+        recentRemoveUsd: 48500,
+        detectionMethod: 'liquidity_events',
+      },
+    });
+    expect(drainedVerdict.verdict).toBe('HIGH_RISK');
+    expect(drainedVerdict.reasons.some((r) => r.includes('48,500'))).toBe(true);
+
+    // Freeze authority upgrades to HIGH_RISK
+    const freezeVerdict = classifyTrapVerdict({
+      quote: liquidQuote,
+      security: {
+        freezeAuthorityActive: true,
+        source: 'coingecko_token_info',
+      },
+    });
+    expect(freezeVerdict.verdict).toBe('HIGH_RISK');
+
+    // Unsellable quote -> TRAP_UNSELLABLE
+    const trapQuote = computeRoundTripQuotePoint({
+      buyUsd: 1000,
+      buyRouteAvailable: true,
+      sellRouteAvailable: false,
+      tokenOutRaw: '1000000',
+      tokenOutUi: 1,
+      entryImpactFraction: 0.02,
+      exitImpactFraction: 1,
+      sellProceedsUsd: 0,
+    });
+    expect(classifyTrapVerdict({ quote: trapQuote }).verdict).toBe(
+      'TRAP_UNSELLABLE',
+    );
+  });
+
+  it('simulates AMM LP Drain Stress Test (0% to 90%) and handles missing reserve data', () => {
+    const quote = computeRoundTripQuotePoint({
+      buyUsd: 5000,
+      buyRouteAvailable: true,
+      sellRouteAvailable: true,
+      tokenOutRaw: '10000000',
+      tokenOutUi: 10,
+      entryImpactFraction: 0.04,
+      exitImpactFraction: 0.05,
+      sellProceedsUsd: 4560,
+    });
+
+    const at0 = computeLpDrainStressScenario({
+      positionUsd: 5000,
+      baselineReserveUsd: 100_000,
+      baselineExitImpactPct: quote.exitImpactPct,
+      baselineProceedsUsd: quote.roundTripProceedsUsd,
+      baselineRoundTripLossPct: quote.roundTripLossPct,
+      drainPct: 0,
+    });
+    expect(at0.postDrainReserveUsd).toBe(100_000);
+    expect(at0.additionalSlippagePct).toBe(0);
+    expect(at0.projectedProceedsUsd).toBe(4560);
+
+    const summary = computeLpDrainStressSummary({
+      positionUsd: 5000,
+      baselineReserveUsd: 40_000,
+      quote,
+    });
+    expect(summary.available).toBe(true);
+    expect(summary.presets.map((p) => p.drainPct)).toEqual([25, 50, 75]);
+    const [p25, p50, p75] = summary.presets;
+    expect(p25.postDrainReserveUsd).toBe(30_000);
+    expect(p50.postDrainReserveUsd).toBe(20_000);
+    expect(p75.postDrainReserveUsd).toBe(10_000);
+    expect(p25.projectedRoundTripLossPct).toBeLessThan(
+      p50.projectedRoundTripLossPct,
+    );
+    expect(p50.projectedRoundTripLossPct).toBeLessThan(
+      p75.projectedRoundTripLossPct,
+    );
+    expect(p75.projectedProceedsUsd).toBeLessThan(p50.projectedProceedsUsd);
+
+    // Missing reserve data -> explicit unavailable state
+    const unavailable = computeLpDrainStressSummary({
+      positionUsd: 5000,
+      baselineReserveUsd: 0,
+      quote,
+    });
+    expect(unavailable.available).toBe(false);
+    expect(unavailable.unavailableReason).toBe(
+      'Pool depth unavailable for stress test',
+    );
+    expect(unavailable.presets).toEqual([]);
+  });
+
+  it('computes CombinedBagImpact and SmartSplitEntryPlan (including trap blocking)', () => {
+    const standalone = computeRoundTripQuotePoint({
+      buyUsd: 3000,
+      buyRouteAvailable: true,
+      sellRouteAvailable: true,
+      tokenOutRaw: '3000000000',
+      tokenOutUi: 3000,
+      entryImpactFraction: 0.04,
+      exitImpactFraction: 0.05,
+      sellProceedsUsd: 2736,
+    });
+
+    const combined = computeCombinedBagImpact({
+      walletAddress: 'WalletCombined11111111111111111111111111111',
+      existingRawBalance: '2000000000',
+      existingUiBalance: 2000,
+      existingValueUsd: 2000,
+      newBuyUsd: 3000,
+      standaloneQuote: standalone,
+      combinedSellRouteAvailable: true,
+      combinedSellProceedsUsd: 4100,
+      combinedExitImpactFraction: 0.18,
+      maxSafeBuy5PctUsd: 3200,
+    });
+
+    expect(combined.combinedPositionUsd).toBe(5000);
+    expect(combined.combinedExitImpactPct).toBe(18);
+    expect(combined.combinedRoundTripLossPct).toBe(18);
+    expect(combined.maxSafeAdditionalBuyUsd).toBe(1200);
+    expect(combined.trapped).toBe(false);
+
+    const blockedPlan = buildSmartSplitEntryPlan({
+      targetBuyUsd: 1000,
+      safeBuyUsd: 0,
+      verdict: 'TRAP_UNSELLABLE',
+      volume24hUsd: 0,
+      curve: [standalone],
+    });
+    expect(blockedPlan.blocked).toBe(true);
+    expect(blockedPlan.blockReason).toContain('Unsellable Trap');
+    expect(blockedPlan.options.every((o) => !o.routeAvailable)).toBe(true);
+  });
+
+  it('builds all 4 curated Treefrog Guard demo scenarios deterministically', () => {
+    expect(GUARD_DEMO_SCENARIOS).toHaveLength(4);
+    expect(GUARD_DEMO_SCENARIOS.map((s) => s.label)).toEqual([
+      'Safe Liquid Entry',
+      'High Round-Trip Trap',
+      'Active LP Drain',
+      'Unsellable / Honeypot',
+    ]);
+
+    for (const scenario of GUARD_DEMO_SCENARIOS) {
+      expect(getGuardDemoScenario(scenario.id)?.mint).toBe(scenario.mint);
+      const report = getDemoTokenGuardReport(
+        scenario.mint,
+        scenario.defaultBuyUsd,
+      );
+      expect(report).not.toBeNull();
+      expect(report?.verdict).toBe(scenario.expectedVerdict);
+      expect(report?.curve).toHaveLength(5);
+      expect(report?.lpDrainStress.available).toBe(true);
+      expect(report?.lpDrainStress.presets).toHaveLength(3);
+    }
+
+    const honeypot = getDemoTokenGuardReport('unsellable-honeypot', 1000);
+    expect(honeypot?.verdict).toBe('TRAP_UNSELLABLE');
+    expect(honeypot?.quote.roundTripLossPct).toBe(100);
+    expect(honeypot?.quote.roundTripProceedsUsd).toBe(0);
+    expect(honeypot?.maxSafeBuy.at5Pct.maxBuyUsd).toBe(0);
+    expect(honeypot?.smartSplitEntry.blocked).toBe(true);
+
+    const withWallet = getDemoTokenGuardReport(
+      'high-round-trip-trap',
+      5000,
+      'DemoWalletAddress1111111111111111111111111',
+    );
+    expect(withWallet?.combinedBag).toBeDefined();
+    expect(withWallet?.combinedBag?.combinedPositionUsd).toBeGreaterThan(5000);
   });
 });

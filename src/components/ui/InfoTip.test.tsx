@@ -5,15 +5,15 @@ import { InfoTip } from './InfoTip';
 
 describe('InfoTip', () => {
   it('shows the term definition and sets aria-describedby when trigger is focused', async () => {
-    render(<InfoTip term="LIQUIDITY_HAIRCUT" />);
+    render(<InfoTip term="ROUND_TRIP_COST" />);
 
     const trigger = screen.getByRole('button', {
-      name: 'About Liquidity Haircut',
+      name: 'About Round-Trip Cost',
     });
     fireEvent.focus(trigger);
 
     await waitFor(() => {
-      const matches = screen.getAllByText(TERM_DEFINITIONS.LIQUIDITY_HAIRCUT);
+      const matches = screen.getAllByText(TERM_DEFINITIONS.ROUND_TRIP_COST);
       expect(matches.length).toBeGreaterThan(0);
     });
 

@@ -81,6 +81,18 @@ pre,
   font-variant-numeric: tabular-nums;
 }
 
+/* Hide native number-input spin buttons so $ prefixes and values never crowd */
+input[type='number'].num::-webkit-outer-spin-button,
+input[type='number'].num::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+input[type='number'].num {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
 .treefrog-canopy-bg {
   background-image:
     radial-gradient(
@@ -169,11 +181,185 @@ pre,
     105deg,
     transparent 25%,
     rgb(147 171 156 / 0.09) 45%,
-    rgb(101 232 88 / 0.07) 52%,
+    rgb(101 232 88 / 0.09) 52%,
     transparent 70%
   );
   background-size: 220% 100%;
   animation: treefrog-shimmer 1.65s ease-in-out infinite;
+}
+
+/* Indeterminate top scanning progress bar */
+@keyframes treefrog-scan-bar {
+  0% {
+    transform: translateX(-100%) scaleX(0.35);
+  }
+  50% {
+    transform: translateX(30%) scaleX(0.6);
+  }
+  100% {
+    transform: translateX(120%) scaleX(0.35);
+  }
+}
+
+.scan-progress-bar {
+  background-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgb(45 212 191 / 0.65) 30%,
+    var(--color-accent) 55%,
+    rgb(45 212 191 / 0.65) 80%,
+    transparent 100%
+  );
+  transform-origin: left center;
+  animation: treefrog-scan-bar 1.35s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+/* Concentric radar pulse ring for Treefrog Guard scan loader */
+@keyframes treefrog-radar-ring {
+  0% {
+    transform: scale(0.85);
+    opacity: 0.7;
+  }
+  100% {
+    transform: scale(1.75);
+    opacity: 0;
+  }
+}
+
+.treefrog-radar-ring {
+  animation: treefrog-radar-ring 1.8s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+/* Treefrog mascot & loader SVG animations */
+@keyframes treefrog-frog-hop {
+  0%,
+  100% {
+    transform: translateY(0) scale(1, 1);
+  }
+  12% {
+    transform: translateY(1.8px) scale(1.06, 0.92);
+  }
+  34% {
+    transform: translateY(-5.5px) scale(0.95, 1.06);
+  }
+  52% {
+    transform: translateY(0.8px) scale(1.04, 0.95);
+  }
+  65% {
+    transform: translateY(0) scale(1, 1);
+  }
+}
+
+@keyframes treefrog-frog-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-3px);
+  }
+}
+
+@keyframes treefrog-shadow-hop {
+  0%,
+  100% {
+    transform: scaleX(1);
+    opacity: 0.45;
+  }
+  12% {
+    transform: scaleX(1.12);
+    opacity: 0.55;
+  }
+  34% {
+    transform: scaleX(0.72);
+    opacity: 0.22;
+  }
+  52% {
+    transform: scaleX(1.06);
+    opacity: 0.5;
+  }
+  65% {
+    transform: scaleX(1);
+    opacity: 0.45;
+  }
+}
+
+@keyframes treefrog-eye-blink {
+  0%,
+  44%,
+  50%,
+  100% {
+    transform: scaleY(1);
+  }
+  47% {
+    transform: scaleY(0.12);
+  }
+}
+
+@keyframes treefrog-eye-scan {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  25% {
+    transform: translateX(-1.3px);
+  }
+  75% {
+    transform: translateX(1.3px);
+  }
+}
+
+@keyframes treefrog-radar-wave {
+  0% {
+    transform: translateY(0) scale(0.96);
+    opacity: 0.85;
+  }
+  100% {
+    transform: translateY(-4.5px) scale(1.12);
+    opacity: 0;
+  }
+}
+
+.treefrog-body-hop {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: treefrog-frog-hop 1.55s cubic-bezier(0.34, 1.2, 0.64, 1) infinite;
+}
+
+.treefrog-body-float {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: treefrog-frog-float 3.2s ease-in-out infinite;
+}
+
+.group:hover .treefrog-body-hover-hop {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: treefrog-frog-hop 0.72s cubic-bezier(0.34, 1.2, 0.64, 1) 1;
+}
+
+.treefrog-shadow-pulse {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: treefrog-shadow-hop 1.55s cubic-bezier(0.34, 1.2, 0.64, 1) infinite;
+}
+
+.treefrog-eye-blink {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: treefrog-eye-blink 4.4s ease-in-out infinite;
+}
+
+.treefrog-pupil-scan {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: treefrog-eye-scan 2.2s ease-in-out infinite;
+}
+
+.treefrog-arc-wave {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: treefrog-radar-wave 1.55s ease-out infinite;
 }
 
 /* Custom canopy range slider utility */
@@ -231,7 +417,16 @@ pre,
     scroll-behavior: auto !important;
   }
 
-  .skeleton-shimmer {
+  .skeleton-shimmer,
+  .scan-progress-bar,
+  .treefrog-radar-ring,
+  .treefrog-body-hop,
+  .treefrog-body-float,
+  .treefrog-body-hover-hop,
+  .treefrog-shadow-pulse,
+  .treefrog-eye-blink,
+  .treefrog-pupil-scan,
+  .treefrog-arc-wave {
     animation: none !important;
   }
 
@@ -240,24 +435,76 @@ pre,
   }
 }
 
-/* Align Solana Wallet Adapter trigger & modal with Treefrog canopy tokens (secondary CTA) */
+/* Align Solana Wallet Adapter trigger, dropdown & modal with Treefrog canopy tokens */
+.wallet-adapter-dropdown {
+  z-index: 60;
+}
+
 .wallet-adapter-button-trigger {
   background-color: var(--color-surface-2) !important;
   color: var(--color-fg) !important;
   border: 1px solid var(--color-border) !important;
   font-family: var(--font-sans) !important;
   font-weight: 600 !important;
-  border-radius: 0.5rem !important;
+  border-radius: 0.75rem !important;
   height: 2.25rem !important;
   padding-inline: 0.875rem !important;
   font-size: 0.8125rem !important;
   line-height: 1 !important;
-  transition: border-color 150ms ease, color 150ms ease, background-color 150ms ease !important;
+  white-space: nowrap !important;
+  transition: border-color 150ms ease, color 150ms ease, background-color 150ms ease, box-shadow 150ms ease !important;
 }
 
 .wallet-adapter-button-trigger:hover:not([disabled]) {
   background-color: var(--color-surface-2) !important;
   border-color: color-mix(in srgb, var(--color-accent) 55%, transparent) !important;
+  color: var(--color-accent) !important;
+  box-shadow: 0 0 16px -4px rgb(101 232 88 / 0.3) !important;
+}
+
+.wallet-adapter-button-trigger.wallet-adapter-icon-only {
+  width: 2.25rem !important;
+  min-width: 2.25rem !important;
+  padding: 0 !important;
+  justify-content: center !important;
+  gap: 0 !important;
+  color: var(--color-fg-muted) !important;
+}
+
+.wallet-adapter-button-trigger.wallet-adapter-icon-only:hover:not([disabled]) {
+  color: var(--color-accent) !important;
+}
+
+.wallet-adapter-dropdown-list {
+  z-index: 60 !important;
+  background-color: var(--color-surface) !important;
+  border: 1px solid var(--color-border) !important;
+  border-radius: var(--radius-panel) !important;
+  box-shadow:
+    0 18px 40px -16px rgb(0 0 0 / 0.85),
+    inset 0 1px 0 0 rgb(237 244 239 / 0.065) !important;
+  color: var(--color-fg) !important;
+  font-family: var(--font-sans) !important;
+  padding: 0.375rem !important;
+  grid-row-gap: 0.25rem !important;
+  min-width: 11rem !important;
+}
+
+.wallet-adapter-dropdown-list-item {
+  background-color: transparent !important;
+  color: var(--color-fg) !important;
+  font-family: var(--font-sans) !important;
+  font-size: 0.8125rem !important;
+  font-weight: 600 !important;
+  border-radius: 0.5rem !important;
+  height: 2.25rem !important;
+  padding: 0 0.75rem !important;
+  justify-content: flex-start !important;
+  transition: background-color 150ms ease, color 150ms ease !important;
+}
+
+.wallet-adapter-dropdown-list-item:not([disabled]):hover {
+  background-color: var(--color-surface-2) !important;
   color: var(--color-accent) !important;
 }
 

@@ -33,8 +33,8 @@ export async function generateMetadata({
   const path = buildTokenPath(mint, sizeUsd);
   const ogUrl = `/api/og?mint=${encodeURIComponent(mint)}&size=${sizeUsd}`;
 
-  const title = `Token Exit Report ${shortMint} ($${sizeUsd.toLocaleString()})`;
-  const description = `Simulated $${sizeUsd.toLocaleString()} exit value, CoinGecko Exit Risk score, and Smart Split analysis for Solana token ${shortMint}.`;
+  const title = `Pre-Trade Guard ${shortMint} ($${sizeUsd.toLocaleString()})`;
+  const description = `Chained Buy → Sell Round-Trip Cost, Max Safe Buy, LP Drain Stress Test, and Safe-Sized Buy analysis for Solana token ${shortMint} ($${sizeUsd.toLocaleString()} target buy).`;
 
   return {
     title,
@@ -43,7 +43,7 @@ export async function generateMetadata({
       canonical: path,
     },
     openGraph: {
-      title: `${title} · Treefrog`,
+      title: `${title} · Treefrog Guard`,
       description,
       url: path,
       images: [
@@ -51,13 +51,13 @@ export async function generateMetadata({
           url: ogUrl,
           width: 1200,
           height: 630,
-          alt: `Treefrog Exit Blink for ${shortMint}`,
+          alt: `Treefrog Guard Pre-Trade Safety Report for ${shortMint}`,
         },
       ],
     },
     twitter: {
       card: 'summary_large_image',
-      title: `${title} · Treefrog`,
+      title: `${title} · Treefrog Guard`,
       description,
       images: [ogUrl],
     },

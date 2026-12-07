@@ -1,8 +1,16 @@
 import { getEnv } from './env';
 import {
   aggregatePortfolioExitValue,
+  buildCurveSampleSizes,
+  buildSmartSplitEntryPlan,
   buildSmartSplitResponse,
+  classifyTrapVerdict,
+  computeCombinedBagImpact,
+  computeExitRiskAssessment,
   computeFractionRawAmount,
+  computeLpDrainStressSummary,
+  computeMaxSafeBuyThresholds,
+  computeRoundTripQuotePoint,
   roundTo,
   toPoolDrainSummary,
   usdToRawBalance,
@@ -25,23 +33,30 @@ import {
   SOL_MINT,
   TRAPPED_PRICE_IMPACT_THRESHOLD,
   USDC_MINT,
+  type CoinGeckoTokenSecurity,
   type DemoWalletId,
   type DemoWalletPreset,
   type DiscoveredSolanaPool,
   type DiscoveryPoolKind,
   type DrainRadarResponse,
+  type GuardDemoScenario,
+  type GuardDemoScenarioId,
   type LiquidityRemoveEvent,
   type OhlcvCandle,
   type PortfolioExitValueResponse,
   type PortfolioScanTrace,
+  type RoundTripQuotePoint,
   type SmartSplitRequest,
   type SmartSplitResponse,
+  type SwapRouteHop,
   type TokenExitReportResponse,
+  type TokenGuardReportResponse,
 } from './types';
 
 export { DEMO_WALLET_PRESETS };
 
 export const DEMO_MINT_ADDRESSES = {
+  LIQFROG: '7xLk17EQQ5KLDLDe44wCmupJKJjTGd8hs3eSVVhCx932',
   FROGWIF: 'DP6g56YMyDRNt7e1BS2DBVdPfRJZaFWc7Lp3dYQUtyFF',
   BONKCAT: 'FYSm9ztNoQP8zMsmvEamYivSkJ49Fz5Vg2XtDasiNTRy',
   RUGPEPE: 'BzQQPVM9coDxuagwGh9zEnvg1hkvhcJzTPLeAqnZQyqb',
@@ -52,6 +67,7 @@ export const DEMO_MINT_ADDRESSES = {
 } as const;
 
 export const DEMO_POOL_ADDRESSES = {
+  LIQFROG_RAYDIUM: '9wFFyRfZBsuAha4YcuxcXLKwMxJR43S7fPfQLusDBzvT',
   FROGWIF_PUMPSWAP: 'DKAJS64UXEAFeVVS6Kmd7Cxqtwibot4WxjmXgtgaUnkx',
   BONKCAT_RAYDIUM: 'FrG5t1JydMiZvKKDi3WDbJvTwTZNRGt9e3hWLXBx2QDj',
   RUGPEPE_PUMPSWAP: 'Hz7DhcoyvXdEyV1PUwBJAdxNdij1Rt6X5DGVjac1rL7b',
@@ -60,6 +76,70 @@ export const DEMO_POOL_ADDRESSES = {
   MICRO99_RAYDIUM: '7iEucsA51bnEwYRcUUWsAoHoGtbPBpJ43abyfVKvtB1t',
   TAILX_METEORA: 'Ns9M6m9iVa3oZZJE6GeGF2XF6SLwa7N284jfkQQq9Bw',
 } as const;
+
+export const GUARD_DEMO_SCENARIOS: readonly GuardDemoScenario[] = [
+  {
+    id: 'safe-liquid-entry',
+    label: 'Safe Liquid Entry',
+    mint: DEMO_MINT_ADDRESSES.LIQFROG,
+    symbol: 'LIQFROG',
+    name: 'Liquid Frog',
+    defaultBuyUsd: 1000,
+    expectedVerdict: 'SAFE',
+    tagline: '< 1% round-trip cost · Deep Raydium CLMM',
+    description:
+      'Deep $840k Solana pool with renounced authorities, zero LP removals, and sub-1% round-trip slippage.',
+  },
+  {
+    id: 'high-round-trip-trap',
+    label: 'High Round-Trip Trap',
+    mint: DEMO_MINT_ADDRESSES.FROGWIF,
+    symbol: 'FROGWIF',
+    name: 'Frog Wif Hat',
+    defaultBuyUsd: 5000,
+    expectedVerdict: 'HIGH_RISK',
+    tagline: 'Oversized buy · Shallow PumpSwap depth',
+    description:
+      'Thin $14.2k pool where a $5,000 buy loses >40% on an immediate round trip while Max Safe Buy (5%) is under $400.',
+  },
+  {
+    id: 'active-lp-drain',
+    label: 'Active LP Drain',
+    mint: DEMO_MINT_ADDRESSES.RUGPEPE,
+    symbol: 'RUGPEPE',
+    name: 'Rugged Pepe',
+    defaultBuyUsd: 2500,
+    expectedVerdict: 'HIGH_RISK',
+    tagline: '-$48.5k LP removed · CoinGecko Drain Alert',
+    description:
+      'Live LP removals detected in CoinGecko Drain Radar with -68% 24h collapse and fragile remaining reserve depth.',
+  },
+  {
+    id: 'unsellable-honeypot',
+    label: 'Unsellable / Honeypot',
+    mint: DEMO_MINT_ADDRESSES.GHOST,
+    symbol: 'GHOST',
+    name: 'Ghost Protocol AI',
+    defaultBuyUsd: 1000,
+    expectedVerdict: 'TRAP_UNSELLABLE',
+    tagline: '100% Round-Trip Cost · Sell route blocked',
+    description:
+      'Token-2022 trap with active freeze/mint authorities where buy quotes succeed but chained sell-back has no viable route.',
+  },
+] as const;
+
+export function getGuardDemoScenario(
+  mintOrId: string,
+): GuardDemoScenario | undefined {
+  const trimmed = mintOrId.trim();
+  return GUARD_DEMO_SCENARIOS.find(
+    (s) => s.mint === trimmed || s.id === trimmed,
+  );
+}
+
+export function isGuardDemoMint(mint: string): boolean {
+  return getGuardDemoScenario(mint) !== undefined;
+}
 
 const RETIRED_EMPTY_DEMO_ADDRESSES = new Set([
   'GBMXAXAcXDtuGmJwpXUuHQZ34KwhoXDNi7obP3Adkwyj',
@@ -251,6 +331,41 @@ function buildDemoDrainMap(nowIso: string): Record<string, DrainRadarResponse> {
   ];
 
   return {
+    [DEMO_POOL_ADDRESSES.LIQFROG_RAYDIUM]: {
+      poolAddress: DEMO_POOL_ADDRESSES.LIQFROG_RAYDIUM,
+      dex: 'Raydium CLMM',
+      status: 'Healthy',
+      isDrained: false,
+      drainSeverity: 'NONE',
+      detectionMethod: 'liquidity_events',
+      reserveInUsd: 840000,
+      reserveUsd: 840000,
+      volume24hUsd: 1920000,
+      recentRemoveCount: 0,
+      recentRemoveTotalUsd: 0,
+      events: [
+        {
+          txHash: 'demoLiqFrogAdd1',
+          timestamp: tMinus3h,
+          type: 'add',
+          amountUsd: 42000,
+        },
+      ],
+      dataSource: 'demo_fallback',
+      poolCreatedAt: daysAgo(180),
+      priceChange24hPct: 3.4,
+      txns24hBuys: 2840,
+      txns24hSells: 2610,
+      fdvUsd: 18500000,
+      ohlcv24h: buildDeterministicOhlcv24h({
+        nowMs,
+        startPrice: 0.145,
+        endPrice: 0.15,
+        baseVolumeUsd: 1920000,
+      }),
+      cacheHit: false,
+      checkedAt: nowIso,
+    },
     [DEMO_POOL_ADDRESSES.FROGWIF_PUMPSWAP]: {
       poolAddress: DEMO_POOL_ADDRESSES.FROGWIF_PUMPSWAP,
       dex: 'PumpSwap',
@@ -1363,5 +1478,366 @@ export function getDemoTokenExitReport(
     token,
     smartSplit,
     ...(drainEntry?.ohlcv24h ? { ohlcv24h: drainEntry.ohlcv24h } : {}),
+  };
+}
+
+// ============================================================================
+// Treefrog Guard — Deterministic Demo Report Builder (4 Curated Scenarios)
+// ============================================================================
+
+interface GuardDemoTokenProfile {
+  scenarioId?: GuardDemoScenarioId;
+  mint: string;
+  symbol: string;
+  name: string;
+  tokenProgram: 'spl-token' | 'token-2022';
+  decimals: number;
+  spotPriceUsd: number;
+  poolAddress: string;
+  dexLabel: string;
+  unsellable?: boolean;
+  /** Base DEX + aggregator fee per leg (fraction, e.g. 0.0025 = 0.25%). */
+  baseLegFeeFraction: number;
+  security: CoinGeckoTokenSecurity;
+}
+
+const GUARD_DEMO_TOKEN_PROFILES: Record<string, GuardDemoTokenProfile> = {
+  [DEMO_MINT_ADDRESSES.LIQFROG]: {
+    scenarioId: 'safe-liquid-entry',
+    mint: DEMO_MINT_ADDRESSES.LIQFROG,
+    symbol: 'LIQFROG',
+    name: 'Liquid Frog',
+    tokenProgram: 'spl-token',
+    decimals: 6,
+    spotPriceUsd: 0.15,
+    poolAddress: DEMO_POOL_ADDRESSES.LIQFROG_RAYDIUM,
+    dexLabel: 'Raydium CLMM',
+    baseLegFeeFraction: 0.0015,
+    security: {
+      gtScore: 86.4,
+      holderCount: 19420,
+      top10HolderPct: 14.2,
+      mintAuthorityActive: false,
+      freezeAuthorityActive: false,
+      source: 'coingecko_token_info',
+    },
+  },
+  [DEMO_MINT_ADDRESSES.FROGWIF]: {
+    scenarioId: 'high-round-trip-trap',
+    mint: DEMO_MINT_ADDRESSES.FROGWIF,
+    symbol: 'FROGWIF',
+    name: 'Frog Wif Hat',
+    tokenProgram: 'spl-token',
+    decimals: 6,
+    spotPriceUsd: 0.002,
+    poolAddress: DEMO_POOL_ADDRESSES.FROGWIF_PUMPSWAP,
+    dexLabel: 'PumpSwap',
+    baseLegFeeFraction: 0.004,
+    security: {
+      gtScore: 68.5,
+      holderCount: 3840,
+      top10HolderPct: 28.4,
+      mintAuthorityActive: false,
+      freezeAuthorityActive: false,
+      source: 'coingecko_token_info',
+    },
+  },
+  [DEMO_MINT_ADDRESSES.RUGPEPE]: {
+    scenarioId: 'active-lp-drain',
+    mint: DEMO_MINT_ADDRESSES.RUGPEPE,
+    symbol: 'RUGPEPE',
+    name: 'Rugged Pepe',
+    tokenProgram: 'spl-token',
+    decimals: 6,
+    spotPriceUsd: 0.003,
+    poolAddress: DEMO_POOL_ADDRESSES.RUGPEPE_PUMPSWAP,
+    dexLabel: 'PumpSwap',
+    baseLegFeeFraction: 0.005,
+    security: {
+      gtScore: 34.0,
+      holderCount: 640,
+      top10HolderPct: 61.5,
+      mintAuthorityActive: true,
+      freezeAuthorityActive: false,
+      source: 'coingecko_token_info',
+    },
+  },
+  [DEMO_MINT_ADDRESSES.GHOST]: {
+    scenarioId: 'unsellable-honeypot',
+    mint: DEMO_MINT_ADDRESSES.GHOST,
+    symbol: 'GHOST',
+    name: 'Ghost Protocol AI',
+    tokenProgram: 'token-2022',
+    decimals: 6,
+    spotPriceUsd: 0.02,
+    poolAddress: DEMO_POOL_ADDRESSES.GHOST_PUMPSWAP,
+    dexLabel: 'PumpSwap',
+    unsellable: true,
+    baseLegFeeFraction: 0.005,
+    security: {
+      gtScore: 29.0,
+      holderCount: 310,
+      top10HolderPct: 72.8,
+      mintAuthorityActive: true,
+      freezeAuthorityActive: true,
+      source: 'coingecko_token_info',
+    },
+  },
+  [DEMO_MINT_ADDRESSES.BONKCAT]: {
+    mint: DEMO_MINT_ADDRESSES.BONKCAT,
+    symbol: 'BONKCAT',
+    name: 'Bonk Cat',
+    tokenProgram: 'spl-token',
+    decimals: 6,
+    spotPriceUsd: 0.005,
+    poolAddress: DEMO_POOL_ADDRESSES.BONKCAT_RAYDIUM,
+    dexLabel: 'Raydium AMM',
+    baseLegFeeFraction: 0.003,
+    security: {
+      gtScore: 74.2,
+      holderCount: 5120,
+      top10HolderPct: 21.8,
+      mintAuthorityActive: false,
+      freezeAuthorityActive: false,
+      source: 'coingecko_token_info',
+    },
+  },
+  [DEMO_MINT_ADDRESSES.DAMMDOG]: {
+    mint: DEMO_MINT_ADDRESSES.DAMMDOG,
+    symbol: 'DAMMDOG',
+    name: 'DAMM Dog',
+    tokenProgram: 'token-2022',
+    decimals: 6,
+    spotPriceUsd: 0.004,
+    poolAddress: DEMO_POOL_ADDRESSES.DAMMDOG_METEORA,
+    dexLabel: 'Meteora DAMM v2',
+    baseLegFeeFraction: 0.004,
+    security: {
+      gtScore: 49.5,
+      holderCount: 1180,
+      top10HolderPct: 44.2,
+      mintAuthorityActive: false,
+      freezeAuthorityActive: false,
+      source: 'coingecko_token_info',
+    },
+  },
+};
+
+function simulateDemoRoundTripPoint(params: {
+  profile: GuardDemoTokenProfile;
+  reserveInUsd: number;
+  buyUsd: number;
+}): RoundTripQuotePoint {
+  const { profile, reserveInUsd, buyUsd } = params;
+  const buyHops: SwapRouteHop[] = [
+    {
+      ammKey: profile.poolAddress,
+      dexLabel: profile.dexLabel,
+      inputMint: USDC_MINT,
+      outputMint: profile.mint,
+      inputSymbol: 'USDC',
+      outputSymbol: profile.symbol,
+      percent: 100,
+    },
+  ];
+  const sellHops: SwapRouteHop[] = [
+    {
+      ammKey: profile.poolAddress,
+      dexLabel: profile.dexLabel,
+      inputMint: profile.mint,
+      outputMint: USDC_MINT,
+      inputSymbol: profile.symbol,
+      outputSymbol: 'USDC',
+      percent: 100,
+    },
+  ];
+
+  const singleSideReserve = Math.max(100, reserveInUsd / 2);
+  const entryImpactFraction = Math.min(
+    0.92,
+    profile.baseLegFeeFraction + buyUsd / (singleSideReserve + buyUsd),
+  );
+  const effectiveEntryUsd = buyUsd * (1 - entryImpactFraction);
+  const { uiBalance: tokenOutUi, rawBalance: tokenOutRaw } = usdToRawBalance(
+    Math.max(0.01, effectiveEntryUsd),
+    profile.spotPriceUsd,
+    profile.decimals,
+  );
+
+  if (profile.unsellable) {
+    return computeRoundTripQuotePoint({
+      buyUsd,
+      buyRouteAvailable: true,
+      sellRouteAvailable: false,
+      tokenOutRaw,
+      tokenOutUi,
+      entryImpactFraction,
+      exitImpactFraction: 1,
+      sellProceedsUsd: 0,
+      quoteAsset: 'USDC',
+      buyHops,
+    });
+  }
+
+  // Constant-product sell-back impact on the post-buy reserve
+  const exitImpactFraction = Math.min(
+    0.99,
+    profile.baseLegFeeFraction +
+      effectiveEntryUsd / (singleSideReserve + effectiveEntryUsd),
+  );
+  const sellProceedsUsd = effectiveEntryUsd * (1 - exitImpactFraction);
+
+  return computeRoundTripQuotePoint({
+    buyUsd,
+    buyRouteAvailable: true,
+    sellRouteAvailable: exitImpactFraction <= TRAPPED_PRICE_IMPACT_THRESHOLD,
+    tokenOutRaw,
+    tokenOutUi,
+    entryImpactFraction,
+    exitImpactFraction,
+    sellProceedsUsd,
+    quoteAsset: 'USDC',
+    buyHops,
+    sellHops,
+  });
+}
+
+export function getDemoTokenGuardReport(
+  mint: string,
+  buyUsd: number,
+  walletAddress?: string,
+): TokenGuardReportResponse | null {
+  const scenario = getGuardDemoScenario(mint);
+  const resolvedMint = scenario?.mint ?? mint.trim();
+  const profile = GUARD_DEMO_TOKEN_PROFILES[resolvedMint];
+  if (!profile) {
+    return null;
+  }
+
+  const safeBuyUsd =
+    Number.isFinite(buyUsd) && buyUsd > 0
+      ? roundTo(buyUsd, 2)
+      : (scenario?.defaultBuyUsd ?? 1000);
+  const nowIso = new Date().toISOString();
+  const drainMap = buildDemoDrainMap(nowIso);
+  const drainRadar = drainMap[profile.poolAddress];
+  const primaryPool = drainRadar ? toPoolDrainSummary(drainRadar) : undefined;
+  const reserveInUsd = primaryPool?.reserveInUsd ?? 10_000;
+
+  const sampleSizes = buildCurveSampleSizes(safeBuyUsd);
+  const curve = sampleSizes.map((size) =>
+    simulateDemoRoundTripPoint({
+      profile,
+      reserveInUsd,
+      buyUsd: size,
+    }),
+  );
+  const quote =
+    curve.find((pt) => Math.abs(pt.buyUsd - safeBuyUsd) < 0.01) ??
+    simulateDemoRoundTripPoint({
+      profile,
+      reserveInUsd,
+      buyUsd: safeBuyUsd,
+    });
+
+  const maxSafeBuy = computeMaxSafeBuyThresholds(curve);
+
+  // Optional deterministic combined-bag simulation when a walletAddress is supplied
+  let combinedBag;
+  if (walletAddress && walletAddress.trim().length > 0 && !profile.unsellable) {
+    const existingValueUsd = roundTo(Math.min(2000, safeBuyUsd * 0.5), 2);
+    const { uiBalance: existingUiBalance, rawBalance: existingRawBalance } =
+      usdToRawBalance(existingValueUsd, profile.spotPriceUsd, profile.decimals);
+    const combinedPositionUsd = existingValueUsd + safeBuyUsd;
+    const singleSideReserve = Math.max(100, reserveInUsd / 2);
+    const combinedExitImpactFraction = Math.min(
+      0.99,
+      profile.baseLegFeeFraction +
+        combinedPositionUsd / (singleSideReserve + combinedPositionUsd),
+    );
+    const combinedSellProceedsUsd =
+      combinedPositionUsd * (1 - combinedExitImpactFraction);
+
+    combinedBag = computeCombinedBagImpact({
+      walletAddress: walletAddress.trim(),
+      existingRawBalance,
+      existingUiBalance,
+      existingValueUsd,
+      newBuyUsd: safeBuyUsd,
+      standaloneQuote: quote,
+      combinedSellRouteAvailable:
+        combinedExitImpactFraction <= TRAPPED_PRICE_IMPACT_THRESHOLD,
+      combinedSellProceedsUsd,
+      combinedExitImpactFraction,
+      maxSafeBuy5PctUsd: maxSafeBuy.at5Pct.maxBuyUsd,
+    });
+  }
+
+  const verdictResult = classifyTrapVerdict({
+    quote,
+    primaryPool,
+    security: profile.security,
+    combinedBag,
+  });
+
+  const lpDrainStress = computeLpDrainStressSummary({
+    positionUsd: safeBuyUsd,
+    baselineReserveUsd: primaryPool?.reserveInUsd,
+    quote,
+  });
+
+  const riskAssessment = computeExitRiskAssessment({
+    security: profile.security,
+    primaryPool,
+    status: quote.trapped
+      ? 'ILLIQUID_TRAPPED'
+      : quote.roundTripLossPct >= 10
+        ? 'HIGH_IMPACT'
+        : 'LIQUID',
+    routeFound: quote.sellRouteAvailable,
+    priceImpactPct: quote.exitImpactPct / 100,
+  });
+
+  const smartSplitEntry = buildSmartSplitEntryPlan({
+    targetBuyUsd: safeBuyUsd,
+    safeBuyUsd: maxSafeBuy.recommendedMaxBuyUsd,
+    verdict: verdictResult.verdict,
+    volume24hUsd: primaryPool?.volume24hUsd ?? 0,
+    curve,
+  });
+
+  return {
+    mint: profile.mint,
+    buyUsd: safeBuyUsd,
+    scannedAt: nowIso,
+    cacheHit: false,
+    dataSource: 'demo_fallback',
+    token: {
+      mint: profile.mint,
+      symbol: profile.symbol,
+      name: profile.name,
+      tokenProgram: profile.tokenProgram,
+      decimals: profile.decimals,
+      spotPriceUsd: profile.spotPriceUsd,
+      priceSource: 'coingecko',
+    },
+    quote,
+    curve,
+    maxSafeBuy,
+    verdict: verdictResult.verdict,
+    verdictLabel: verdictResult.label,
+    verdictReasons: verdictResult.reasons,
+    exceedsSafeBuy5Pct:
+      quote.trapped ||
+      (!maxSafeBuy.at5Pct.exceedsSampledMax &&
+        safeBuyUsd > maxSafeBuy.at5Pct.maxBuyUsd),
+    primaryPool,
+    drainRadar,
+    lpDrainStress,
+    riskAssessment,
+    smartSplitEntry,
+    ...(combinedBag ? { combinedBag } : {}),
+    ...(drainRadar?.ohlcv24h ? { ohlcv24h: drainRadar.ohlcv24h } : {}),
+    ...(profile.scenarioId ? { demoScenarioId: profile.scenarioId } : {}),
   };
 }

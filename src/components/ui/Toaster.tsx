@@ -212,7 +212,7 @@ export function Toaster({ children }: { children?: ReactNode }) {
 
         <ToastPrimitive.Viewport
           aria-label="Notifications"
-          className="pointer-events-auto fixed right-4 bottom-4 z-[60] flex max-h-screen w-[calc(100vw-2rem)] max-w-sm flex-col gap-2 outline-none"
+          className="pointer-events-auto fixed right-4 bottom-4 z-[80] flex max-h-screen w-[calc(100vw-2rem)] max-w-sm flex-col gap-2 outline-none"
         />
       </ToastPrimitive.Provider>
     </ToastContext.Provider>

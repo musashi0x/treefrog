@@ -1,20 +1,30 @@
-import { TERMS } from './copy';
+import { TERMS, TRAP_VERDICT_LABELS } from './copy';
 import {
+  GUARD_CURVE_ANCHOR_USD,
   SOL_MINT,
   TRAPPED_PRICE_IMPACT_THRESHOLD,
   USDC_MINT,
   type CoinGeckoTokenSecurity,
+  type CombinedBagImpact,
   type DrainRadarResponse,
   type ExitCurvePoint,
   type ExitRiskAssessment,
   type ExitRiskFactor,
   type ExitRiskLevel,
+  type GuardInputAsset,
+  type LpDrainStressScenario,
+  type LpDrainStressSummary,
+  type MaxSafeBuyThreshold,
+  type MaxSafeBuyThresholds,
   type OhlcvCandle,
   type PoolDrainSummary,
   type PortfolioDataSource,
   type PortfolioExitValueResponse,
   type PortfolioScanTrace,
   type PriceCollapseSeverity,
+  type RoundTripQuotePoint,
+  type SmartSplitEntryOption,
+  type SmartSplitEntryPlan,
   type SmartSplitOption,
   type SmartSplitResponse,
   type SmartSplitTimeRiskSummary,
@@ -23,6 +33,7 @@ import {
   type TokenLiquidityStatus,
   type TokenPriceSource,
   type TokenQuoteTrace,
+  type TrapVerdict,
 } from './types';
 
 export interface TokenExitQuoteInput {
@@ -490,7 +501,7 @@ export function aggregatePortfolioExitValue(params: {
     const real = Math.max(0, token.realExitValueUsd);
     rawTotalPaper += paper;
     rawTotalReal += real;
-    // Cap each token's real contribution at its paper value so unpriced tokens
+    // Cap each token's executable contribution at its spot valuation so unpriced tokens
     // or stale-spot positive spreads do not erase real trapped/slippage losses.
     rawTotalRealCapped += paper > 0 ? Math.min(paper, real) : 0;
   }
@@ -1158,5 +1169,811 @@ export function toPoolDrainSummary(
     ...(drain.txns24hBuys !== undefined ? { txns24hBuys: drain.txns24hBuys } : {}),
     ...(drain.txns24hSells !== undefined ? { txns24hSells: drain.txns24hSells } : {}),
     ...(drain.fdvUsd !== undefined ? { fdvUsd: drain.fdvUsd } : {}),
+  };
+}
+
+// ============================================================================
+// Treefrog Guard — Pre-Trade Round-Trip, Max Safe Buy, and LP Drain Math
+// ============================================================================
+
+export interface RoundTripQuoteInput {
+  buyUsd: number;
+  buyRouteAvailable: boolean;
+  sellRouteAvailable: boolean;
+  tokenOutRaw: string;
+  tokenOutUi: number;
+  /** Buy-leg price impact as a 0..1 fraction (Jupiter format). */
+  entryImpactFraction: number;
+  /** Sell-leg price impact as a 0..1 fraction (Jupiter format). */
+  exitImpactFraction: number;
+  sellProceedsUsd: number;
+  quoteAsset?: GuardInputAsset;
+  buyHops?: SwapRouteHop[];
+  sellHops?: SwapRouteHop[];
+}
+
+export function computeRoundTripQuotePoint(
+  input: RoundTripQuoteInput,
+): RoundTripQuotePoint {
+  const safeBuyUsd =
+    Number.isFinite(input.buyUsd) && input.buyUsd > 0
+      ? roundTo(input.buyUsd, 2)
+      : 0;
+  const quoteAsset: GuardInputAsset = input.quoteAsset ?? 'USDC';
+
+  const safeEntryFrac =
+    Number.isFinite(input.entryImpactFraction) && input.entryImpactFraction >= 0
+      ? Math.min(1, input.entryImpactFraction)
+      : 1;
+  const safeExitFrac =
+    Number.isFinite(input.exitImpactFraction) && input.exitImpactFraction >= 0
+      ? Math.min(1, input.exitImpactFraction)
+      : 1;
+  const safeSellProceeds =
+    Number.isFinite(input.sellProceedsUsd) && input.sellProceedsUsd > 0
+      ? input.sellProceedsUsd
+      : 0;
+
+  const trapped =
+    safeBuyUsd > 0 &&
+    (!input.buyRouteAvailable ||
+      !input.sellRouteAvailable ||
+      !Number.isFinite(input.exitImpactFraction) ||
+      safeExitFrac > TRAPPED_PRICE_IMPACT_THRESHOLD ||
+      safeSellProceeds <= 0);
+
+  if (safeBuyUsd <= 0) {
+    return {
+      buyUsd: 0,
+      buyRouteAvailable: false,
+      sellRouteAvailable: false,
+      tokenOutRaw: '0',
+      tokenOutUi: 0,
+      entryImpactPct: 0,
+      exitImpactPct: 0,
+      roundTripProceedsUsd: 0,
+      roundTripLossUsd: 0,
+      roundTripLossPct: 0,
+      trapped: false,
+      quoteAsset,
+      ...(input.buyHops ? { buyHops: input.buyHops } : {}),
+      ...(input.sellHops ? { sellHops: input.sellHops } : {}),
+    };
+  }
+
+  if (trapped) {
+    return {
+      buyUsd: safeBuyUsd,
+      buyRouteAvailable: input.buyRouteAvailable,
+      sellRouteAvailable: false,
+      tokenOutRaw: input.buyRouteAvailable ? input.tokenOutRaw : '0',
+      tokenOutUi:
+        input.buyRouteAvailable && Number.isFinite(input.tokenOutUi)
+          ? Math.max(0, input.tokenOutUi)
+          : 0,
+      entryImpactPct: roundTo(
+        (input.buyRouteAvailable ? safeEntryFrac : 1) * 100,
+        2,
+      ),
+      exitImpactPct: roundTo(
+        (input.sellRouteAvailable ? safeExitFrac : 1) * 100,
+        2,
+      ),
+      roundTripProceedsUsd: 0,
+      roundTripLossUsd: safeBuyUsd,
+      roundTripLossPct: 100,
+      trapped: true,
+      quoteAsset,
+      ...(input.buyHops ? { buyHops: input.buyHops } : {}),
+      ...(input.sellHops ? { sellHops: input.sellHops } : {}),
+    };
+  }
+
+  const roundTripProceedsUsd = roundTo(safeSellProceeds, 2);
+  const roundTripLossUsd = Math.max(
+    0,
+    roundTo(safeBuyUsd - roundTripProceedsUsd, 2),
+  );
+  const rawLossPct =
+    ((safeBuyUsd - Math.min(safeBuyUsd, safeSellProceeds)) / safeBuyUsd) * 100;
+  const roundTripLossPct = roundTo(Math.min(100, Math.max(0, rawLossPct)), 2);
+
+  return {
+    buyUsd: safeBuyUsd,
+    buyRouteAvailable: true,
+    sellRouteAvailable: true,
+    tokenOutRaw: input.tokenOutRaw,
+    tokenOutUi:
+      Number.isFinite(input.tokenOutUi) && input.tokenOutUi > 0
+        ? input.tokenOutUi
+        : 0,
+    entryImpactPct: roundTo(safeEntryFrac * 100, 2),
+    exitImpactPct: roundTo(safeExitFrac * 100, 2),
+    roundTripProceedsUsd,
+    roundTripLossUsd,
+    roundTripLossPct,
+    trapped: false,
+    quoteAsset,
+    ...(input.buyHops ? { buyHops: input.buyHops } : {}),
+    ...(input.sellHops ? { sellHops: input.sellHops } : {}),
+  };
+}
+
+/**
+ * Returns up to 5 sorted, unique positive USD sample sizes for the round-trip curve,
+ * always including the user's requested `buyUsd` while staying within the 5-point Jupiter budget.
+ */
+export function buildCurveSampleSizes(buyUsd: number): number[] {
+  const anchors: number[] = [...GUARD_CURVE_ANCHOR_USD];
+  const safeBuy =
+    Number.isFinite(buyUsd) && buyUsd > 0 ? roundTo(buyUsd, 2) : 0;
+
+  if (safeBuy <= 0) {
+    return anchors;
+  }
+  if (anchors.some((a) => Math.abs(a - safeBuy) < 0.01)) {
+    return anchors;
+  }
+
+  // Replace the closest non-extreme anchor (or closest overall) so we keep 5 points total
+  let replaceIdx = 0;
+  let bestDist = Number.POSITIVE_INFINITY;
+  for (let i = 0; i < anchors.length; i += 1) {
+    const dist = Math.abs(anchors[i] - safeBuy);
+    if (dist < bestDist) {
+      bestDist = dist;
+      replaceIdx = i;
+    }
+  }
+  anchors[replaceIdx] = safeBuy;
+  return anchors.sort((a, b) => a - b);
+}
+
+/**
+ * Piecewise-linear interpolation of Max Safe Buy USD for a given round-trip loss tolerance (%).
+ * Clamps to $0 if the smallest point is trapped or already exceeds the tolerance;
+ * marks `exceedsSampledMax = true` when even the largest sampled point stays <= tolerance.
+ */
+export function interpolateMaxSafeBuyUsd(
+  curve: readonly RoundTripQuotePoint[],
+  tolerancePct: number,
+): { maxBuyUsd: number; exceedsSampledMax: boolean } {
+  const valid = curve
+    .filter((pt) => Number.isFinite(pt.buyUsd) && pt.buyUsd > 0)
+    .sort((a, b) => a.buyUsd - b.buyUsd);
+
+  if (valid.length === 0 || !Number.isFinite(tolerancePct) || tolerancePct < 0) {
+    return { maxBuyUsd: 0, exceedsSampledMax: false };
+  }
+
+  if (valid.every((pt) => pt.trapped || !pt.sellRouteAvailable)) {
+    return { maxBuyUsd: 0, exceedsSampledMax: false };
+  }
+
+  const effectiveLoss = (pt: RoundTripQuotePoint): number =>
+    pt.trapped || !pt.sellRouteAvailable ? 100 : pt.roundTripLossPct;
+
+  const first = valid[0];
+  const firstLoss = effectiveLoss(first);
+  if (first.trapped || !first.sellRouteAvailable || firstLoss > tolerancePct) {
+    return { maxBuyUsd: 0, exceedsSampledMax: false };
+  }
+
+  for (let i = 1; i < valid.length; i += 1) {
+    const prev = valid[i - 1];
+    const curr = valid[i];
+    const prevLoss = effectiveLoss(prev);
+    const currLoss = effectiveLoss(curr);
+
+    if (curr.trapped || !curr.sellRouteAvailable) {
+      return { maxBuyUsd: roundTo(prev.buyUsd, 2), exceedsSampledMax: false };
+    }
+
+    if (currLoss > tolerancePct) {
+      const span = currLoss - prevLoss;
+      if (span <= 0) {
+        return { maxBuyUsd: roundTo(prev.buyUsd, 2), exceedsSampledMax: false };
+      }
+      const ratio = Math.min(1, Math.max(0, (tolerancePct - prevLoss) / span));
+      const interpolated = prev.buyUsd + ratio * (curr.buyUsd - prev.buyUsd);
+      return {
+        maxBuyUsd: roundTo(Math.max(0, interpolated), 2),
+        exceedsSampledMax: false,
+      };
+    }
+  }
+
+  const last = valid[valid.length - 1];
+  return {
+    maxBuyUsd: roundTo(last.buyUsd, 2),
+    exceedsSampledMax: true,
+  };
+}
+
+export function computeMaxSafeBuyThresholds(
+  curve: readonly RoundTripQuotePoint[],
+): MaxSafeBuyThresholds {
+  const sampledMaxUsd = curve.reduce(
+    (max, pt) => (Number.isFinite(pt.buyUsd) && pt.buyUsd > max ? pt.buyUsd : max),
+    0,
+  );
+
+  const build = (tolerancePct: 2 | 5 | 10): MaxSafeBuyThreshold => {
+    const res = interpolateMaxSafeBuyUsd(curve, tolerancePct);
+    return {
+      tolerancePct,
+      maxBuyUsd: res.maxBuyUsd,
+      exceedsSampledMax: res.exceedsSampledMax,
+    };
+  };
+
+  const at2Pct = build(2);
+  const at5Pct = build(5);
+  const at10Pct = build(10);
+
+  return {
+    at2Pct,
+    at5Pct,
+    at10Pct,
+    recommendedMaxBuyUsd: at5Pct.maxBuyUsd,
+    sampledMaxUsd: roundTo(sampledMaxUsd, 2),
+  };
+}
+
+const VERDICT_RANK: Record<TrapVerdict, number> = {
+  SAFE: 0,
+  CAUTION: 1,
+  HIGH_RISK: 2,
+  TRAP_UNSELLABLE: 3,
+};
+
+function upgradeVerdict(current: TrapVerdict, minimum: TrapVerdict): TrapVerdict {
+  return VERDICT_RANK[current] >= VERDICT_RANK[minimum] ? current : minimum;
+}
+
+function stepUpVerdict(current: TrapVerdict): TrapVerdict {
+  if (current === 'SAFE') return 'CAUTION';
+  if (current === 'CAUTION') return 'HIGH_RISK';
+  return current;
+}
+
+export function classifyTrapVerdict(params: {
+  quote: RoundTripQuotePoint;
+  primaryPool?: PoolDrainSummary;
+  security?: CoinGeckoTokenSecurity;
+  combinedBag?: CombinedBagImpact;
+}): {
+  verdict: TrapVerdict;
+  label: string;
+  reasons: string[];
+} {
+  const { quote, primaryPool, security, combinedBag } = params;
+  const reasons: string[] = [];
+
+  const isUnsellable =
+    quote.trapped ||
+    !quote.sellRouteAvailable ||
+    quote.exitImpactPct > 95 ||
+    quote.roundTripLossPct >= 95 ||
+    Boolean(combinedBag?.trapped);
+
+  if (isUnsellable) {
+    reasons.push(
+      quote.buyRouteAvailable
+        ? 'Sell-back route unavailable or exceeds 95% exit impact — capital would be trapped on entry.'
+        : 'No viable swap route exists for this token at the requested buy size.',
+    );
+    if (primaryPool?.isDrained) {
+      reasons.push(
+        primaryPool.recentRemoveUsd > 0
+          ? `Active LP drain detected (-$${Math.round(primaryPool.recentRemoveUsd).toLocaleString()} removed).`
+          : 'Pool liquidity recently drained.',
+      );
+    }
+    if (security?.freezeAuthorityActive) {
+      reasons.push('Freeze authority is still active (token accounts can be frozen).');
+    }
+    return {
+      verdict: 'TRAP_UNSELLABLE',
+      label: TRAP_VERDICT_LABELS.TRAP_UNSELLABLE,
+      reasons,
+    };
+  }
+
+  const effectiveLossPct = Math.max(
+    quote.roundTripLossPct,
+    combinedBag?.combinedRoundTripLossPct ?? 0,
+  );
+
+  let verdict: TrapVerdict = 'SAFE';
+  if (effectiveLossPct >= 15) {
+    verdict = 'HIGH_RISK';
+    reasons.push(
+      `Round-trip cost of ${effectiveLossPct.toFixed(1)}% indicates severe slippage risk at this size.`,
+    );
+  } else if (effectiveLossPct >= 5) {
+    verdict = 'CAUTION';
+    reasons.push(
+      `Round-trip cost of ${effectiveLossPct.toFixed(1)}% exceeds the 5% safe entry threshold.`,
+    );
+  }
+
+  if (primaryPool?.isDrained) {
+    if (primaryPool.drainSeverity === 'CRITICAL') {
+      verdict = upgradeVerdict(verdict, 'HIGH_RISK');
+    } else {
+      verdict = stepUpVerdict(verdict);
+    }
+    reasons.push(
+      primaryPool.recentRemoveUsd > 0
+        ? `LP Drain Radar flagged -$${Math.round(primaryPool.recentRemoveUsd).toLocaleString()} in recent liquidity removals.`
+        : primaryPool.reserveDropPct !== undefined
+          ? `Pool reserves dropped ${primaryPool.reserveDropPct.toFixed(1)}% recently.`
+          : 'Pool Drain Radar flagged recent liquidity removal.',
+    );
+  }
+
+  if (security?.freezeAuthorityActive) {
+    verdict = upgradeVerdict(verdict, 'HIGH_RISK');
+    reasons.push('Freeze authority is active (issuer can freeze holder balances).');
+  }
+  if (security?.mintAuthorityActive) {
+    verdict = upgradeVerdict(verdict, 'CAUTION');
+    reasons.push('Mint authority is still active (supply can be inflated).');
+  }
+  if (security?.top10HolderPct !== undefined && security.top10HolderPct >= 50) {
+    verdict = upgradeVerdict(verdict, 'CAUTION');
+    reasons.push(
+      `High holder concentration: top 10 holders control ${security.top10HolderPct.toFixed(1)}% of supply.`,
+    );
+  }
+
+  if (reasons.length === 0) {
+    reasons.push(
+      `Liquid round-trip (${quote.roundTripLossPct.toFixed(2)}% cost) with healthy pool depth.`,
+    );
+  }
+
+  return {
+    verdict,
+    label: TRAP_VERDICT_LABELS[verdict],
+    reasons,
+  };
+}
+
+export interface LpDrainStressInput {
+  positionUsd: number;
+  baselineReserveUsd: number;
+  baselineExitImpactPct: number; // 0..100
+  baselineProceedsUsd: number;
+  baselineRoundTripLossPct: number; // 0..100
+  baselineTrapped?: boolean;
+  drainPct: number; // 0..90
+}
+
+/**
+ * Pure AMM constant-product LP drain stress simulator.
+ * For drain fraction d in [0, 0.9], effective reserve scales to R' = R * (1 - d),
+ * and stressed AMM exit impact scales with positionUsd / (positionUsd + R' / 2),
+ * bounded to [baselineExitImpact, 1].
+ */
+export function computeLpDrainStressScenario(
+  input: LpDrainStressInput,
+): LpDrainStressScenario {
+  const safePosition =
+    Number.isFinite(input.positionUsd) && input.positionUsd > 0
+      ? roundTo(input.positionUsd, 2)
+      : 0;
+  const safeReserve =
+    Number.isFinite(input.baselineReserveUsd) && input.baselineReserveUsd > 0
+      ? roundTo(input.baselineReserveUsd, 2)
+      : 0;
+  const safeDrainPct = Number.isFinite(input.drainPct)
+    ? roundTo(Math.min(90, Math.max(0, input.drainPct)), 1)
+    : 0;
+  const d = safeDrainPct / 100;
+
+  const postDrainReserveUsd = roundTo(safeReserve * (1 - d), 2);
+  const baselineExitFrac = Math.min(
+    1,
+    Math.max(
+      0,
+      Number.isFinite(input.baselineExitImpactPct)
+        ? input.baselineExitImpactPct / 100
+        : 0,
+    ),
+  );
+  const baselineProceeds = Math.max(
+    0,
+    Number.isFinite(input.baselineProceedsUsd) ? input.baselineProceedsUsd : 0,
+  );
+  const baselineLossPct = Math.min(
+    100,
+    Math.max(
+      0,
+      Number.isFinite(input.baselineRoundTripLossPct)
+        ? input.baselineRoundTripLossPct
+        : 0,
+    ),
+  );
+
+  if (safePosition <= 0 || safeReserve <= 0) {
+    return {
+      drainPct: safeDrainPct,
+      baselineReserveUsd: safeReserve,
+      postDrainReserveUsd,
+      projectedExitImpactPct: roundTo(baselineExitFrac * 100, 2),
+      additionalSlippagePct: 0,
+      projectedProceedsUsd: roundTo(baselineProceeds, 2),
+      projectedRoundTripLossUsd: roundTo(
+        Math.max(0, safePosition - baselineProceeds),
+        2,
+      ),
+      projectedRoundTripLossPct: roundTo(baselineLossPct, 2),
+      verdict: input.baselineTrapped ? 'TRAP_UNSELLABLE' : 'SAFE',
+      becomesHighImpact: false,
+      becomesTrapped: Boolean(input.baselineTrapped),
+    };
+  }
+
+  let stressedExitFrac = baselineExitFrac;
+  if (d > 0) {
+    const singleSideReserve = postDrainReserveUsd / 2;
+    const ammStressedImpact =
+      singleSideReserve > 0
+        ? safePosition / (safePosition + singleSideReserve)
+        : 1;
+    stressedExitFrac = Math.min(
+      1,
+      Math.max(baselineExitFrac, ammStressedImpact),
+    );
+  }
+
+  const becomesTrapped =
+    Boolean(input.baselineTrapped) ||
+    stressedExitFrac > TRAPPED_PRICE_IMPACT_THRESHOLD;
+
+  const projectedExitImpactPct = roundTo(stressedExitFrac * 100, 2);
+  const additionalSlippagePct = roundTo(
+    Math.max(0, projectedExitImpactPct - baselineExitFrac * 100),
+    2,
+  );
+
+  let projectedProceedsUsd: number;
+  let projectedRoundTripLossUsd: number;
+  let projectedRoundTripLossPct: number;
+
+  if (becomesTrapped) {
+    projectedProceedsUsd = 0;
+    projectedRoundTripLossUsd = safePosition;
+    projectedRoundTripLossPct = 100;
+  } else if (d === 0 || additionalSlippagePct === 0) {
+    projectedProceedsUsd = roundTo(baselineProceeds, 2);
+    projectedRoundTripLossUsd = Math.max(
+      0,
+      roundTo(safePosition - projectedProceedsUsd, 2),
+    );
+    projectedRoundTripLossPct = roundTo(baselineLossPct, 2);
+  } else {
+    const scaleFactor =
+      baselineExitFrac < 1
+        ? (1 - stressedExitFrac) / (1 - baselineExitFrac)
+        : 0;
+    projectedProceedsUsd = roundTo(
+      Math.max(0, baselineProceeds * Math.min(1, Math.max(0, scaleFactor))),
+      2,
+    );
+    projectedRoundTripLossUsd = Math.max(
+      0,
+      roundTo(safePosition - projectedProceedsUsd, 2),
+    );
+    projectedRoundTripLossPct = roundTo(
+      Math.min(
+        100,
+        Math.max(0, ((safePosition - projectedProceedsUsd) / safePosition) * 100),
+      ),
+      2,
+    );
+  }
+
+  const verdict: TrapVerdict = becomesTrapped
+    ? 'TRAP_UNSELLABLE'
+    : projectedRoundTripLossPct >= 15
+      ? 'HIGH_RISK'
+      : projectedRoundTripLossPct >= 5
+        ? 'CAUTION'
+        : 'SAFE';
+
+  const becomesHighImpact =
+    !becomesTrapped &&
+    (projectedRoundTripLossPct >= 15 || projectedExitImpactPct >= 15);
+
+  return {
+    drainPct: safeDrainPct,
+    baselineReserveUsd: safeReserve,
+    postDrainReserveUsd,
+    projectedExitImpactPct,
+    additionalSlippagePct,
+    projectedProceedsUsd,
+    projectedRoundTripLossUsd,
+    projectedRoundTripLossPct,
+    verdict,
+    becomesHighImpact,
+    becomesTrapped,
+  };
+}
+
+export function computeLpDrainStressSummary(params: {
+  positionUsd: number;
+  baselineReserveUsd?: number;
+  quote: RoundTripQuotePoint;
+}): LpDrainStressSummary {
+  const reserve = params.baselineReserveUsd ?? 0;
+  if (!Number.isFinite(reserve) || reserve <= 0) {
+    return {
+      available: false,
+      unavailableReason: 'Pool depth unavailable for stress test',
+      baselineReserveUsd: 0,
+      presets: [],
+    };
+  }
+
+  const presetDrains: readonly number[] = [25, 50, 75];
+  const presets = presetDrains.map((drainPct) =>
+    computeLpDrainStressScenario({
+      positionUsd: params.positionUsd,
+      baselineReserveUsd: reserve,
+      baselineExitImpactPct: params.quote.exitImpactPct,
+      baselineProceedsUsd: params.quote.roundTripProceedsUsd,
+      baselineRoundTripLossPct: params.quote.roundTripLossPct,
+      baselineTrapped: params.quote.trapped,
+      drainPct,
+    }),
+  );
+
+  return {
+    available: true,
+    baselineReserveUsd: roundTo(reserve, 2),
+    presets,
+  };
+}
+
+export function computeCombinedBagImpact(params: {
+  walletAddress: string;
+  existingRawBalance: string;
+  existingUiBalance: number;
+  existingValueUsd: number;
+  newBuyUsd: number;
+  standaloneQuote: RoundTripQuotePoint;
+  combinedSellRouteAvailable: boolean;
+  combinedSellProceedsUsd: number;
+  /** Sell-leg price impact as a 0..1 fraction (Jupiter format). */
+  combinedExitImpactFraction: number;
+  maxSafeBuy5PctUsd: number;
+}): CombinedBagImpact {
+  const safeExistingUsd =
+    Number.isFinite(params.existingValueUsd) && params.existingValueUsd > 0
+      ? roundTo(params.existingValueUsd, 2)
+      : 0;
+  const safeNewBuyUsd =
+    Number.isFinite(params.newBuyUsd) && params.newBuyUsd > 0
+      ? roundTo(params.newBuyUsd, 2)
+      : 0;
+  const combinedPositionUsd = roundTo(safeExistingUsd + safeNewBuyUsd, 2);
+
+  const safeExitFrac =
+    Number.isFinite(params.combinedExitImpactFraction) &&
+    params.combinedExitImpactFraction >= 0
+      ? Math.min(1, params.combinedExitImpactFraction)
+      : 1;
+  const safeProceeds =
+    Number.isFinite(params.combinedSellProceedsUsd) &&
+    params.combinedSellProceedsUsd > 0
+      ? params.combinedSellProceedsUsd
+      : 0;
+
+  const trapped =
+    params.standaloneQuote.trapped ||
+    !params.combinedSellRouteAvailable ||
+    safeExitFrac > TRAPPED_PRICE_IMPACT_THRESHOLD ||
+    safeProceeds <= 0;
+
+  const combinedExitProceedsUsd = trapped ? 0 : roundTo(safeProceeds, 2);
+  const combinedExitImpactPct = trapped ? 100 : roundTo(safeExitFrac * 100, 2);
+  const combinedRoundTripLossPct = trapped
+    ? 100
+    : combinedPositionUsd > 0
+      ? roundTo(
+          Math.min(
+            100,
+            Math.max(
+              0,
+              ((combinedPositionUsd - Math.min(combinedPositionUsd, safeProceeds)) /
+                combinedPositionUsd) *
+                100,
+            ),
+          ),
+          2,
+        )
+      : 0;
+
+  const maxSafeAdditionalBuyUsd = Math.max(
+    0,
+    roundTo(
+      (Number.isFinite(params.maxSafeBuy5PctUsd) ? params.maxSafeBuy5PctUsd : 0) -
+        safeExistingUsd,
+      2,
+    ),
+  );
+
+  return {
+    walletAddress: params.walletAddress,
+    existingRawBalance: params.existingRawBalance,
+    existingUiBalance: params.existingUiBalance,
+    existingValueUsd: safeExistingUsd,
+    newBuyUsd: safeNewBuyUsd,
+    combinedPositionUsd,
+    standaloneExitImpactPct: params.standaloneQuote.exitImpactPct,
+    combinedExitImpactPct,
+    standaloneRoundTripLossPct: params.standaloneQuote.roundTripLossPct,
+    combinedRoundTripLossPct,
+    combinedExitProceedsUsd,
+    maxSafeAdditionalBuyUsd,
+    trapped,
+  };
+}
+
+function interpolateCurveLossPct(
+  curve: readonly RoundTripQuotePoint[],
+  buyUsd: number,
+): { entryImpactPct: number; roundTripLossPct: number; routeAvailable: boolean } {
+  const valid = curve
+    .filter((pt) => Number.isFinite(pt.buyUsd) && pt.buyUsd > 0)
+    .sort((a, b) => a.buyUsd - b.buyUsd);
+
+  if (valid.length === 0 || buyUsd <= 0) {
+    return { entryImpactPct: 100, roundTripLossPct: 100, routeAvailable: false };
+  }
+
+  if (buyUsd <= valid[0].buyUsd) {
+    const first = valid[0];
+    if (first.trapped) {
+      return { entryImpactPct: first.entryImpactPct, roundTripLossPct: 100, routeAvailable: false };
+    }
+    const scale = buyUsd / first.buyUsd;
+    return {
+      entryImpactPct: roundTo(first.entryImpactPct * scale, 2),
+      roundTripLossPct: roundTo(first.roundTripLossPct * scale, 2),
+      routeAvailable: true,
+    };
+  }
+
+  for (let i = 1; i < valid.length; i += 1) {
+    const prev = valid[i - 1];
+    const curr = valid[i];
+    if (buyUsd <= curr.buyUsd) {
+      if (prev.trapped && curr.trapped) {
+        return { entryImpactPct: 100, roundTripLossPct: 100, routeAvailable: false };
+      }
+      if (curr.trapped) {
+        return { entryImpactPct: curr.entryImpactPct, roundTripLossPct: 100, routeAvailable: false };
+      }
+      const ratio = (buyUsd - prev.buyUsd) / Math.max(0.01, curr.buyUsd - prev.buyUsd);
+      return {
+        entryImpactPct: roundTo(
+          prev.entryImpactPct + ratio * (curr.entryImpactPct - prev.entryImpactPct),
+          2,
+        ),
+        roundTripLossPct: roundTo(
+          prev.roundTripLossPct + ratio * (curr.roundTripLossPct - prev.roundTripLossPct),
+          2,
+        ),
+        routeAvailable: true,
+      };
+    }
+  }
+
+  const last = valid[valid.length - 1];
+  return {
+    entryImpactPct: last.entryImpactPct,
+    roundTripLossPct: last.trapped ? 100 : last.roundTripLossPct,
+    routeAvailable: !last.trapped,
+  };
+}
+
+export function buildSmartSplitEntryPlan(params: {
+  targetBuyUsd: number;
+  safeBuyUsd: number;
+  verdict: TrapVerdict;
+  volume24hUsd: number;
+  curve: readonly RoundTripQuotePoint[];
+}): SmartSplitEntryPlan {
+  const safeTargetUsd =
+    Number.isFinite(params.targetBuyUsd) && params.targetBuyUsd > 0
+      ? roundTo(params.targetBuyUsd, 2)
+      : 0;
+  const safeBuyUsd =
+    Number.isFinite(params.safeBuyUsd) && params.safeBuyUsd > 0
+      ? roundTo(params.safeBuyUsd, 2)
+      : 0;
+  const blocked = params.verdict === 'TRAP_UNSELLABLE';
+
+  const splitsList: readonly (1 | 4 | 10)[] = [1, 4, 10];
+  const provisional = splitsList.map((splits) => {
+    const trancheBuyUsd = roundTo(safeTargetUsd / splits, 2);
+    const trancheInputRaw = Math.max(0, Math.round(trancheBuyUsd * 1e6)).toString();
+    const intervalMinutes = computeSmartSplitIntervalMinutes(
+      splits,
+      trancheBuyUsd,
+      params.volume24hUsd,
+    );
+    const totalWindowMinutes =
+      splits === 1 ? 0 : roundTo((splits - 1) * intervalMinutes, 1);
+
+    if (blocked || trancheBuyUsd <= 0) {
+      return {
+        splits,
+        trancheBuyUsd,
+        trancheInputRaw,
+        estimatedEntryImpactPct: 100,
+        estimatedRoundTripLossPct: 100,
+        estimatedProceedsUsd: 0,
+        intervalMinutes,
+        totalWindowMinutes,
+        routeAvailable: false,
+      };
+    }
+
+    const est = interpolateCurveLossPct(params.curve, trancheBuyUsd);
+    const estimatedProceedsUsd = est.routeAvailable
+      ? roundTo(safeTargetUsd * (1 - est.roundTripLossPct / 100), 2)
+      : 0;
+
+    return {
+      splits,
+      trancheBuyUsd,
+      trancheInputRaw,
+      estimatedEntryImpactPct: est.entryImpactPct,
+      estimatedRoundTripLossPct: est.roundTripLossPct,
+      estimatedProceedsUsd,
+      intervalMinutes,
+      totalWindowMinutes,
+      routeAvailable: est.routeAvailable,
+    };
+  });
+
+  const singleProceeds = provisional[0].estimatedProceedsUsd;
+  const options = provisional.map((opt) => ({
+    ...opt,
+    savingsUsdVsSingle:
+      opt.splits === 1 || !opt.routeAvailable
+        ? 0
+        : Math.max(0, roundTo(opt.estimatedProceedsUsd - singleProceeds, 2)),
+  })) as [SmartSplitEntryOption, SmartSplitEntryOption, SmartSplitEntryOption];
+
+  let recommendedSplits: 1 | 4 | 10 = 1;
+  if (!blocked) {
+    const [opt1, opt4, opt10] = options;
+    if (opt1.estimatedRoundTripLossPct >= 5) {
+      if (opt10.routeAvailable && opt10.savingsUsdVsSingle > opt4.savingsUsdVsSingle * 1.15) {
+        recommendedSplits = 10;
+      } else if (opt4.routeAvailable && opt4.savingsUsdVsSingle > 0) {
+        recommendedSplits = 4;
+      }
+    }
+  }
+
+  return {
+    targetBuyUsd: safeTargetUsd,
+    safeBuyUsd,
+    recommendedSplits,
+    options,
+    blocked,
+    ...(blocked
+      ? {
+          blockReason:
+            'Execution blocked: chained sell-back quote failed or exceeded 95% impact (Unsellable Trap).',
+        }
+      : {}),
   };
 }

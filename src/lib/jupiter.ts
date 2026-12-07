@@ -72,6 +72,43 @@ export interface JupiterOrderQuoteResult {
   routeHops?: SwapRouteHop[];
 }
 
+export interface JupiterBuyQuoteResult {
+  routeFound: boolean;
+  trapped: boolean;
+  inputMint: string;
+  outputMint: string;
+  inAmount: string;
+  inUsd: number;
+  outAmount: string;
+  priceImpactPct: number;
+  requestId?: string;
+  lastValidBlockHeight?: number;
+  degradedRateLimit?: boolean;
+  degradedError?: 'RATE_LIMITED' | 'TIMEOUT' | 'UPSTREAM_ERROR';
+  routeHops?: SwapRouteHop[];
+}
+
+export interface JupiterRoundTripQuoteResult {
+  buyUsd: number;
+  legAsset: 'USDC' | 'SOL';
+  buyRouteFound: boolean;
+  sellRouteFound: boolean;
+  trapped: boolean;
+  unsellable: boolean;
+  buyInAmount: string;
+  buyOutAmount: string;
+  sellOutAmount: string;
+  sellOutUsd: number;
+  roundTripLossUsd: number;
+  roundTripLossPct: number;
+  entryImpactPct: number;
+  exitImpactPct: number;
+  buyRouteHops?: SwapRouteHop[];
+  sellRouteHops?: SwapRouteHop[];
+  degradedRateLimit?: boolean;
+  degradedError?: 'RATE_LIMITED' | 'TIMEOUT' | 'UPSTREAM_ERROR';
+}
+
 interface JupiterRoutePlanStep {
   swapInfo?: {
     ammKey?: string;
@@ -339,15 +376,198 @@ function outAmountToUsd(
   return 0;
 }
 
+function usdToRawInputAmount(
+  usd: number,
+  inputMint: string,
+  solPriceUsd: number,
+): string | null {
+  if (!Number.isFinite(usd) || usd <= 0) {
+    return null;
+  }
+  if (inputMint === USDC_MINT) {
+    const raw = Math.max(1, Math.round(usd * 1e6));
+    return BigInt(raw).toString();
+  }
+  if (inputMint === SOL_MINT) {
+    if (!Number.isFinite(solPriceUsd) || solPriceUsd <= 0) {
+      return null;
+    }
+    const raw = Math.max(1, Math.round((usd / solPriceUsd) * 1e9));
+    return BigInt(raw).toString();
+  }
+  return null;
+}
+
+export async function quoteTokenBuyFromUsd(
+  params: {
+    outputMint: string;
+    buyUsd: number;
+    solPriceUsd?: number;
+    preferredInputMint?: string;
+  },
+  options: JupiterClientOptions = {},
+): Promise<JupiterBuyQuoteResult> {
+  const { outputMint, buyUsd, solPriceUsd = 0, preferredInputMint } = params;
+  const normalizedBuyUsd = Number.isFinite(buyUsd) && buyUsd > 0 ? roundTo(buyUsd, 4) : 0;
+
+  if (normalizedBuyUsd <= 0) {
+    return {
+      routeFound: false,
+      trapped: true,
+      inputMint: USDC_MINT,
+      outputMint,
+      inAmount: '0',
+      inUsd: 0,
+      outAmount: '0',
+      priceImpactPct: 1,
+    };
+  }
+
+  if (outputMint === USDC_MINT) {
+    const rawUsdc = usdToRawInputAmount(normalizedBuyUsd, USDC_MINT, solPriceUsd) ?? '0';
+    return {
+      routeFound: true,
+      trapped: false,
+      inputMint: USDC_MINT,
+      outputMint: USDC_MINT,
+      inAmount: rawUsdc,
+      inUsd: normalizedBuyUsd,
+      outAmount: rawUsdc,
+      priceImpactPct: 0,
+    };
+  }
+
+  const tryInputMint = async (
+    inputMint: string,
+  ): Promise<JupiterBuyQuoteResult | null> => {
+    const rawAmount = usdToRawInputAmount(normalizedBuyUsd, inputMint, solPriceUsd);
+    if (!rawAmount) {
+      return null;
+    }
+
+    const { ok, status, data } = await fetchJupiterOrderRaw(
+      {
+        inputMint,
+        outputMint,
+        amount: rawAmount,
+      },
+      options,
+    );
+
+    if (isNoRoutePayload(data, status)) {
+      return null;
+    }
+
+    if (!ok || data.errorCode || data.error) {
+      throw new JupiterApiError(
+        data.errorMessage ?? data.error ?? `Jupiter /order returned HTTP ${status}.`,
+        'UPSTREAM_ERROR',
+        502,
+      );
+    }
+
+    const outAmount = data.outAmount ?? '0';
+    const priceImpactPct = normalizePriceImpact(data);
+    const trapped = isTrappedExit(true, priceImpactPct);
+    const routeHops = parseRoutePlan(data);
+
+    return {
+      routeFound: true,
+      trapped,
+      inputMint,
+      outputMint,
+      inAmount: data.inAmount ?? rawAmount,
+      inUsd: normalizedBuyUsd,
+      outAmount,
+      priceImpactPct,
+      requestId: data.requestId,
+      lastValidBlockHeight: data.lastValidBlockHeight,
+      ...(routeHops.length > 0 ? { routeHops } : {}),
+    };
+  };
+
+  const primaryMint =
+    preferredInputMint === SOL_MINT && solPriceUsd > 0 && outputMint !== SOL_MINT
+      ? SOL_MINT
+      : USDC_MINT;
+  const fallbackMint =
+    primaryMint === USDC_MINT && outputMint !== SOL_MINT && solPriceUsd > 0
+      ? SOL_MINT
+      : primaryMint === SOL_MINT
+        ? USDC_MINT
+        : null;
+
+  try {
+    const primaryQuote = await tryInputMint(primaryMint);
+    if (primaryQuote && !primaryQuote.trapped) {
+      return primaryQuote;
+    }
+
+    if (fallbackMint) {
+      const fallbackQuote = await tryInputMint(fallbackMint);
+      if (fallbackQuote && !fallbackQuote.trapped) {
+        return fallbackQuote;
+      }
+      if (!primaryQuote && fallbackQuote) {
+        return fallbackQuote;
+      }
+    }
+
+    if (primaryQuote) {
+      return primaryQuote;
+    }
+
+    return {
+      routeFound: false,
+      trapped: true,
+      inputMint: primaryMint,
+      outputMint,
+      inAmount: usdToRawInputAmount(normalizedBuyUsd, primaryMint, solPriceUsd) ?? '0',
+      inUsd: normalizedBuyUsd,
+      outAmount: '0',
+      priceImpactPct: 1,
+    };
+  } catch (error) {
+    const degradedBase: JupiterBuyQuoteResult = {
+      routeFound: false,
+      trapped: true,
+      inputMint: primaryMint,
+      outputMint,
+      inAmount: usdToRawInputAmount(normalizedBuyUsd, primaryMint, solPriceUsd) ?? '0',
+      inUsd: normalizedBuyUsd,
+      outAmount: '0',
+      priceImpactPct: 1,
+    };
+    if (error instanceof JupiterApiError && error.code === 'RATE_LIMITED') {
+      return {
+        ...degradedBase,
+        degradedRateLimit: true,
+        degradedError: 'RATE_LIMITED',
+      };
+    }
+    if (error instanceof JupiterApiError && error.code === 'TIMEOUT') {
+      return {
+        ...degradedBase,
+        degradedError: 'TIMEOUT',
+      };
+    }
+    return {
+      ...degradedBase,
+      degradedError: 'UPSTREAM_ERROR',
+    };
+  }
+}
+
 export async function quoteTokenExitToUsd(
   params: {
     inputMint: string;
     amount: string;
     solPriceUsd?: number;
+    preferredOutputMint?: string;
   },
   options: JupiterClientOptions = {},
 ): Promise<JupiterOrderQuoteResult> {
-  const { inputMint, amount, solPriceUsd = 0 } = params;
+  const { inputMint, amount, solPriceUsd = 0, preferredOutputMint } = params;
 
   if (inputMint === USDC_MINT) {
     const outUsd = outAmountToUsd(amount, USDC_MINT, solPriceUsd);
@@ -424,31 +644,42 @@ export async function quoteTokenExitToUsd(
     };
   };
 
+  const primaryTarget =
+    preferredOutputMint === SOL_MINT && inputMint !== SOL_MINT && solPriceUsd > 0
+      ? SOL_MINT
+      : USDC_MINT;
+  const fallbackTarget =
+    primaryTarget === USDC_MINT && inputMint !== SOL_MINT && solPriceUsd > 0
+      ? SOL_MINT
+      : primaryTarget === SOL_MINT
+        ? USDC_MINT
+        : null;
+
   try {
-    const usdcQuote = await tryTargetMint(USDC_MINT);
-    if (usdcQuote && !usdcQuote.trapped) {
-      return usdcQuote;
+    const primaryQuote = await tryTargetMint(primaryTarget);
+    if (primaryQuote && !primaryQuote.trapped) {
+      return primaryQuote;
     }
 
-    // Fallback to SOL -> USD when no USDC route exists or USDC route is trapped (>95%)
-    if (inputMint !== SOL_MINT && solPriceUsd > 0) {
-      const solQuote = await tryTargetMint(SOL_MINT);
-      if (solQuote && !solQuote.trapped) {
-        return solQuote;
+    // Fallback to alternate leg (SOL or USDC) when primary route is missing or trapped (>95%)
+    if (fallbackTarget) {
+      const fallbackQuote = await tryTargetMint(fallbackTarget);
+      if (fallbackQuote && !fallbackQuote.trapped) {
+        return fallbackQuote;
       }
-      if (!usdcQuote && solQuote) {
-        return solQuote;
+      if (!primaryQuote && fallbackQuote) {
+        return fallbackQuote;
       }
     }
 
-    if (usdcQuote) {
-      return usdcQuote;
+    if (primaryQuote) {
+      return primaryQuote;
     }
 
     return {
       routeFound: false,
       trapped: true,
-      outputMint: USDC_MINT,
+      outputMint: primaryTarget,
       inAmount: amount,
       outAmount: '0',
       outUsd: 0,
@@ -504,6 +735,156 @@ export async function quoteTokensBatch(
   const concurrency = options.concurrency ?? DEFAULT_JUPITER_CONCURRENCY;
   return mapWithConcurrency(requests, concurrency, (req) =>
     quoteTokenExitToUsd(req, options),
+  );
+}
+
+export async function quoteRoundTrip(
+  params: {
+    mint: string;
+    buyUsd: number;
+    solPriceUsd?: number;
+    preferredInputMint?: string;
+  },
+  options: JupiterClientOptions = {},
+): Promise<JupiterRoundTripQuoteResult> {
+  const { mint, buyUsd, solPriceUsd = 0, preferredInputMint } = params;
+  const normalizedBuyUsd = Number.isFinite(buyUsd) && buyUsd > 0 ? roundTo(buyUsd, 4) : 0;
+
+  if (normalizedBuyUsd <= 0) {
+    return {
+      buyUsd: 0,
+      legAsset: 'USDC',
+      buyRouteFound: false,
+      sellRouteFound: false,
+      trapped: true,
+      unsellable: false,
+      buyInAmount: '0',
+      buyOutAmount: '0',
+      sellOutAmount: '0',
+      sellOutUsd: 0,
+      roundTripLossUsd: 0,
+      roundTripLossPct: 1,
+      entryImpactPct: 1,
+      exitImpactPct: 1,
+    };
+  }
+
+  const buyQuote = await quoteTokenBuyFromUsd(
+    {
+      outputMint: mint,
+      buyUsd: normalizedBuyUsd,
+      solPriceUsd,
+      preferredInputMint,
+    },
+    options,
+  );
+
+  // Short-circuit sell leg if buy leg has no route or produces zero tokens
+  if (!buyQuote.routeFound || buyQuote.outAmount === '0') {
+    return {
+      buyUsd: normalizedBuyUsd,
+      legAsset: buyQuote.inputMint === SOL_MINT ? 'SOL' : 'USDC',
+      buyRouteFound: false,
+      sellRouteFound: false,
+      trapped: true,
+      unsellable: false,
+      buyInAmount: buyQuote.inAmount,
+      buyOutAmount: '0',
+      sellOutAmount: '0',
+      sellOutUsd: 0,
+      roundTripLossUsd: normalizedBuyUsd,
+      roundTripLossPct: 1,
+      entryImpactPct: buyQuote.priceImpactPct,
+      exitImpactPct: 1,
+      ...(buyQuote.routeHops ? { buyRouteHops: buyQuote.routeHops } : {}),
+      ...(buyQuote.degradedRateLimit ? { degradedRateLimit: true } : {}),
+      ...(buyQuote.degradedError ? { degradedError: buyQuote.degradedError } : {}),
+    };
+  }
+
+  const sellQuote = await quoteTokenExitToUsd(
+    {
+      inputMint: mint,
+      amount: buyQuote.outAmount,
+      solPriceUsd,
+      preferredOutputMint: buyQuote.inputMint,
+    },
+    options,
+  );
+
+  const legAsset: 'USDC' | 'SOL' =
+    buyQuote.inputMint === SOL_MINT || sellQuote.outputMint === SOL_MINT
+      ? 'SOL'
+      : 'USDC';
+
+  if (!sellQuote.routeFound || sellQuote.trapped || sellQuote.outUsd <= 0) {
+    const unsellable = !sellQuote.degradedError;
+    return {
+      buyUsd: normalizedBuyUsd,
+      legAsset,
+      buyRouteFound: true,
+      sellRouteFound: sellQuote.routeFound,
+      trapped: true,
+      unsellable,
+      buyInAmount: buyQuote.inAmount,
+      buyOutAmount: buyQuote.outAmount,
+      sellOutAmount: sellQuote.trapped ? '0' : sellQuote.outAmount,
+      sellOutUsd: 0,
+      roundTripLossUsd: normalizedBuyUsd,
+      roundTripLossPct: 1,
+      entryImpactPct: buyQuote.priceImpactPct,
+      exitImpactPct: sellQuote.trapped ? Math.max(sellQuote.priceImpactPct, 0.96) : 1,
+      ...(buyQuote.routeHops ? { buyRouteHops: buyQuote.routeHops } : {}),
+      ...(sellQuote.routeHops ? { sellRouteHops: sellQuote.routeHops } : {}),
+      ...(buyQuote.degradedRateLimit || sellQuote.degradedRateLimit
+        ? { degradedRateLimit: true }
+        : {}),
+      ...(sellQuote.degradedError ?? buyQuote.degradedError
+        ? { degradedError: sellQuote.degradedError ?? buyQuote.degradedError }
+        : {}),
+    };
+  }
+
+  const sellOutUsd = roundTo(Math.max(0, sellQuote.outUsd), 4);
+  const roundTripLossUsd = roundTo(Math.max(0, normalizedBuyUsd - sellOutUsd), 4);
+  const roundTripLossPct = roundTo(
+    Math.min(1, Math.max(0, (normalizedBuyUsd - sellOutUsd) / normalizedBuyUsd)),
+    6,
+  );
+  const trapped = buyQuote.trapped || sellQuote.trapped;
+
+  return {
+    buyUsd: normalizedBuyUsd,
+    legAsset,
+    buyRouteFound: true,
+    sellRouteFound: true,
+    trapped,
+    unsellable: false,
+    buyInAmount: buyQuote.inAmount,
+    buyOutAmount: buyQuote.outAmount,
+    sellOutAmount: sellQuote.outAmount,
+    sellOutUsd,
+    roundTripLossUsd,
+    roundTripLossPct,
+    entryImpactPct: buyQuote.priceImpactPct,
+    exitImpactPct: sellQuote.priceImpactPct,
+    ...(buyQuote.routeHops ? { buyRouteHops: buyQuote.routeHops } : {}),
+    ...(sellQuote.routeHops ? { sellRouteHops: sellQuote.routeHops } : {}),
+  };
+}
+
+export async function quoteRoundTripsBatch(
+  requests: ReadonlyArray<{
+    mint: string;
+    buyUsd: number;
+    solPriceUsd?: number;
+    preferredInputMint?: string;
+  }>,
+  options: JupiterClientOptions = {},
+): Promise<JupiterRoundTripQuoteResult[]> {
+  const concurrency = options.concurrency ?? DEFAULT_JUPITER_CONCURRENCY;
+  return mapWithConcurrency(requests, concurrency, (req) =>
+    quoteRoundTrip(req, options),
   );
 }
 
@@ -574,11 +955,11 @@ export async function buildUnsignedSwapTx(
     let resolvedSolPriceUsd = solPriceUsd;
     let expectedOutUsd = outAmountToUsd(outAmount, outputMint, resolvedSolPriceUsd);
 
-    if (outputMint === SOL_MINT && expectedOutUsd <= 0) {
+    if (expectedOutUsd <= 0) {
       const apiOutUsd = parseOptionalFiniteNumber(data.outUsdValue);
       if (apiOutUsd !== undefined && apiOutUsd > 0) {
         expectedOutUsd = roundTo(apiOutUsd, 4);
-      } else if (resolvedSolPriceUsd <= 0) {
+      } else if (outputMint === SOL_MINT && resolvedSolPriceUsd <= 0) {
         try {
           const solRate = await fetchJupiterOrderRaw(
             {

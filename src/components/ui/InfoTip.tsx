@@ -31,7 +31,8 @@ export function InfoTip({ term, label, className = '' }: InfoTipProps) {
       <TooltipPrimitive.Portal>
         <TooltipPrimitive.Content
           sideOffset={6}
-          className="z-50 max-w-xs rounded-lg border border-border bg-surface-2 px-3 py-2 text-xs leading-relaxed text-fg shadow-xl shadow-black/70"
+          collisionPadding={12}
+          className="z-[70] max-w-[min(20rem,calc(100vw-1.5rem))] rounded-lg border border-border bg-surface-2 px-3 py-2 text-xs leading-relaxed text-fg shadow-xl shadow-black/70"
         >
           <p className="font-semibold text-accent">{termName}</p>
           <p className="mt-0.5 text-fg-muted">{definition}</p>

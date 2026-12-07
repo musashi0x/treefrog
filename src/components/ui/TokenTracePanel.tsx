@@ -94,7 +94,7 @@ export function TokenTracePanel({
 
   const reasonSummary = (() => {
     if (token.quoteTrace?.source === 'usdc_direct') {
-      return 'USDC is already cash-equivalent ($1.00 peg), so there is zero liquidity haircut.';
+      return 'USDC is already cash-equivalent ($1.00 peg), so there is zero round-trip slippage.';
     }
     if (isTrapped) {
       return 'Jupiter Swap V2 could not find an exit route under 95% price impact, meaning selling this bag would destroy nearly all value.';
@@ -305,11 +305,11 @@ export function TokenTracePanel({
           data-testid="trace-tab-math"
         >
           <div className="grid gap-2.5 md:grid-cols-3">
-            {/* Step 1: Paper Value */}
+            {/* Step 1: Spot Value */}
             <div className="rounded-lg border border-border bg-surface p-3 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.03)]">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[10px] font-semibold uppercase tracking-wider text-fg-subtle">
-                  1. Displayed Paper Value
+                  1. Displayed Spot Value
                 </span>
                 <span className="rounded bg-surface-2 px-1.5 py-0.5 text-[10px] text-fg-muted">
                   {formatPriceSourceLabel(token.priceSource)}
@@ -349,11 +349,11 @@ export function TokenTracePanel({
               </p>
             </div>
 
-            {/* Step 3: Haircut Reason */}
+            {/* Step 3: Slippage Impact Reason */}
             <div className="rounded-lg border border-border bg-surface p-3 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.03)]">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[10px] font-semibold uppercase tracking-wider text-fg-subtle">
-                  3. Liquidity Haircut
+                  3. Slippage Impact
                 </span>
                 <span className="num text-[10px] font-semibold text-loss">
                   {token.haircutPct > 0 ? `-${token.haircutPct.toFixed(1)}%` : '0%'}

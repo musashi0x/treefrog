@@ -6,31 +6,39 @@ import {
   fetchTokenPools,
   fetchTokenSpotPrices,
 } from '@/lib/coingecko';
-import { getDemoTokenExitReport } from '@/lib/demo-wallets';
+import { getDemoTokenGuardReport } from '@/lib/demo-wallets';
 import { getEnv } from '@/lib/env';
 import {
   assessPriceCollapse,
-  buildSmartSplitResponse,
-  computeFractionRawAmount,
+  buildCurveSampleSizes,
+  buildSmartSplitEntryPlan,
+  classifyTrapVerdict,
+  computeCombinedBagImpact,
+  computeExitRiskAssessment,
+  computeLpDrainStressSummary,
+  computeMaxSafeBuyThresholds,
+  computeRoundTripQuotePoint,
+  roundTo,
   toPoolDrainSummary,
-  usdToRawBalance,
-  valuateTokenExit,
-  type CurveQuoteSample,
-  type SmartSplitQuoteSample,
 } from '@/lib/exit-math';
-import { quoteTokensBatch } from '@/lib/jupiter';
+import { fetchWalletFungibleTokens } from '@/lib/helius';
+import {
+  quoteRoundTripsBatch,
+  quoteTokenExitToUsd,
+} from '@/lib/jupiter';
+import { getRedisCache } from '@/lib/redis';
 import {
   SOL_MINT,
   USDC_MINT,
+  type CombinedBagImpact,
+  type DrainRadarResponse,
   type OhlcvCandle,
   type PoolDrainSummary,
-  type TokenExitReportResponse,
+  type RoundTripQuotePoint,
+  type TokenGuardReportResponse,
 } from '@/lib/types';
 
-const CURVE_FRACTIONS: readonly (10 | 25 | 50 | 75 | 100)[] = [
-  10, 25, 50, 75, 100,
-];
-const SPLIT_COUNTS: readonly (1 | 4 | 10)[] = [1, 4, 10];
+const GUARD_REPORT_TTL_SECONDS = 30;
 
 export class TokenReportError extends Error {
   readonly statusCode: number;
@@ -44,32 +52,48 @@ export class TokenReportError extends Error {
   }
 }
 
-export async function generateTokenExitReport(params: {
-  mint: string;
-  positionUsd: number;
-  forceRefresh?: boolean;
-}): Promise<TokenExitReportResponse> {
-  const { mint, positionUsd, forceRefresh = false } = params;
-  const env = getEnv(process.env);
+function guardReportCacheKey(
+  mint: string,
+  buyUsd: number,
+  walletAddress?: string,
+): string {
+  const cents = Math.round(buyUsd * 100);
+  const walletTag = walletAddress?.trim() || 'anon';
+  return `guard:report:v1:${mint}:${cents}:${walletTag}`;
+}
 
-  if (!env.COINGECKO_API_KEY || !env.JUPITER_API_KEY) {
-    const demoReport = getDemoTokenExitReport(mint, positionUsd);
-    if (demoReport) {
-      return demoReport;
-    }
-    throw new TokenReportError(
-      'COINGECKO_API_KEY and JUPITER_API_KEY are required for live Token Mode simulation.',
-      503,
-      'MISSING_API_KEY',
-    );
+function rawAmountToUi(rawAmount: string, decimals: number): number {
+  try {
+    const raw = BigInt(rawAmount);
+    if (raw <= 0n) return 0;
+    const safeDecimals = Math.min(18, Math.max(0, Math.round(decimals)));
+    const ui = Number(raw) / 10 ** safeDecimals;
+    return Number.isFinite(ui) ? roundTo(ui, Math.min(9, Math.max(4, safeDecimals))) : 0;
+  } catch {
+    return 0;
   }
+}
 
-  const [metaRes, spotRes, poolsRes, infoRes] = await Promise.all([
-    fetchTokenMetadata(mint),
-    fetchTokenSpotPrices([mint, SOL_MINT]),
-    fetchTokenPools(mint),
-    fetchTokenInfo(mint),
-  ]);
+async function computeLiveTokenGuardReport(params: {
+  mint: string;
+  buyUsd: number;
+  walletAddress?: string;
+  forceRefresh?: boolean;
+}): Promise<TokenGuardReportResponse> {
+  const { mint, buyUsd, walletAddress, forceRefresh = false } = params;
+  const env = getEnv(process.env);
+  const normalizedWallet = walletAddress?.trim() || undefined;
+
+  const [metaRes, spotRes, poolsRes, infoRes, walletDiscovery] =
+    await Promise.all([
+      fetchTokenMetadata(mint),
+      fetchTokenSpotPrices([mint, SOL_MINT]),
+      fetchTokenPools(mint),
+      fetchTokenInfo(mint),
+      normalizedWallet && env.HELIUS_API_KEY
+        ? fetchWalletFungibleTokens(normalizedWallet).catch(() => null)
+        : Promise.resolve(null),
+    ]);
 
   const spotPriceUsd =
     (spotRes.prices[mint] ?? 0) > 0
@@ -77,7 +101,7 @@ export async function generateTokenExitReport(params: {
       : (metaRes.metadata?.priceUsd ?? (mint === USDC_MINT ? 1 : 0));
 
   if (spotPriceUsd <= 0) {
-    const demoReport = getDemoTokenExitReport(mint, positionUsd);
+    const demoReport = getDemoTokenGuardReport(mint, buyUsd, normalizedWallet);
     if (demoReport) {
       return demoReport;
     }
@@ -95,20 +119,11 @@ export async function generateTokenExitReport(params: {
   const name = metaRes.metadata?.name || symbol;
   const logoUri = metaRes.metadata?.logoUri;
   const solPriceUsd = spotRes.prices[SOL_MINT] ?? 0;
-
-  const { uiBalance, rawBalance } = usdToRawBalance(
-    positionUsd,
-    spotPriceUsd,
-    decimals,
-  );
-
   const topPool = poolsRes.pools[0];
-  const fractionRequests = CURVE_FRACTIONS.map((sellPct) => ({
-    sellPct,
-    amount: computeFractionRawAmount(rawBalance, sellPct),
-  }));
 
-  const [drainPair, jupiterQuotes] = await Promise.all([
+  const sampleSizes = buildCurveSampleSizes(buyUsd);
+
+  const [drainPair, roundTripQuotes] = await Promise.all([
     topPool
       ? Promise.all([
           assessPoolDrain({
@@ -128,16 +143,17 @@ export async function generateTokenExitReport(params: {
       : Promise.resolve(null),
     mint === USDC_MINT
       ? Promise.resolve([])
-      : quoteTokensBatch(
-          fractionRequests.map((item) => ({
-            inputMint: mint,
-            amount: item.amount,
+      : quoteRoundTripsBatch(
+          sampleSizes.map((size) => ({
+            mint,
+            buyUsd: size,
             solPriceUsd,
           })),
         ),
   ]);
 
   let primaryPool: PoolDrainSummary | undefined;
+  let drainRadar: DrainRadarResponse | undefined;
   let ohlcv24h: OhlcvCandle[] = [];
   if (drainPair) {
     const [drain, ohlcv] = drainPair;
@@ -146,126 +162,248 @@ export async function generateTokenExitReport(params: {
       priceChange24hPct: drain.priceChange24hPct,
       ohlcv24h: ohlcv.candles,
     });
-    primaryPool = toPoolDrainSummary({
+    drainRadar = {
       ...drain,
       ...collapse,
-    });
+      ...(ohlcv.candles.length > 0 ? { ohlcv24h: ohlcv.candles } : {}),
+    };
+    primaryPool = toPoolDrainSummary(drainRadar);
   }
 
-  const quoteByPct = new Map(
-    fractionRequests.map((item, idx) => [item.sellPct, jupiterQuotes[idx]]),
-  );
-  const fullQuote = quoteByPct.get(100);
+  const curve: RoundTripQuotePoint[] = sampleSizes.map((sizeUsd, idx) => {
+    if (mint === USDC_MINT) {
+      const rawUsdc = Math.max(1, Math.round(sizeUsd * 1e6)).toString();
+      return computeRoundTripQuotePoint({
+        buyUsd: sizeUsd,
+        buyRouteAvailable: true,
+        sellRouteAvailable: true,
+        tokenOutRaw: rawUsdc,
+        tokenOutUi: roundTo(sizeUsd, 2),
+        entryImpactFraction: 0,
+        exitImpactFraction: 0,
+        sellProceedsUsd: sizeUsd,
+        quoteAsset: 'USDC',
+      });
+    }
 
-  const token = valuateTokenExit({
-    mint,
-    symbol,
-    name,
-    ...(logoUri ? { logoUri } : {}),
-    tokenProgram: 'spl-token',
-    decimals,
-    rawBalance,
-    uiBalance,
-    spotPriceUsd,
-    priceSource: 'coingecko',
-    quote:
-      mint === USDC_MINT
-        ? {
-            routeFound: true,
-            outUsd: positionUsd,
-            priceImpactPct: 0,
-            outputMint: USDC_MINT,
-          }
-        : fullQuote
-          ? {
-              routeFound: fullQuote.routeFound,
-              outUsd: fullQuote.outUsd,
-              priceImpactPct: fullQuote.priceImpactPct,
-              outputMint: fullQuote.outputMint,
-              outAmount: fullQuote.outAmount,
-              solPriceUsd,
-              routeHops: fullQuote.routeHops,
-            }
-          : undefined,
+    const rt = roundTripQuotes[idx];
+    if (!rt) {
+      return computeRoundTripQuotePoint({
+        buyUsd: sizeUsd,
+        buyRouteAvailable: false,
+        sellRouteAvailable: false,
+        tokenOutRaw: '0',
+        tokenOutUi: 0,
+        entryImpactFraction: 1,
+        exitImpactFraction: 1,
+        sellProceedsUsd: 0,
+        quoteAsset: 'USDC',
+      });
+    }
+
+    return computeRoundTripQuotePoint({
+      buyUsd: sizeUsd,
+      buyRouteAvailable: rt.buyRouteFound,
+      sellRouteAvailable: rt.sellRouteFound && !rt.unsellable,
+      tokenOutRaw: rt.buyOutAmount,
+      tokenOutUi: rawAmountToUi(rt.buyOutAmount, decimals),
+      entryImpactFraction: rt.entryImpactPct,
+      exitImpactFraction: rt.exitImpactPct,
+      sellProceedsUsd: rt.sellOutUsd,
+      quoteAsset: rt.legAsset,
+      buyHops: rt.buyRouteHops,
+      sellHops: rt.sellRouteHops,
+    });
+  });
+
+  // Find the curve point matching the requested buyUsd
+  const targetRounded = roundTo(buyUsd, 2);
+  let quote = curve[0];
+  let bestDiff = Number.POSITIVE_INFINITY;
+  for (const pt of curve) {
+    const diff = Math.abs(pt.buyUsd - targetRounded);
+    if (diff < bestDiff) {
+      bestDiff = diff;
+      quote = pt;
+    }
+  }
+
+  const maxSafeBuy = computeMaxSafeBuyThresholds(curve);
+
+  // Optional connected-wallet combined-bag impact via Helius
+  let combinedBag: CombinedBagImpact | undefined;
+  if (normalizedWallet && walletDiscovery) {
+    const holding = walletDiscovery.tokens.find((t) => t.mint === mint);
+    if (holding) {
+      let existingRaw = 0n;
+      try {
+        existingRaw = BigInt(holding.rawBalance);
+      } catch {
+        existingRaw = 0n;
+      }
+      if (existingRaw > 0n) {
+        const existingValueUsd = holding.uiBalance * spotPriceUsd;
+        const buyOutRaw = BigInt(quote.tokenOutRaw || '0');
+        const combinedRaw = (existingRaw + buyOutRaw).toString();
+        const combinedSell =
+          mint === USDC_MINT
+            ? {
+                routeFound: true,
+                outUsd: existingValueUsd + buyUsd,
+                priceImpactPct: 0,
+              }
+            : await quoteTokenExitToUsd({
+                inputMint: mint,
+                amount: combinedRaw,
+                solPriceUsd,
+                preferredOutputMint:
+                  quote.quoteAsset === 'SOL' ? SOL_MINT : USDC_MINT,
+              });
+
+        combinedBag = computeCombinedBagImpact({
+          walletAddress: normalizedWallet,
+          existingRawBalance: holding.rawBalance,
+          existingUiBalance: holding.uiBalance,
+          existingValueUsd,
+          newBuyUsd: buyUsd,
+          standaloneQuote: quote,
+          combinedSellRouteAvailable: combinedSell.routeFound,
+          combinedSellProceedsUsd: combinedSell.outUsd,
+          combinedExitImpactFraction: combinedSell.priceImpactPct,
+          maxSafeBuy5PctUsd: maxSafeBuy.at5Pct.maxBuyUsd,
+        });
+      }
+    }
+  }
+
+  const {
+    verdict,
+    label: verdictLabel,
+    reasons: verdictReasons,
+  } = classifyTrapVerdict({
+    quote,
     primaryPool,
-    security: infoRes.security,
+    security: infoRes.security ?? undefined,
+    combinedBag,
   });
 
-  const splitToPct: Record<1 | 4 | 10, 100 | 25 | 10> = {
-    1: 100,
-    4: 25,
-    10: 10,
-  };
-  const quotes: SmartSplitQuoteSample[] = SPLIT_COUNTS.map((splits) => {
-    if (mint === USDC_MINT) {
-      return {
-        splits,
-        routeFound: true,
-        perChunkOutUsd: positionUsd / splits,
-        priceImpactPct: 0,
-      };
-    }
-    const q = quoteByPct.get(splitToPct[splits]);
-    return {
-      splits,
-      routeFound: q?.routeFound ?? false,
-      perChunkOutUsd: q?.outUsd ?? 0,
-      priceImpactPct: q?.priceImpactPct ?? 1,
-    };
+  const lpDrainStress = computeLpDrainStressSummary({
+    positionUsd: buyUsd,
+    baselineReserveUsd: primaryPool?.reserveInUsd,
+    quote,
   });
 
-  const curveQuotes: CurveQuoteSample[] = fractionRequests.map((item) => {
-    if (mint === USDC_MINT) {
-      return {
-        sellPct: item.sellPct,
-        rawAmount: item.amount,
-        routeFound: true,
-        outUsd: positionUsd * (item.sellPct / 100),
-        priceImpactPct: 0,
-      };
-    }
-    const q = quoteByPct.get(item.sellPct);
-    return {
-      sellPct: item.sellPct,
-      rawAmount: item.amount,
-      routeFound: q?.routeFound ?? false,
-      outUsd: q?.outUsd ?? 0,
-      priceImpactPct: q?.priceImpactPct ?? 1,
-    };
+  const riskAssessment = computeExitRiskAssessment({
+    primaryPool,
+    security: infoRes.security ?? undefined,
+    priceImpactPct: quote.exitImpactPct / 100,
+    routeFound: quote.sellRouteAvailable,
+    status:
+      verdict === 'TRAP_UNSELLABLE'
+        ? 'ILLIQUID_TRAPPED'
+        : quote.exitImpactPct >= 20
+          ? 'HIGH_IMPACT'
+          : 'LIQUID',
   });
 
-  const smartSplit = buildSmartSplitResponse({
-    inputMint: mint,
-    rawBalance,
-    decimals,
-    spotPriceUsd,
+  const smartSplitEntry = buildSmartSplitEntryPlan({
+    targetBuyUsd: buyUsd,
+    safeBuyUsd: maxSafeBuy.recommendedMaxBuyUsd,
+    verdict,
     volume24hUsd: primaryPool?.volume24hUsd ?? 0,
-    quotes,
-    curveQuotes,
-    ohlcv24h,
-    priceChange24hPct: primaryPool?.priceChange24hPct,
-    isDrained: primaryPool?.isDrained,
+    curve,
   });
+
+  const exceedsSafeBuy5Pct =
+    verdict === 'TRAP_UNSELLABLE' ||
+    (!maxSafeBuy.at5Pct.exceedsSampledMax && buyUsd > maxSafeBuy.at5Pct.maxBuyUsd);
 
   return {
     mint,
-    positionUsd,
+    buyUsd: roundTo(buyUsd, 2),
     scannedAt: new Date().toISOString(),
+    cacheHit: false,
     dataSource: 'live',
-    token,
-    smartSplit,
+    token: {
+      mint,
+      symbol,
+      name,
+      ...(logoUri ? { logoUri } : {}),
+      tokenProgram: 'spl-token',
+      decimals,
+      spotPriceUsd,
+      priceSource: 'coingecko',
+    },
+    quote,
+    curve,
+    maxSafeBuy,
+    verdict,
+    verdictLabel,
+    verdictReasons,
+    exceedsSafeBuy5Pct,
+    ...(primaryPool ? { primaryPool } : {}),
+    ...(drainRadar ? { drainRadar } : {}),
+    lpDrainStress,
+    riskAssessment,
+    smartSplitEntry,
+    ...(combinedBag ? { combinedBag } : {}),
     ...(ohlcv24h.length > 0 ? { ohlcv24h } : {}),
   };
 }
 
-export async function getTokenExitReportForCard(
+export async function generateTokenGuardReport(params: {
+  mint: string;
+  buyUsd: number;
+  walletAddress?: string;
+  forceRefresh?: boolean;
+}): Promise<TokenGuardReportResponse> {
+  const { mint, buyUsd, walletAddress, forceRefresh = false } = params;
+  const env = getEnv(process.env);
+  const normalizedWallet = walletAddress?.trim() || undefined;
+
+  if (!env.COINGECKO_API_KEY || !env.JUPITER_API_KEY) {
+    const demoReport = getDemoTokenGuardReport(mint, buyUsd, normalizedWallet);
+    if (demoReport) {
+      return demoReport;
+    }
+    throw new TokenReportError(
+      'COINGECKO_API_KEY and JUPITER_API_KEY are required for live Treefrog Guard simulation.',
+      503,
+      'MISSING_API_KEY',
+    );
+  }
+
+  const cache = getRedisCache();
+  const cacheKey = guardReportCacheKey(mint, buyUsd, normalizedWallet);
+
+  const result = await cache.withSingleFlight<TokenGuardReportResponse>({
+    cacheKey,
+    ttlSeconds: GUARD_REPORT_TTL_SECONDS,
+    forceRefresh,
+    shouldCache: (report) => report.dataSource === 'live',
+    fetcher: () =>
+      computeLiveTokenGuardReport({
+        mint,
+        buyUsd,
+        walletAddress: normalizedWallet,
+        forceRefresh,
+      }),
+  });
+
+  return {
+    ...result.value,
+    cacheHit: result.cacheHit,
+  };
+}
+
+export async function getTokenGuardReportForCard(
   mint: string,
-  positionUsd: number,
+  buyUsd: number,
   timeoutMs = 3000,
-): Promise<TokenExitReportResponse | null> {
+): Promise<TokenGuardReportResponse | null> {
   try {
     const report = await Promise.race([
-      generateTokenExitReport({ mint, positionUsd }),
+      generateTokenGuardReport({ mint, buyUsd }),
       new Promise<null>((resolve) =>
         setTimeout(() => resolve(null), timeoutMs),
       ),
@@ -276,5 +414,5 @@ export async function getTokenExitReportForCard(
   } catch {
     // Fall through to demo fallback
   }
-  return getDemoTokenExitReport(mint, positionUsd);
+  return getDemoTokenGuardReport(mint, buyUsd);
 }

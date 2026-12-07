@@ -3,6 +3,9 @@ import {
   JupiterApiError,
   buildUnsignedSwapTx,
   normalizePriceImpact,
+  quoteRoundTrip,
+  quoteRoundTripsBatch,
+  quoteTokenBuyFromUsd,
   quoteTokenExitToUsd,
   quoteTokensBatch,
 } from './jupiter';
@@ -382,5 +385,203 @@ describe('jupiter Swap V2 client', () => {
     );
     expect(txDerived.outputMint).toBe(SOL_MINT);
     expect(txDerived.expectedOutUsd).toBe(370);
+  });
+
+  it('quotes USDC -> Token buys and falls back to SOL -> Token when USDC has no route', async () => {
+    const usdcSelf = await quoteTokenBuyFromUsd(
+      { outputMint: USDC_MINT, buyUsd: 500 },
+      {
+        fetchFn: async () => {
+          throw new Error('USDC self-buy should not call Jupiter');
+        },
+      },
+    );
+    expect(usdcSelf.routeFound).toBe(true);
+    expect(usdcSelf.inAmount).toBe('500000000');
+    expect(usdcSelf.outAmount).toBe('500000000');
+
+    let calls = 0;
+    const solFallbackFetch = async (url: string | URL | Request) => {
+      calls += 1;
+      const parsed = new URL(String(url));
+      const inputMint = parsed.searchParams.get('inputMint');
+      if (inputMint === USDC_MINT) {
+        return new Response(JSON.stringify({ errorCode: 'NO_ROUTE' }), { status: 404 });
+      }
+      return new Response(
+        JSON.stringify({
+          inputMint: SOL_MINT,
+          outputMint: 'FreshMemeMint',
+          inAmount: parsed.searchParams.get('amount'),
+          outAmount: '777000000000',
+          priceImpactPct: '0.03',
+        }),
+        { status: 200 },
+      );
+    };
+
+    const solBuy = await quoteTokenBuyFromUsd(
+      { outputMint: 'FreshMemeMint', buyUsd: 360, solPriceUsd: 180 },
+      { apiKey: 'jup-key', fetchFn: solFallbackFetch },
+    );
+
+    expect(calls).toBe(2);
+    expect(solBuy.routeFound).toBe(true);
+    expect(solBuy.inputMint).toBe(SOL_MINT);
+    expect(solBuy.inAmount).toBe('2000000000'); // $360 / $180 = 2 SOL
+    expect(solBuy.outAmount).toBe('777000000000');
+    expect(solBuy.priceImpactPct).toBe(0.03);
+  });
+
+  it('chains USDC -> Token -> USDC in quoteRoundTrip using exact buy outAmount', async () => {
+    const observedCalls: Array<{ inputMint: string; outputMint: string; amount: string }> = [];
+    const roundTripFetch = async (url: string | URL | Request) => {
+      const parsed = new URL(String(url));
+      const inputMint = parsed.searchParams.get('inputMint') ?? '';
+      const outputMint = parsed.searchParams.get('outputMint') ?? '';
+      const amount = parsed.searchParams.get('amount') ?? '';
+      observedCalls.push({ inputMint, outputMint, amount });
+
+      if (inputMint === USDC_MINT && outputMint === 'LiquidMint') {
+        return new Response(
+          JSON.stringify({
+            inputMint,
+            outputMint,
+            inAmount: amount,
+            outAmount: '50000000000',
+            priceImpactPct: '0.015',
+          }),
+          { status: 200 },
+        );
+      }
+
+      if (inputMint === 'LiquidMint' && outputMint === USDC_MINT) {
+        return new Response(
+          JSON.stringify({
+            inputMint,
+            outputMint,
+            inAmount: amount,
+            outAmount: '962000000', // $962 returned on $1,000 buy
+            priceImpactPct: '0.023',
+          }),
+          { status: 200 },
+        );
+      }
+
+      return new Response(JSON.stringify({ error: 'unexpected route' }), { status: 400 });
+    };
+
+    const rt = await quoteRoundTrip(
+      { mint: 'LiquidMint', buyUsd: 1000, solPriceUsd: 180 },
+      { apiKey: 'jup-key', fetchFn: roundTripFetch },
+    );
+
+    expect(observedCalls.length).toBe(2);
+    expect(observedCalls[0]).toEqual({
+      inputMint: USDC_MINT,
+      outputMint: 'LiquidMint',
+      amount: '1000000000',
+    });
+    expect(observedCalls[1]).toEqual({
+      inputMint: 'LiquidMint',
+      outputMint: USDC_MINT,
+      amount: '50000000000',
+    });
+    expect(rt.legAsset).toBe('USDC');
+    expect(rt.buyRouteFound).toBe(true);
+    expect(rt.sellRouteFound).toBe(true);
+    expect(rt.trapped).toBe(false);
+    expect(rt.unsellable).toBe(false);
+    expect(rt.sellOutUsd).toBe(962);
+    expect(rt.roundTripLossUsd).toBe(38);
+    expect(rt.roundTripLossPct).toBeCloseTo(0.038, 4);
+    expect(rt.entryImpactPct).toBeCloseTo(0.015, 4);
+    expect(rt.exitImpactPct).toBeCloseTo(0.023, 4);
+  });
+
+  it('detects unsellable honeypots when buy succeeds but sell returns NO_ROUTE or >95% impact', async () => {
+    const honeypotFetch = async (url: string | URL | Request) => {
+      const parsed = new URL(String(url));
+      const inputMint = parsed.searchParams.get('inputMint');
+      if (inputMint === USDC_MINT) {
+        return new Response(
+          JSON.stringify({
+            inputMint: USDC_MINT,
+            outputMint: 'HoneypotMint',
+            inAmount: '1000000000',
+            outAmount: '999999999',
+            priceImpactPct: '0.01',
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response(JSON.stringify({ errorCode: 'NO_ROUTE' }), { status: 404 });
+    };
+
+    const trap = await quoteRoundTrip(
+      { mint: 'HoneypotMint', buyUsd: 1000, solPriceUsd: 180 },
+      { apiKey: 'jup-key', fetchFn: honeypotFetch },
+    );
+
+    expect(trap.buyRouteFound).toBe(true);
+    expect(trap.sellRouteFound).toBe(false);
+    expect(trap.trapped).toBe(true);
+    expect(trap.unsellable).toBe(true);
+    expect(trap.sellOutUsd).toBe(0);
+    expect(trap.roundTripLossUsd).toBe(1000);
+    expect(trap.roundTripLossPct).toBe(1);
+  });
+
+  it('short-circuits sell leg when buy leg has no route and runs quoteRoundTripsBatch with bounded concurrency', async () => {
+    let sellCalled = false;
+    const noBuyFetch = async (url: string | URL | Request) => {
+      const parsed = new URL(String(url));
+      if (parsed.searchParams.get('inputMint') === 'NoBuyMint') {
+        sellCalled = true;
+      }
+      return new Response(JSON.stringify({ errorCode: 'NO_ROUTE' }), { status: 404 });
+    };
+
+    const noBuy = await quoteRoundTrip(
+      { mint: 'NoBuyMint', buyUsd: 500, solPriceUsd: 180 },
+      { apiKey: 'jup-key', fetchFn: noBuyFetch },
+    );
+    expect(sellCalled).toBe(false);
+    expect(noBuy.buyRouteFound).toBe(false);
+    expect(noBuy.trapped).toBe(true);
+    expect(noBuy.unsellable).toBe(false);
+
+    const batchFetch = async (url: string | URL | Request) => {
+      const parsed = new URL(String(url));
+      const inputMint = parsed.searchParams.get('inputMint');
+      const amount = Number(parsed.searchParams.get('amount') ?? '0');
+      if (inputMint === USDC_MINT) {
+        return new Response(
+          JSON.stringify({ outAmount: String(amount), priceImpactPct: '0.01' }),
+          { status: 200 },
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          outAmount: String(Math.round(amount * 0.95)),
+          priceImpactPct: '0.04',
+        }),
+        { status: 200 },
+      );
+    };
+
+    const batch = await quoteRoundTripsBatch(
+      [
+        { mint: 'BatchMint', buyUsd: 250, solPriceUsd: 180 },
+        { mint: 'BatchMint', buyUsd: 1000, solPriceUsd: 180 },
+        { mint: 'BatchMint', buyUsd: 5000, solPriceUsd: 180 },
+      ],
+      { apiKey: 'jup-key', concurrency: 2, fetchFn: batchFetch },
+    );
+
+    expect(batch.length).toBe(3);
+    expect(batch[0].sellOutUsd).toBeCloseTo(237.5, 2);
+    expect(batch[1].roundTripLossPct).toBeCloseTo(0.05, 4);
+    expect(batch[2].sellOutUsd).toBeCloseTo(4750, 2);
   });
 });

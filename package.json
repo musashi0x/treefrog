@@ -1,6 +1,7 @@
 {
-  "name": "treefrog-exit-value",
+  "name": "treefrog-guard",
   "version": "0.1.0",
+  "description": "Pre-Trade Liquidity & Max Safe Buy Guard for Solana",
   "private": true,
   "scripts": {
     "dev": "next dev --webpack",

@@ -4,11 +4,16 @@ import {
   LiquidityEventTimeline,
   OhlcvSparkline,
 } from '@/components/ui/DrainRadarCharts';
-import { ExitImpactCurveChart } from '@/components/ui/ExitCurveChart';
+import {
+  ExitImpactCurveChart,
+  RoundTripCurveChart,
+} from '@/components/ui/ExitCurveChart';
 import { PortfolioValueFlow } from '@/components/ui/PortfolioValueFlow';
 import { ScanPipelineTracker } from '@/components/ui/ScanPipelineTracker';
 import { SwapRouteDiagram } from '@/components/ui/SwapRouteDiagram';
 import { TokenTracePanel } from '@/components/ui/TokenTracePanel';
+import { LpDrainStressTester } from '@/components/ui/WhatIfExitSlider';
+import { DEMO_MINT_ADDRESSES, getDemoTokenGuardReport } from '@/lib/demo-wallets';
 import {
   type DrainRadarResponse,
   type PortfolioExitValueResponse,
@@ -520,5 +525,67 @@ describe('Visual Tracing Components', () => {
     const gap25to50 = xs[2] - xs[1];
     // 15pp gap must be strictly narrower than 25pp gap (ratio 15/25 = 0.6)
     expect(gap10to25).toBeLessThan(gap25to50 * 0.7);
+  });
+
+  it('renders RoundTripCurveChart and updates LpDrainStressSlider across 25% / 50% / 75% and unavailable reserve states', () => {
+    const report = getDemoTokenGuardReport(DEMO_MINT_ADDRESSES.FROGWIF, 5000)!;
+    const onSelectBuyUsd = mock(() => {});
+
+    render(
+      <RoundTripCurveChart
+        curve={report.curve}
+        activeBuyUsd={report.buyUsd}
+        maxSafeBuy={report.maxSafeBuy}
+        onSelectBuyUsd={onSelectBuyUsd}
+      />,
+    );
+
+    const rtChart = screen.getByTestId('round-trip-curve-chart');
+    expect(rtChart.textContent).toContain('Round-Trip Cost');
+    expect(screen.getByTestId('round-trip-curve-readout')).toBeTruthy();
+
+    fireEvent.click(screen.getByTestId(`round-trip-node-${report.curve[0].buyUsd}`));
+    expect(onSelectBuyUsd).toHaveBeenCalledWith(report.curve[0].buyUsd);
+
+    const { rerender } = render(
+      <LpDrainStressTester
+        symbol={report.token.symbol}
+        positionUsd={report.buyUsd}
+        quote={report.quote}
+        stressSummary={report.lpDrainStress}
+      />,
+    );
+
+    expect(screen.getByTestId('lp-drain-stress-tester')).toBeTruthy();
+    const reserveAt50 = screen.getByTestId('lp-drain-post-reserve').textContent;
+
+    fireEvent.click(screen.getByTestId('lp-drain-preset-75'));
+    const reserveAt75 = screen.getByTestId('lp-drain-post-reserve').textContent;
+    expect(reserveAt75).not.toBe(reserveAt50);
+    expect(screen.getByTestId('lp-drain-stress-tester').textContent).toContain('75%');
+
+    // Continuous range slider from 0% to 90%
+    fireEvent.change(screen.getByTestId('lp-drain-range'), {
+      target: { value: '90' },
+    });
+    expect(screen.getByTestId('lp-drain-verdict-badge').textContent).toContain('90%');
+
+    rerender(
+      <LpDrainStressTester
+        symbol={report.token.symbol}
+        positionUsd={report.buyUsd}
+        quote={report.quote}
+        stressSummary={{
+          available: false,
+          baselineReserveUsd: 0,
+          presets: [],
+          unavailableReason: 'No pool reserve returned.',
+        }}
+      />,
+    );
+
+    expect(screen.getByTestId('lp-drain-stress-unavailable').textContent).toContain(
+      'Pool depth unavailable for stress test',
+    );
   });
 });

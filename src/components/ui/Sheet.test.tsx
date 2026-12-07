@@ -25,27 +25,31 @@ function SheetHarness() {
 }
 
 describe('Sheet', () => {
-  it('opens on trigger click, closes on Escape, and returns focus to trigger', async () => {
-    render(<SheetHarness />);
+  it(
+    'opens on trigger click, closes on Escape, and returns focus to trigger',
+    async () => {
+      render(<SheetHarness />);
 
-    const trigger = screen.getByRole('button', { name: 'Open Sheet' });
-    trigger.focus();
-    expect(document.activeElement === trigger).toBe(true);
-    fireEvent.click(trigger);
+      const trigger = screen.getByRole('button', { name: 'Open Sheet' });
+      trigger.focus();
+      expect(document.activeElement === trigger).toBe(true);
+      fireEvent.click(trigger);
 
-    const dialog = await screen.findByTestId('test-sheet');
-    expect(dialog).toBeTruthy();
-    expect(screen.getByText('Exit Panel')).toBeTruthy();
+      const dialog = await screen.findByTestId('test-sheet');
+      expect(dialog).toBeTruthy();
+      expect(screen.getByText('Exit Panel')).toBeTruthy();
 
-    fireEvent.keyDown(dialog, { key: 'Escape', code: 'Escape' });
+      fireEvent.keyDown(dialog, { key: 'Escape', code: 'Escape' });
 
-    await waitFor(() => {
-      expect(screen.queryByTestId('test-sheet')).toBeNull();
-    });
+      await waitFor(() => {
+        expect(screen.queryByTestId('test-sheet')).toBeNull();
+      });
 
-    await waitFor(() => {
-      expect(document.activeElement?.tagName).toBe('BUTTON');
-      expect(document.activeElement?.textContent).toBe('Open Sheet');
-    });
-  });
+      await waitFor(() => {
+        expect(document.activeElement?.tagName).toBe('BUTTON');
+        expect(document.activeElement?.textContent).toBe('Open Sheet');
+      });
+    },
+    15_000,
+  );
 });

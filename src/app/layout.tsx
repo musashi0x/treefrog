@@ -37,9 +37,9 @@ function resolveMetadataBase(): URL {
   return new URL(DEFAULT_APP_URL);
 }
 
-const APP_TITLE = 'Treefrog — Solana Real Exit Value & Drain Radar';
+const APP_TITLE = 'Treefrog Guard — Pre-Trade Liquidity & Max Safe Buy Guard for Solana';
 const APP_DESCRIPTION =
-  'Measure true executable Solana exit value vs. spot paper value, detect drained liquidity pools, and execute Smart Split exits non-custodially.';
+  'Check before you ape. Simulate chained Buy → Sell round-trip cost, calculate Max Safe Buy, stress-test LP drains, and execute Safe-Sized Buys non-custodially on Solana.';
 
 export const viewport: Viewport = {
   themeColor: '#050907',
@@ -48,20 +48,22 @@ export const viewport: Viewport = {
 
 export const metadata: Metadata = {
   metadataBase: resolveMetadataBase(),
-  applicationName: 'Treefrog',
+  applicationName: 'Treefrog Guard',
   title: {
     default: APP_TITLE,
-    template: '%s · Treefrog',
+    template: '%s · Treefrog Guard',
   },
   description: APP_DESCRIPTION,
   manifest: '/manifest.json',
   keywords: [
-    'Treefrog',
+    'Treefrog Guard',
     'Solana',
-    'Exit Value',
-    'Liquidity Haircut',
+    'Pre-Trade Guard',
+    'Round-Trip Cost',
+    'Max Safe Buy',
+    'LP Drain Stress Test',
     'Drain Radar',
-    'Smart Split',
+    'Smart Split Entry',
     'Jupiter Swap',
     'DeFi',
   ],
@@ -71,7 +73,7 @@ export const metadata: Metadata = {
   },
   openGraph: {
     type: 'website',
-    siteName: 'Treefrog',
+    siteName: 'Treefrog Guard',
     title: APP_TITLE,
     description: APP_DESCRIPTION,
     url: '/',

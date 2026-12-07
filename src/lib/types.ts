@@ -32,7 +32,7 @@ export const DEMO_WALLET_PRESETS: readonly DemoWalletPreset[] = [
     label: 'Heavy Meme Bag',
     address: 'G5DWbYaRv3JnhWNAWKH3JxHqxSg7gqy221saYTa93R39',
     description:
-      'Live mainnet PumpSwap memecoin position showing real AMM slippage haircut vs. paper value.',
+      'Live mainnet PumpSwap memecoin position showing real AMM slippage impact vs. spot valuation.',
   },
   {
     id: 'drained-liquidity-pool',
@@ -386,4 +386,190 @@ export interface TokenExitReportResponse {
   token: TokenExitBreakdown;
   smartSplit: SmartSplitResponse;
   ohlcv24h?: OhlcvCandle[];
+}
+
+// ============================================================================
+// Treefrog Guard — Pre-Trade Liquidity & Max Safe Buy Domain Types
+// ============================================================================
+
+export const GUARD_BUY_SIZE_PRESETS = [500, 1000, 5000, 10000] as const;
+export const GUARD_CURVE_ANCHOR_USD = [250, 1000, 2500, 10000, 25000] as const;
+
+export type GuardInputAsset = 'USDC' | 'SOL';
+
+export type TrapVerdict =
+  | 'SAFE'
+  | 'CAUTION'
+  | 'HIGH_RISK'
+  | 'TRAP_UNSELLABLE';
+
+export interface RoundTripQuotePoint {
+  buyUsd: number;
+  buyRouteAvailable: boolean;
+  sellRouteAvailable: boolean;
+  tokenOutRaw: string;
+  tokenOutUi: number;
+  /** Entry slippage/price impact in percentage points (0..100). */
+  entryImpactPct: number;
+  /** Exit slippage/price impact in percentage points (0..100). */
+  exitImpactPct: number;
+  roundTripProceedsUsd: number;
+  roundTripLossUsd: number;
+  /** Total round-trip loss in percentage points (0..100). */
+  roundTripLossPct: number;
+  trapped: boolean;
+  quoteAsset: GuardInputAsset;
+  buyHops?: SwapRouteHop[];
+  sellHops?: SwapRouteHop[];
+}
+
+export interface MaxSafeBuyThreshold {
+  tolerancePct: 2 | 5 | 10;
+  maxBuyUsd: number;
+  /** True when even the largest sampled curve point stays at or below tolerancePct. */
+  exceedsSampledMax: boolean;
+}
+
+export interface MaxSafeBuyThresholds {
+  at2Pct: MaxSafeBuyThreshold;
+  at5Pct: MaxSafeBuyThreshold;
+  at10Pct: MaxSafeBuyThreshold;
+  /** Recommended Max Safe Buy USD (anchored to the 5% round-trip loss tolerance). */
+  recommendedMaxBuyUsd: number;
+  sampledMaxUsd: number;
+}
+
+export interface LpDrainStressScenario {
+  /** Simulated LP reserve drop in percentage points (0..90). */
+  drainPct: number;
+  baselineReserveUsd: number;
+  postDrainReserveUsd: number;
+  /** Projected exit impact under post-drain depth in percentage points (0..100). */
+  projectedExitImpactPct: number;
+  /** Additional exit slippage vs. baseline in percentage points (0..100). */
+  additionalSlippagePct: number;
+  projectedProceedsUsd: number;
+  projectedRoundTripLossUsd: number;
+  /** Projected round-trip loss under post-drain depth in percentage points (0..100). */
+  projectedRoundTripLossPct: number;
+  verdict: TrapVerdict;
+  becomesHighImpact: boolean;
+  becomesTrapped: boolean;
+}
+
+export interface LpDrainStressSummary {
+  available: boolean;
+  unavailableReason?: string;
+  baselineReserveUsd: number;
+  /** Precomputed 25%, 50%, and 75% LP drain stress scenarios. */
+  presets: LpDrainStressScenario[];
+}
+
+export interface CombinedBagImpact {
+  walletAddress: string;
+  existingRawBalance: string;
+  existingUiBalance: number;
+  existingValueUsd: number;
+  newBuyUsd: number;
+  combinedPositionUsd: number;
+  standaloneExitImpactPct: number;
+  combinedExitImpactPct: number;
+  standaloneRoundTripLossPct: number;
+  combinedRoundTripLossPct: number;
+  combinedExitProceedsUsd: number;
+  maxSafeAdditionalBuyUsd: number;
+  trapped: boolean;
+}
+
+export interface SmartSplitEntryOption {
+  splits: 1 | 4 | 10;
+  trancheBuyUsd: number;
+  /** USDC raw amount per tranche (6 decimals). */
+  trancheInputRaw: string;
+  estimatedEntryImpactPct: number;
+  estimatedRoundTripLossPct: number;
+  estimatedProceedsUsd: number;
+  savingsUsdVsSingle: number;
+  intervalMinutes: number;
+  totalWindowMinutes: number;
+  routeAvailable: boolean;
+}
+
+export interface SmartSplitEntryPlan {
+  targetBuyUsd: number;
+  safeBuyUsd: number;
+  recommendedSplits: 1 | 4 | 10;
+  options: [
+    SmartSplitEntryOption,
+    SmartSplitEntryOption,
+    SmartSplitEntryOption,
+  ];
+  blocked: boolean;
+  blockReason?: string;
+}
+
+export type GuardDemoScenarioId =
+  | 'safe-liquid-entry'
+  | 'high-round-trip-trap'
+  | 'active-lp-drain'
+  | 'unsellable-honeypot';
+
+export type GuardDemoScenarioLabel =
+  | 'Safe Liquid Entry'
+  | 'High Round-Trip Trap'
+  | 'Active LP Drain'
+  | 'Unsellable / Honeypot';
+
+export interface GuardDemoScenario {
+  id: GuardDemoScenarioId;
+  label: GuardDemoScenarioLabel;
+  mint: string;
+  symbol: string;
+  name: string;
+  defaultBuyUsd: number;
+  expectedVerdict: TrapVerdict;
+  tagline: string;
+  description: string;
+}
+
+export interface TokenGuardTokenMeta {
+  mint: string;
+  symbol: string;
+  name: string;
+  logoUri?: string;
+  tokenProgram: 'spl-token' | 'token-2022';
+  decimals: number;
+  spotPriceUsd: number;
+  priceSource?: TokenPriceSource;
+}
+
+export interface TokenGuardReportRequest {
+  mint: string;
+  buyUsd: number;
+  walletAddress?: string;
+  forceRefresh?: boolean;
+}
+
+export interface TokenGuardReportResponse {
+  mint: string;
+  buyUsd: number;
+  scannedAt: string;
+  cacheHit: boolean;
+  dataSource: PortfolioDataSource;
+  token: TokenGuardTokenMeta;
+  quote: RoundTripQuotePoint;
+  curve: RoundTripQuotePoint[];
+  maxSafeBuy: MaxSafeBuyThresholds;
+  verdict: TrapVerdict;
+  verdictLabel: string;
+  verdictReasons: string[];
+  exceedsSafeBuy5Pct: boolean;
+  primaryPool?: PoolDrainSummary;
+  drainRadar?: DrainRadarResponse;
+  lpDrainStress: LpDrainStressSummary;
+  riskAssessment?: ExitRiskAssessment;
+  smartSplitEntry: SmartSplitEntryPlan;
+  combinedBag?: CombinedBagImpact;
+  ohlcv24h?: OhlcvCandle[];
+  demoScenarioId?: GuardDemoScenarioId;
 }

@@ -30,11 +30,13 @@ export const SheetClose = DialogPrimitive.Close;
 export interface SheetContentProps
   extends Omit<ComponentPropsWithoutRef<typeof DialogPrimitive.Content>, 'asChild'> {
   open: boolean;
+  flush?: boolean;
   children: ReactNode;
 }
 
 export function SheetContent({
   open,
+  flush = false,
   children,
   className = '',
   onCloseAutoFocus,
@@ -78,6 +80,11 @@ export function SheetContent({
     ? { duration: 0.01 }
     : { type: 'spring' as const, stiffness: 380, damping: 36, mass: 0.9 };
 
+  const layoutClasses = flush
+    ? 'max-h-[92dvh] overflow-hidden'
+    : 'max-h-[92vh] overflow-y-auto p-5 sm:p-6';
+  const handleSpacingClass = flush ? 'mt-2.5 mb-1' : 'mb-3';
+
   return (
     <AnimatePresence>
       {open ? (
@@ -111,11 +118,11 @@ export function SheetContent({
               animate={animateMotion}
               exit={exitMotion}
               transition={transition}
-              className={`fixed inset-x-0 bottom-0 z-50 flex max-h-[92vh] w-full flex-col overflow-y-auto rounded-t-2xl border-t border-border/90 bg-gradient-to-b from-surface-2/40 via-surface to-surface p-5 text-fg shadow-[inset_0_1px_0_0_rgba(237,244,239,0.08),0_25px_60px_-15px_rgba(0,0,0,0.88)] backdrop-blur-md outline-none md:inset-y-0 md:right-0 md:left-auto md:max-h-none md:max-w-2xl md:rounded-none md:border-t-0 md:border-l md:shadow-[inset_1px_0_0_0_rgba(237,244,239,0.07),-20px_0_50px_-15px_rgba(0,0,0,0.85)] sm:p-6 ${className}`}
+              className={`fixed inset-x-0 bottom-0 z-50 flex w-full flex-col rounded-t-2xl border-t border-border/90 bg-gradient-to-b from-surface-2/40 via-surface to-surface text-fg shadow-[inset_0_1px_0_0_rgba(237,244,239,0.08),0_25px_60px_-15px_rgba(0,0,0,0.88)] backdrop-blur-md outline-none md:inset-y-0 md:right-0 md:left-auto md:max-h-none md:max-w-2xl md:rounded-none md:border-t-0 md:border-l md:shadow-[inset_1px_0_0_0_rgba(237,244,239,0.07),-20px_0_50px_-15px_rgba(0,0,0,0.85)] ${layoutClasses} ${className}`}
             >
               <div
                 aria-hidden="true"
-                className="mx-auto mb-3 h-1 w-10 shrink-0 rounded-full bg-border md:hidden"
+                className={`mx-auto ${handleSpacingClass} h-1 w-10 shrink-0 rounded-full bg-border md:hidden`}
               />
               {children}
             </motion.div>

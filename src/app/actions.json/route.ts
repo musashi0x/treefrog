@@ -7,15 +7,23 @@ export function GET() {
       rules: [
         {
           pathPattern: '/token/*',
-          apiPath: '/api/actions/exit?mint=*',
+          apiPath: '/api/actions/guard?mint=*',
+        },
+        {
+          pathPattern: '/api/actions/guard',
+          apiPath: '/api/actions/guard',
+        },
+        {
+          pathPattern: '/api/actions/guard/**',
+          apiPath: '/api/actions/guard/**',
         },
         {
           pathPattern: '/api/actions/exit',
-          apiPath: '/api/actions/exit',
+          apiPath: '/api/actions/guard',
         },
         {
           pathPattern: '/api/actions/exit/**',
-          apiPath: '/api/actions/exit/**',
+          apiPath: '/api/actions/guard/**',
         },
       ],
     },

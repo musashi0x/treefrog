@@ -1,6 +1,6 @@
 import { ImageResponse } from 'next/og';
 
-export const alt = 'Treefrog — Solana Real Exit Value & Drain Radar';
+export const alt = 'Treefrog Guard — Pre-Trade Liquidity & Max Safe Buy Guard for Solana';
 
 export const size = {
   width: 1200,
@@ -79,7 +79,7 @@ export default function TwitterImage() {
             </div>
             <div style={{ display: 'flex', alignItems: 'center' }}>
               <span style={{ fontSize: 38, fontWeight: 700, letterSpacing: '-0.02em' }}>
-                Treefrog
+                Treefrog Guard
               </span>
             </div>
           </div>
@@ -97,13 +97,14 @@ export default function TwitterImage() {
               fontWeight: 600,
             }}
           >
-            Non-Custodial Solana Terminal
+            Pre-Trade Solana Safety Terminal
           </div>
         </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           <div
             style={{
+              display: 'flex',
               fontSize: 54,
               fontWeight: 700,
               lineHeight: 1.12,
@@ -111,17 +112,18 @@ export default function TwitterImage() {
               color: '#edf4ef',
             }}
           >
-            Solana Real Exit Value &amp; Drain Radar
+            Check Before You Ape on Solana
           </div>
           <div
             style={{
+              display: 'flex',
               fontSize: 24,
               lineHeight: 1.4,
               color: '#93ab9c',
-              maxWidth: 920,
+              maxWidth: 940,
             }}
           >
-            Measure true executable exit proceeds vs. spot paper value, flag drained pools, and split large exits non-custodially.
+            Simulate true Buy → Sell round-trip cost, calculate your Max Safe Buy size, stress-test LP drains, and block honeypot traps.
           </div>
         </div>
 
@@ -145,21 +147,21 @@ export default function TwitterImage() {
           >
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
               <span style={{ fontSize: 14, color: '#93ab9c', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
-                Paper Value
+                Target Buy
               </span>
               <span style={{ fontSize: 30, fontWeight: 700, color: '#edf4ef' }}>
-                $12,400
+                $5,000
               </span>
             </div>
 
-            <div style={{ fontSize: 26, color: '#5d7567' }}>→</div>
+            <div style={{ display: 'flex', fontSize: 26, color: '#5d7567' }}>→</div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
               <span style={{ fontSize: 14, color: '#2dd4bf', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
-                Real Exit Value
+                Max Safe Buy (5%)
               </span>
               <span style={{ fontSize: 30, fontWeight: 700, color: '#2dd4bf' }}>
-                $4,100
+                $1,250
               </span>
             </div>
 
@@ -175,7 +177,7 @@ export default function TwitterImage() {
                 fontWeight: 700,
               }}
             >
-              -66.9% Liquidity Haircut
+              18.4% Round-Trip Cost · HIGH RISK
             </div>
           </div>
 
@@ -189,8 +191,8 @@ export default function TwitterImage() {
               backgroundColor: '#121d17',
             }}
           >
-            <div style={{ width: '33%', height: '100%', backgroundColor: '#2dd4bf' }} />
-            <div style={{ width: '67%', height: '100%', backgroundColor: '#f43f5e' }} />
+            <div style={{ width: '81.6%', height: '100%', backgroundColor: '#2dd4bf' }} />
+            <div style={{ width: '18.4%', height: '100%', backgroundColor: '#f43f5e' }} />
           </div>
         </div>
       </div>

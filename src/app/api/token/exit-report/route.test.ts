@@ -6,12 +6,14 @@ import * as redisModule from '@/lib/redis';
 import { RedisCacheClient } from '@/lib/redis';
 import {
   SOL_MINT,
+  USDC_MINT,
   type ApiErrorResponse,
-  type TokenExitReportResponse,
+  type TokenGuardReportResponse,
 } from '@/lib/types';
 
 const LIVE_MINT = 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263';
 const LIVE_POOL = 'DTa2dU78o4giffvDbNBavcQcBto9a5roAwiY5d8USDuo';
+const TEST_WALLET = '9xQeWvG816bUx9EPjHmaT23yvVM2ZWbrrpZb9PusVFin';
 
 function makeRequest(body: unknown): NextRequest {
   return new NextRequest('http://localhost:3000/api/token/exit-report', {
@@ -21,7 +23,7 @@ function makeRequest(body: unknown): NextRequest {
   });
 }
 
-describe('POST /api/token/exit-report', () => {
+describe('POST /api/token/exit-report (Treefrog Guard Report)', () => {
   const originalFetch = globalThis.fetch;
   const originalEnv = { ...process.env };
   let redisSpy: ReturnType<typeof spyOn> | null = null;
@@ -41,90 +43,108 @@ describe('POST /api/token/exit-report', () => {
     redisSpy = null;
   });
 
-  it('returns 400 on invalid mint or out-of-range positionUsd', async () => {
+  it('returns 400 on invalid mint, out-of-range buyUsd, or invalid walletAddress', async () => {
     const badMint = await POST(
-      makeRequest({ mint: 'not-a-mint', positionUsd: 5000 }),
+      makeRequest({ mint: 'not-a-mint', buyUsd: 5000 }),
     );
     expect(badMint.status).toBe(400);
     const err = (await badMint.json()) as ApiErrorResponse;
     expect(err.code).toBe('VALIDATION_ERROR');
 
     const tooSmall = await POST(
-      makeRequest({ mint: LIVE_MINT, positionUsd: 1 }),
+      makeRequest({ mint: LIVE_MINT, buyUsd: 1 }),
     );
     expect(tooSmall.status).toBe(400);
+
+    const badWallet = await POST(
+      makeRequest({ mint: LIVE_MINT, buyUsd: 1000, walletAddress: 'bad-wallet' }),
+    );
+    expect(badWallet.status).toBe(400);
   });
 
-  it('serves deterministic demo token report when API keys are unset', async () => {
+  it('serves deterministic demo Treefrog Guard reports for curated scenarios when API keys are unset', async () => {
     delete process.env.COINGECKO_API_KEY;
     delete process.env.JUPITER_API_KEY;
 
-    const res = await POST(
+    const liqRes = await POST(
       makeRequest({
-        mint: DEMO_MINT_ADDRESSES.FROGWIF,
-        positionUsd: 5000,
+        mint: DEMO_MINT_ADDRESSES.LIQFROG,
+        buyUsd: 1000,
       }),
     );
-    expect(res.status).toBe(200);
-    const data = (await res.json()) as TokenExitReportResponse;
-    expect(data.dataSource).toBe('demo_fallback');
-    expect(data.positionUsd).toBe(5000);
-    expect(data.token.symbol).toBe('FROGWIF');
-    expect(data.token.exitRisk?.provider).toBe('CoinGecko');
-    expect(data.smartSplit.options).toHaveLength(3);
+    expect(liqRes.status).toBe(200);
+    const liq = (await liqRes.json()) as TokenGuardReportResponse;
+    expect(liq.dataSource).toBe('demo_fallback');
+    expect(liq.token.symbol).toBe('LIQFROG');
+    expect(liq.verdict).toBe('SAFE');
+    expect(liq.exceedsSafeBuy5Pct).toBe(false);
+    expect(liq.maxSafeBuy.at5Pct.maxBuyUsd).toBeGreaterThan(0);
+
+    const frogRes = await POST(
+      makeRequest({
+        mint: DEMO_MINT_ADDRESSES.FROGWIF,
+        buyUsd: 5000,
+      }),
+    );
+    expect(frogRes.status).toBe(200);
+    const frog = (await frogRes.json()) as TokenGuardReportResponse;
+    expect(frog.dataSource).toBe('demo_fallback');
+    expect(frog.buyUsd).toBe(5000);
+    expect(frog.token.symbol).toBe('FROGWIF');
+    expect(frog.curve).toHaveLength(5);
+    expect(frog.verdict).toBe('HIGH_RISK');
+    expect(frog.exceedsSafeBuy5Pct).toBe(true);
+    expect(frog.maxSafeBuy.at10Pct.maxBuyUsd).toBeGreaterThanOrEqual(0);
+    expect(frog.lpDrainStress.available).toBe(true);
+    expect(frog.lpDrainStress.presets).toHaveLength(3);
+    expect(frog.smartSplitEntry.options).toHaveLength(3);
+    expect(frog.smartSplitEntry.blocked).toBe(false);
+
+    // Unsellable honeypot demo (GHOST)
+    const ghostRes = await POST(
+      makeRequest({
+        mint: DEMO_MINT_ADDRESSES.GHOST,
+        buyUsd: 1000,
+      }),
+    );
+    expect(ghostRes.status).toBe(200);
+    const ghost = (await ghostRes.json()) as TokenGuardReportResponse;
+    expect(ghost.verdict).toBe('TRAP_UNSELLABLE');
+    expect(ghost.quote.roundTripLossPct).toBe(100);
+    expect(ghost.quote.roundTripProceedsUsd).toBe(0);
+    expect(ghost.maxSafeBuy.at2Pct.maxBuyUsd).toBe(0);
+    expect(ghost.maxSafeBuy.at5Pct.maxBuyUsd).toBe(0);
+    expect(ghost.maxSafeBuy.at10Pct.maxBuyUsd).toBe(0);
+    expect(ghost.smartSplitEntry.blocked).toBe(true);
   });
 
-  it('scales demo AMM price impact monotonically across $1k, $5k, $8.2k preset, and $25k', async () => {
-    delete process.env.COINGECKO_API_KEY;
-    delete process.env.JUPITER_API_KEY;
+  it('orchestrates CoinGecko metadata, security info, Drain Radar, OHLCV, and chained Jupiter round-trip quotes with Redis caching', async () => {
+    const memoryStore = new Map<string, string>();
+    const mockCache = new RedisCacheClient({
+      get: async <T,>(k: string) => {
+        const raw = memoryStore.get(k);
+        return raw ? (JSON.parse(raw) as T) : null;
+      },
+      set: async (k: string, v: unknown) => {
+        memoryStore.set(k, JSON.stringify(v));
+        return 'OK';
+      },
+      del: async (...keys: string[]) => {
+        let removed = 0;
+        for (const k of keys) {
+          if (memoryStore.delete(k)) removed += 1;
+        }
+        return removed;
+      },
+    });
+    redisSpy?.mockReturnValue(mockCache);
 
-    const sizes = [1000, 5000, 8200, 25000] as const;
-    const reports: TokenExitReportResponse[] = [];
-    for (const positionUsd of sizes) {
-      const res = await POST(
-        makeRequest({
-          mint: DEMO_MINT_ADDRESSES.FROGWIF,
-          positionUsd,
-        }),
-      );
-      expect(res.status).toBe(200);
-      reports.push((await res.json()) as TokenExitReportResponse);
-    }
-
-    expect(reports[0].token.priceImpactPct).toBeLessThan(
-      reports[1].token.priceImpactPct,
-    );
-    expect(reports[1].token.priceImpactPct).toBeLessThan(
-      reports[2].token.priceImpactPct,
-    );
-    expect(reports[2].token.priceImpactPct).toBeLessThan(
-      reports[3].token.priceImpactPct,
-    );
-
-    // Executable recovery % decreases strictly as position size increases
-    const recovery = (r: TokenExitReportResponse) =>
-      r.token.realExitValueUsd / r.token.paperValueUsd;
-    expect(recovery(reports[0])).toBeGreaterThan(recovery(reports[1]));
-    expect(recovery(reports[1])).toBeGreaterThan(recovery(reports[2]));
-    expect(recovery(reports[2])).toBeGreaterThan(recovery(reports[3]));
-
-    // Preset baseline ($8,200) matches exact wallet calibration and 1x parity
-    expect(reports[2].token.priceImpactPct).toBe(0.774);
-    expect(reports[2].token.realExitValueUsd).toBe(1853.2);
-
-    for (const r of reports) {
-      expect(r.token.realExitValueUsd).toBe(
-        r.smartSplit.options[0].totalExpectedOutUsd,
-      );
-    }
-  });
-
-  it('orchestrates CoinGecko token metadata, security info, pool OHLCV, and Jupiter quotes for any mint', async () => {
     const candles = Array.from({ length: 8 }, (_, idx) => {
       const ts = 1_764_700_000 + idx * 3600;
       return [ts, 0.01, 0.0102, 0.0098, 0.01, 50000];
     });
 
+    let jupiterCalls = 0;
     globalThis.fetch = (async (input: string | URL | Request) => {
       const url = String(input);
       if (url.endsWith(`/tokens/${LIVE_MINT}`)) {
@@ -201,18 +221,37 @@ describe('POST /api/token/exit-report', () => {
         );
       }
       if (url.includes('api.jup.ag/swap/v2/order')) {
+        jupiterCalls += 1;
         const parsed = new URL(url);
+        const inputMint = parsed.searchParams.get('inputMint');
         const amount = Number(parsed.searchParams.get('amount') ?? '0');
-        // 5000 USD at $0.01 with 5 decimals => raw 50_000_000_000
-        const ratio = amount / 50_000_000_000;
-        const impact = ratio >= 1 ? 0.12 : ratio >= 0.25 ? 0.04 : 0.015;
-        const outUsd = 5000 * ratio * (1 - impact);
-        const outUsdcRaw = Math.round(outUsd * 1_000_000).toString();
+
+        if (inputMint === USDC_MINT) {
+          // Buy leg: USDC (6 dec) -> BONK (5 dec at $0.01 => 100 BONK/$ => 10_000_000 raw/$)
+          const usd = amount / 1e6;
+          const entryImpact = Math.min(0.4, usd / 100_000);
+          const tokensRaw = Math.round(usd * 10_000_000 * (1 - entryImpact));
+          return new Response(
+            JSON.stringify({
+              inAmount: String(amount),
+              outAmount: String(tokensRaw),
+              priceImpactPct: String(entryImpact),
+            }),
+            { status: 200 },
+          );
+        }
+
+        // Sell leg: BONK raw -> USDC raw
+        const usdBeforeImpact = amount / 10_000_000;
+        const exitImpact = Math.min(0.4, usdBeforeImpact / 90_000);
+        const outUsdcRaw = Math.round(
+          usdBeforeImpact * (1 - exitImpact) * 1e6,
+        );
         return new Response(
           JSON.stringify({
             inAmount: String(amount),
-            outAmount: outUsdcRaw,
-            priceImpactPct: String(impact),
+            outAmount: String(outUsdcRaw),
+            priceImpactPct: String(exitImpact),
           }),
           { status: 200 },
         );
@@ -223,20 +262,156 @@ describe('POST /api/token/exit-report', () => {
     const res = await POST(
       makeRequest({
         mint: LIVE_MINT,
-        positionUsd: 5000,
+        buyUsd: 5000,
       }),
     );
 
     expect(res.status).toBe(200);
-    const data = (await res.json()) as TokenExitReportResponse;
+    const data = (await res.json()) as TokenGuardReportResponse;
     expect(data.dataSource).toBe('live');
+    expect(data.cacheHit).toBe(false);
     expect(data.token.symbol).toBe('BONK');
-    expect(data.token.paperValueUsd).toBe(5000);
-    expect(data.token.realExitValueUsd).toBe(4400);
-    expect(data.token.exitRisk?.provider).toBe('CoinGecko');
-    expect(data.token.exitRisk?.security?.gtScore).toBe(82.4);
-    expect(data.smartSplit.recommendedSplits).toBe(10);
-    expect(data.smartSplit.timeRisk?.verdict).toBe('SPLIT_10X');
+    expect(data.curve).toHaveLength(5);
+    expect(jupiterCalls).toBe(10); // 5 curve points * 2 legs
+    expect(data.quote.buyUsd).toBe(5000);
+    expect(data.quote.roundTripLossPct).toBeGreaterThan(0);
+    expect(data.quote.roundTripProceedsUsd).toBeLessThan(5000);
+    expect(data.maxSafeBuy.at5Pct.maxBuyUsd).toBeGreaterThan(0);
+    expect(data.riskAssessment?.provider).toBe('CoinGecko');
+    expect(data.riskAssessment?.security?.gtScore).toBe(82.4);
+    expect(data.lpDrainStress.available).toBe(true);
     expect(data.ohlcv24h).toHaveLength(8);
+    expect(data.combinedBag).toBeUndefined();
+
+    // Second request hits Redis 30s cache without additional Jupiter calls
+    const resCached = await POST(
+      makeRequest({
+        mint: LIVE_MINT,
+        buyUsd: 5000,
+      }),
+    );
+    expect(resCached.status).toBe(200);
+    const cachedData = (await resCached.json()) as TokenGuardReportResponse;
+    expect(cachedData.cacheHit).toBe(true);
+    expect(jupiterCalls).toBe(10);
+  });
+
+  it('computes combined-bag impact via Helius when connected wallet already holds the target mint', async () => {
+    process.env.HELIUS_API_KEY = 'test-helius-key';
+
+    globalThis.fetch = (async (input: string | URL | Request) => {
+      const url = String(input);
+      if (url.includes('mainnet.helius-rpc.com')) {
+        return new Response(
+          JSON.stringify({
+            result: {
+              nativeBalance: { lamports: 1_000_000_000, price_per_sol: 150 },
+              items: [
+                {
+                  id: LIVE_MINT,
+                  interface: 'FungibleToken',
+                  content: { metadata: { symbol: 'BONK', name: 'Bonk' } },
+                  token_info: {
+                    symbol: 'BONK',
+                    balance: '20000000000', // 200,000 BONK @ $0.01 = $2,000 existing bag
+                    decimals: 5,
+                    token_program: 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA',
+                  },
+                },
+              ],
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.endsWith(`/tokens/${LIVE_MINT}`)) {
+        return new Response(
+          JSON.stringify({
+            data: {
+              attributes: {
+                address: LIVE_MINT,
+                symbol: 'BONK',
+                name: 'Bonk',
+                decimals: 5,
+                price_usd: '0.01',
+              },
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes('/onchain/simple/networks/solana/token_price/')) {
+        return new Response(
+          JSON.stringify({
+            data: {
+              attributes: {
+                token_prices: { [LIVE_MINT]: '0.01', [SOL_MINT]: '150' },
+              },
+            },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.endsWith(`/tokens/${LIVE_MINT}/pools`)) {
+        return new Response(JSON.stringify({ data: [] }), { status: 200 });
+      }
+      if (url.endsWith(`/tokens/${LIVE_MINT}/info`)) {
+        return new Response(JSON.stringify({ data: { attributes: {} } }), {
+          status: 200,
+        });
+      }
+      if (url.includes('api.jup.ag/swap/v2/order')) {
+        const parsed = new URL(url);
+        const inputMint = parsed.searchParams.get('inputMint');
+        const amount = Number(parsed.searchParams.get('amount') ?? '0');
+
+        if (inputMint === USDC_MINT) {
+          const usd = amount / 1e6;
+          const entryImpact = Math.min(0.4, usd / 100_000);
+          const tokensRaw = Math.round(usd * 10_000_000 * (1 - entryImpact));
+          return new Response(
+            JSON.stringify({
+              inAmount: String(amount),
+              outAmount: String(tokensRaw),
+              priceImpactPct: String(entryImpact),
+            }),
+            { status: 200 },
+          );
+        }
+
+        const usdBeforeImpact = amount / 10_000_000;
+        const exitImpact = Math.min(0.5, usdBeforeImpact / 60_000);
+        const outUsdcRaw = Math.round(
+          usdBeforeImpact * (1 - exitImpact) * 1e6,
+        );
+        return new Response(
+          JSON.stringify({
+            inAmount: String(amount),
+            outAmount: String(outUsdcRaw),
+            priceImpactPct: String(exitImpact),
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response('{}', { status: 404 });
+    }) as unknown as typeof fetch;
+
+    const res = await POST(
+      makeRequest({
+        mint: LIVE_MINT,
+        buyUsd: 3000,
+        walletAddress: TEST_WALLET,
+      }),
+    );
+
+    expect(res.status).toBe(200);
+    const data = (await res.json()) as TokenGuardReportResponse;
+    expect(data.combinedBag).toBeDefined();
+    expect(data.combinedBag?.existingValueUsd).toBe(2000);
+    expect(data.combinedBag?.newBuyUsd).toBe(3000);
+    expect(data.combinedBag?.combinedPositionUsd).toBe(5000);
+    expect(data.combinedBag?.combinedExitImpactPct).toBeGreaterThan(
+      data.combinedBag?.standaloneExitImpactPct ?? 0,
+    );
   });
 });

@@ -2,8 +2,13 @@
 
 import { useId, useMemo, useState } from 'react';
 import { computeAmmImpactCurvePoints } from '@/lib/exit-math';
-import { formatCompactUsd } from '@/lib/trace-utils';
-import type { ExitCurvePoint, TokenExitBreakdown } from '@/lib/types';
+import { formatCompactUsd, formatUsd } from '@/lib/trace-utils';
+import type {
+  ExitCurvePoint,
+  MaxSafeBuyThresholds,
+  RoundTripQuotePoint,
+  TokenExitBreakdown,
+} from '@/lib/types';
 
 export function MiniImpactSparkline({ token }: { token: TokenExitBreakdown }) {
   const gradId = useId();
@@ -130,13 +135,15 @@ export function ExitImpactCurveChart({
   }
 
   const w = 420;
-  const h = 168;
-  const padLeft = 38;
-  const padRight = 18;
+  const h = 180;
+  const padLeft = 42;
+  const padRight = 22;
   const padTop = 22;
-  const padBottom = 30;
+  const padBottom = 42;
+  const xInset = 14;
   const plotW = w - padLeft - padRight;
   const plotH = h - padTop - padBottom;
+  const xSpan = plotW - xInset * 2;
 
   const activeSellPct = SPLIT_TO_SELL_PCT[selectedSplits];
 
@@ -148,9 +155,10 @@ export function ExitImpactCurveChart({
   const plotted = sortedCurve.map((pt) => {
     const x =
       padLeft +
+      xInset +
       (sortedCurve.length === 1
-        ? plotW / 2
-        : ((pt.sellPct - minSellPct) / sellSpan) * plotW);
+        ? xSpan / 2
+        : ((pt.sellPct - minSellPct) / sellSpan) * xSpan);
     const clampedImpact = Math.min(1, Math.max(0, pt.priceImpactPct));
     const y = padTop + (1 - clampedImpact) * plotH;
     const mappedSplit = SELL_PCT_TO_SPLIT[pt.sellPct];
@@ -175,7 +183,14 @@ export function ExitImpactCurveChart({
   const yGrid25 = padTop + 0.75 * plotH;
 
   // Position floating tooltip cleanly inside SVG bounds when hovering a node
-  const tooltipW = 132;
+  const tooltipText = hoveredNode
+    ? hoveredNode.routeAvailable
+      ? `${formatCompactUsd(hoveredNode.expectedOutUsd)} · ${(hoveredNode.clampedImpact * 100).toFixed(1)}%`
+      : 'Trapped / No Route'
+    : '';
+  const tooltipW = hoveredNode
+    ? Math.min(plotW, Math.max(128, Math.ceil(tooltipText.length * 6.0) + 20))
+    : 0;
   const tooltipH = 22;
   const tooltipX = hoveredNode
     ? Math.min(
@@ -430,7 +445,7 @@ export function ExitImpactCurveChart({
               />
               <text
                 x={pt.x}
-                y={padTop + plotH + 15}
+                y={padTop + plotH + 18}
                 textAnchor="middle"
                 fill={
                   isActive || isHovered
@@ -446,7 +461,7 @@ export function ExitImpactCurveChart({
               {pt.mappedSplit ? (
                 <text
                   x={pt.x}
-                  y={padTop + plotH + 25}
+                  y={padTop + plotH + 33}
                   textAnchor="middle"
                   fill={
                     isActive
@@ -489,13 +504,482 @@ export function ExitImpactCurveChart({
               fontWeight="600"
               fontFamily="var(--font-mono)"
             >
-              {hoveredNode.routeAvailable
-                ? `${formatCompactUsd(hoveredNode.expectedOutUsd)} · ${(hoveredNode.clampedImpact * 100).toFixed(1)}%`
-                : 'Trapped / No Route'}
+              {tooltipText}
             </text>
           </g>
         ) : null}
       </svg>
+    </div>
+  );
+}
+
+export interface RoundTripCurveChartProps {
+  curve: RoundTripQuotePoint[];
+  activeBuyUsd: number;
+  maxSafeBuy?: MaxSafeBuyThresholds;
+  onSelectBuyUsd?: (buyUsd: number) => void;
+}
+
+export function RoundTripCurveChart({
+  curve,
+  activeBuyUsd,
+  maxSafeBuy,
+  onSelectBuyUsd,
+}: RoundTripCurveChartProps) {
+  const areaGradId = useId();
+  const strokeGradId = useId();
+  const [hoveredBuyUsd, setHoveredBuyUsd] = useState<number | null>(null);
+
+  const sortedCurve = useMemo(
+    () =>
+      [...curve]
+        .filter((pt) => Number.isFinite(pt.buyUsd) && pt.buyUsd > 0)
+        .sort((a, b) => a.buyUsd - b.buyUsd),
+    [curve],
+  );
+
+  if (sortedCurve.length < 2) {
+    return null;
+  }
+
+  const w = 480;
+  const h = 210;
+  const padLeft = 46;
+  const padRight = 24;
+  const padTop = 26;
+  const padBottom = 44;
+  const xInset = 18;
+  const plotW = w - padLeft - padRight;
+  const plotH = h - padTop - padBottom;
+  const xSpan = plotW - xInset * 2;
+
+  const maxLossSeen = Math.max(
+    15,
+    ...sortedCurve.map((pt) => (pt.trapped ? 100 : pt.roundTripLossPct)),
+  );
+  const yMax = maxLossSeen <= 20 ? 25 : maxLossSeen <= 50 ? 50 : 100;
+
+  // Use log-spaced X positioning inset from the Y-axis and right edge so corner labels never touch
+  const logMin = Math.log10(Math.max(10, sortedCurve[0].buyUsd));
+  const logMax = Math.log10(
+    Math.max(sortedCurve[0].buyUsd + 1, sortedCurve[sortedCurve.length - 1].buyUsd),
+  );
+  const logSpan = Math.max(0.01, logMax - logMin);
+
+  const plotted = sortedCurve.map((pt) => {
+    const xRatio = (Math.log10(Math.max(10, pt.buyUsd)) - logMin) / logSpan;
+    const x = padLeft + xInset + Math.min(1, Math.max(0, xRatio)) * xSpan;
+    const lossPct = pt.trapped
+      ? yMax
+      : Math.min(yMax, Math.max(0, pt.roundTripLossPct));
+    const y = padTop + (1 - lossPct / yMax) * plotH;
+    return { ...pt, x, y, plottedLossPct: lossPct };
+  });
+
+  const linePath = plotted
+    .map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
+    .join(' ');
+  const areaPath = `${linePath} L ${plotted[plotted.length - 1].x.toFixed(1)} ${(padTop + plotH).toFixed(1)} L ${plotted[0].x.toFixed(1)} ${(padTop + plotH).toFixed(1)} Z`;
+
+  const activeNode =
+    plotted.find((p) => Math.abs(p.buyUsd - activeBuyUsd) < 0.5) ??
+    plotted.reduce((best, curr) =>
+      Math.abs(curr.buyUsd - activeBuyUsd) < Math.abs(best.buyUsd - activeBuyUsd)
+        ? curr
+        : best,
+    );
+  const hoveredNode =
+    hoveredBuyUsd !== null
+      ? plotted.find((p) => Math.abs(p.buyUsd - hoveredBuyUsd) < 0.5) ?? null
+      : null;
+  const displayNode = hoveredNode ?? activeNode;
+
+  const yForPct = (pct: number) =>
+    padTop + (1 - Math.min(yMax, Math.max(0, pct)) / yMax) * plotH;
+
+  // Keep Y ticks well separated (>= 35px) so 0% and 5% never crowd or collide
+  const yTicks =
+    yMax === 25
+      ? [0, 10, 25]
+      : yMax === 50
+        ? [0, 15, 30, 50]
+        : [0, 25, 50, 75, 100];
+
+  const y5 = yForPct(5);
+  const showSeparateSafeLine = !yTicks.includes(5);
+  const rightCapOccupied = plotted.some(
+    (pt) => pt.x > w - padRight - 54 && Math.abs(pt.y - (y5 - 6)) < 14,
+  );
+  const leftCapOccupied = plotted.some(
+    (pt) => pt.x < padLeft + 54 && Math.abs(pt.y - (y5 - 6)) < 14,
+  );
+  const capTagPlacement: 'right' | 'left' | null = !showSeparateSafeLine
+    ? null
+    : !rightCapOccupied
+      ? 'right'
+      : !leftCapOccupied
+        ? 'left'
+        : null;
+
+  // Prevent adjacent X-axis labels from colliding when custom sizes sit near presets
+  const activeIndex = plotted.indexOf(activeNode);
+  const hoveredIndex = hoveredNode ? plotted.indexOf(hoveredNode) : -1;
+  const minXLabelGap = 48;
+  const visibleXLabelIndices = new Set<number>();
+  const priorityIndices: number[] = [];
+  if (hoveredIndex !== -1) priorityIndices.push(hoveredIndex);
+  if (activeIndex !== -1 && activeIndex !== hoveredIndex) {
+    priorityIndices.push(activeIndex);
+  }
+  for (const idx of priorityIndices) {
+    const x = plotted[idx].x;
+    const collides = Array.from(visibleXLabelIndices).some(
+      (shownIdx) => Math.abs(plotted[shownIdx].x - x) < minXLabelGap,
+    );
+    if (!collides) visibleXLabelIndices.add(idx);
+  }
+  for (let idx = 0; idx < plotted.length; idx++) {
+    if (visibleXLabelIndices.has(idx)) continue;
+    const x = plotted[idx].x;
+    const collides = Array.from(visibleXLabelIndices).some(
+      (shownIdx) => Math.abs(plotted[shownIdx].x - x) < minXLabelGap,
+    );
+    if (!collides) visibleXLabelIndices.add(idx);
+  }
+
+  const tooltipText = hoveredNode
+    ? hoveredNode.trapped
+      ? 'Unsellable Trap ($0 exit)'
+      : `In ${hoveredNode.entryImpactPct.toFixed(1)}% · Out ${hoveredNode.exitImpactPct.toFixed(1)}% · Net ${formatCompactUsd(hoveredNode.roundTripProceedsUsd)}`
+    : '';
+  const tooltipW = hoveredNode
+    ? Math.min(plotW, Math.max(132, Math.ceil(tooltipText.length * 6.0) + 22))
+    : 0;
+  const tooltipH = 24;
+  const tooltipX = hoveredNode
+    ? Math.min(
+        Math.max(hoveredNode.x - tooltipW / 2, padLeft),
+        w - padRight - tooltipW,
+      )
+    : 0;
+  const tooltipY = hoveredNode
+    ? hoveredNode.y > padTop + 34
+      ? hoveredNode.y - tooltipH - 10
+      : Math.min(hoveredNode.y + 12, padTop + plotH - tooltipH - 4)
+    : 0;
+
+  return (
+    <div
+      data-testid="round-trip-curve-chart"
+      className="canopy-card flex h-full flex-col justify-between rounded-xl border border-border bg-surface p-4 sm:p-5"
+    >
+      <div className="mb-2 flex flex-wrap items-start justify-between gap-2 text-xs">
+        <div className="min-w-0">
+          <h3 className="font-display text-sm font-bold text-fg">
+            Round-Trip Cost Curve (Buy → Sell)
+          </h3>
+          <p className="mt-0.5 text-[11px] text-fg-muted">
+            {onSelectBuyUsd
+              ? 'Click any node to test buy size'
+              : 'Chained Jupiter Swap V2 quotes'}
+          </p>
+        </div>
+
+        {displayNode ? (
+          <span
+            data-testid="round-trip-curve-readout"
+            className={`num inline-flex max-w-full flex-wrap items-center gap-x-1.5 gap-y-0.5 rounded-md border px-2 py-0.5 font-mono text-[11px] font-semibold ${
+              displayNode.trapped || displayNode.roundTripLossPct >= 15
+                ? 'border-loss/45 bg-loss/12 text-loss'
+                : displayNode.roundTripLossPct >= 5
+                  ? 'border-warn/45 bg-warn/12 text-warn'
+                  : 'border-gain/45 bg-gain/12 text-gain'
+            }`}
+          >
+            <span>{formatCompactUsd(displayNode.buyUsd)} buy:</span>
+            {displayNode.trapped ? (
+              <span>Trapped ($0 exit)</span>
+            ) : (
+              <span>
+                -{displayNode.roundTripLossPct.toFixed(1)}% ({formatUsd(displayNode.roundTripProceedsUsd)} back)
+              </span>
+            )}
+          </span>
+        ) : null}
+      </div>
+
+      <svg
+        viewBox={`0 0 ${w} ${h}`}
+        className="h-48 w-full overflow-visible"
+        role="img"
+        aria-label={`Round-trip cost curve from ${formatCompactUsd(sortedCurve[0].buyUsd)} to ${formatCompactUsd(sortedCurve[sortedCurve.length - 1].buyUsd)}`}
+        onMouseLeave={() => setHoveredBuyUsd(null)}
+      >
+        <defs>
+          <linearGradient
+            id={strokeGradId}
+            gradientUnits="userSpaceOnUse"
+            x1="0"
+            y1={padTop + plotH}
+            x2="0"
+            y2={padTop}
+          >
+            <stop offset="0%" stopColor="var(--color-gain)" />
+            <stop offset="25%" stopColor="var(--color-warn)" />
+            <stop offset="65%" stopColor="var(--color-loss)" />
+            <stop offset="100%" stopColor="var(--color-loss)" />
+          </linearGradient>
+          <linearGradient
+            id={areaGradId}
+            gradientUnits="userSpaceOnUse"
+            x1="0"
+            y1={padTop}
+            x2="0"
+            y2={padTop + plotH}
+          >
+            <stop offset="0%" stopColor="var(--color-loss)" stopOpacity="0.26" />
+            <stop offset="65%" stopColor="var(--color-warn)" stopOpacity="0.12" />
+            <stop offset="100%" stopColor="var(--color-gain)" stopOpacity="0.03" />
+          </linearGradient>
+        </defs>
+
+        {/* Grid lines and Y labels */}
+        {yTicks.map((tick) => {
+          const y = yForPct(tick);
+          const isSafeLine = tick === 5;
+          return (
+            <g key={tick}>
+              <line
+                x1={padLeft}
+                y1={y}
+                x2={w - padRight}
+                y2={y}
+                stroke={isSafeLine ? 'var(--color-accent)' : 'var(--color-border)'}
+                strokeOpacity={isSafeLine ? '0.55' : '0.9'}
+                strokeDasharray={tick === 0 ? undefined : '3 3'}
+                strokeWidth="1"
+              />
+              <text
+                x={padLeft - 6}
+                y={y + 3}
+                textAnchor="end"
+                fill={isSafeLine ? 'var(--color-accent)' : 'var(--color-fg-subtle)'}
+                fontSize="9"
+                fontFamily="var(--font-mono)"
+              >
+                {tick}%
+              </text>
+            </g>
+          );
+        })}
+
+        {/* 5% Safe Cap dashed reference line when omitted from Y ticks */}
+        {showSeparateSafeLine ? (
+          <g>
+            <line
+              x1={padLeft}
+              y1={y5}
+              x2={w - padRight}
+              y2={y5}
+              stroke="var(--color-accent)"
+              strokeOpacity="0.55"
+              strokeDasharray="3 3"
+              strokeWidth="1"
+            />
+            {capTagPlacement ? (
+              <text
+                x={capTagPlacement === 'right' ? w - padRight - 2 : padLeft + 4}
+                y={y5 - 4}
+                textAnchor={capTagPlacement === 'right' ? 'end' : 'start'}
+                fill="var(--color-accent)"
+                fontSize="8"
+                fontWeight="600"
+                fontFamily="var(--font-mono)"
+              >
+                5% cap
+              </text>
+            ) : null}
+          </g>
+        ) : null}
+
+        {/* Area and curve */}
+        <path d={areaPath} fill={`url(#${areaGradId})`} />
+        <path
+          d={linePath}
+          fill="none"
+          stroke={`url(#${strokeGradId})`}
+          strokeWidth="2.3"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+
+        {/* Active / hovered vertical guide */}
+        {displayNode ? (
+          <line
+            x1={displayNode.x}
+            y1={displayNode.y}
+            x2={displayNode.x}
+            y2={padTop + plotH}
+            stroke="var(--color-accent)"
+            strokeOpacity={hoveredNode ? '0.55' : '0.3'}
+            strokeDasharray="2 2"
+            strokeWidth="1"
+          />
+        ) : null}
+
+        {/* Nodes & X labels */}
+        {plotted.map((pt, idx) => {
+          const isActive = Math.abs(pt.buyUsd - activeNode.buyUsd) < 0.5;
+          const isHovered =
+            hoveredBuyUsd !== null && Math.abs(pt.buyUsd - hoveredBuyUsd) < 0.5;
+          const showXLabel = visibleXLabelIndices.has(idx);
+          const nodeColor =
+            pt.trapped || pt.roundTripLossPct >= 15
+              ? 'var(--color-loss)'
+              : pt.roundTripLossPct >= 5
+                ? 'var(--color-warn)'
+                : 'var(--color-gain)';
+
+          const handleActivate = () => {
+            if (onSelectBuyUsd) {
+              onSelectBuyUsd(pt.buyUsd);
+            }
+          };
+
+          return (
+            <g
+              key={pt.buyUsd}
+              data-testid={`round-trip-node-${Math.round(pt.buyUsd)}`}
+              className={onSelectBuyUsd ? 'cursor-pointer' : undefined}
+              role={onSelectBuyUsd ? 'button' : undefined}
+              tabIndex={onSelectBuyUsd ? 0 : undefined}
+              aria-label={
+                onSelectBuyUsd
+                  ? `Simulate ${formatCompactUsd(pt.buyUsd)} buy (${pt.trapped ? 'Unsellable Trap' : `${pt.roundTripLossPct.toFixed(1)}% round-trip cost`})`
+                  : undefined
+              }
+              aria-pressed={onSelectBuyUsd ? isActive : undefined}
+              onMouseEnter={() => setHoveredBuyUsd(pt.buyUsd)}
+              onMouseLeave={() => setHoveredBuyUsd(null)}
+              onFocus={() => setHoveredBuyUsd(pt.buyUsd)}
+              onBlur={() => setHoveredBuyUsd(null)}
+              onClick={onSelectBuyUsd ? handleActivate : undefined}
+              onKeyDown={
+                onSelectBuyUsd
+                  ? (e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        handleActivate();
+                      }
+                    }
+                  : undefined
+              }
+            >
+              <rect
+                x={pt.x - 18}
+                y={padTop}
+                width={36}
+                height={plotH + 26}
+                fill="none"
+                pointerEvents="all"
+              />
+              {isActive || isHovered ? (
+                <circle
+                  cx={pt.x}
+                  cy={pt.y}
+                  r={isActive ? '7' : '6'}
+                  fill="none"
+                  stroke={isActive ? 'var(--color-accent)' : nodeColor}
+                  strokeOpacity={isActive ? '0.9' : '0.65'}
+                  strokeWidth="1.5"
+                />
+              ) : null}
+              <circle
+                cx={pt.x}
+                cy={pt.y}
+                r={isActive || isHovered ? '4' : '3.2'}
+                fill={isActive ? 'var(--color-accent)' : nodeColor}
+              />
+              {showXLabel ? (
+                <>
+                  <text
+                    x={pt.x}
+                    y={padTop + plotH + 18}
+                    textAnchor="middle"
+                    fill={
+                      isActive || isHovered
+                        ? 'var(--color-accent)'
+                        : 'var(--color-fg-muted)'
+                    }
+                    fontSize="9.5"
+                    fontWeight={isActive || isHovered ? '700' : '500'}
+                    fontFamily="var(--font-mono)"
+                  >
+                    {formatCompactUsd(pt.buyUsd)}
+                  </text>
+                  <text
+                    x={pt.x}
+                    y={padTop + plotH + 34}
+                    textAnchor="middle"
+                    fill={nodeColor}
+                    fontSize="8"
+                    fontFamily="var(--font-mono)"
+                  >
+                    {pt.trapped ? 'TRAP' : `-${pt.roundTripLossPct.toFixed(1)}%`}
+                  </text>
+                </>
+              ) : null}
+            </g>
+          );
+        })}
+
+        {/* Floating hover tooltip */}
+        {hoveredNode ? (
+          <g
+            data-testid="round-trip-curve-tooltip"
+            className="pointer-events-none"
+          >
+            <rect
+              x={tooltipX}
+              y={tooltipY}
+              width={tooltipW}
+              height={tooltipH}
+              rx={5}
+              fill="var(--color-surface-2)"
+              stroke="var(--color-accent)"
+              strokeOpacity="0.55"
+              strokeWidth="1"
+            />
+            <text
+              x={tooltipX + tooltipW / 2}
+              y={tooltipY + 15}
+              textAnchor="middle"
+              fill="var(--color-fg)"
+              fontSize="9"
+              fontWeight="600"
+              fontFamily="var(--font-mono)"
+            >
+              {tooltipText}
+            </text>
+          </g>
+        ) : null}
+      </svg>
+
+      {maxSafeBuy ? (
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-2 text-[11px] text-fg-muted">
+          <span>
+            5% Safe Cap:{' '}
+            <strong className="num font-mono text-accent">
+              {maxSafeBuy.at5Pct.exceedsSampledMax
+                ? `≥ ${formatCompactUsd(maxSafeBuy.at5Pct.maxBuyUsd)}`
+                : formatUsd(maxSafeBuy.at5Pct.maxBuyUsd)}
+            </strong>
+          </span>
+          <span className="text-[10px] text-fg-subtle">
+            Dashed green line = 5% round-trip tolerance
+          </span>
+        </div>
+      ) : null}
     </div>
   );
 }

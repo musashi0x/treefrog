@@ -54,16 +54,18 @@ export interface ActionErrorResponse {
   message: string;
 }
 
-export function buildActionExitPath(mint?: string, sizeUsd?: number): string {
+export function buildActionGuardPath(mint?: string, sizeUsd?: number): string {
   if (!mint) {
-    return '/api/actions/exit';
+    return '/api/actions/guard';
   }
   const params = new URLSearchParams({ mint: mint.trim() });
   if (sizeUsd !== undefined && Number.isFinite(sizeUsd) && sizeUsd >= 10) {
     params.set('size', String(Math.round(sizeUsd)));
   }
-  return `/api/actions/exit?${params.toString()}`;
+  return `/api/actions/guard?${params.toString()}`;
 }
+
+export const buildActionExitPath = buildActionGuardPath;
 
 export function buildBlinkDialUrl(
   origin: string,
@@ -71,6 +73,6 @@ export function buildBlinkDialUrl(
   sizeUsd?: number,
 ): string {
   const cleanOrigin = origin.replace(/\/$/, '');
-  const actionUrl = `${cleanOrigin}${buildActionExitPath(mint, sizeUsd)}`;
+  const actionUrl = `${cleanOrigin}${buildActionGuardPath(mint, sizeUsd)}`;
   return `https://dial.to/?action=${encodeURIComponent(`solana-action:${actionUrl}`)}`;
 }

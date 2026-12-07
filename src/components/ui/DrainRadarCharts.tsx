@@ -47,7 +47,7 @@ export function OhlcvSparkline({ candles }: { candles: OhlcvCandle[] }) {
     return (
       <div
         data-testid="drain-ohlcv-empty"
-        className="flex h-full min-h-[172px] flex-col rounded-lg border border-border bg-surface p-3.5"
+        className="flex min-h-[164px] flex-col rounded-lg border border-border bg-bg/85 p-3.5"
       >
         <div className="flex items-center justify-between gap-2 text-[11px]">
           <div className="flex items-center gap-1.5">
@@ -122,9 +122,9 @@ export function OhlcvSparkline({ candles }: { candles: OhlcvCandle[] }) {
       : pctChange;
 
   const hoverPillAlign =
-    activeCoord.xPct < 24
+    activeCoord.xPct < 28
       ? 'left-0'
-      : activeCoord.xPct > 76
+      : activeCoord.xPct > 72
         ? 'right-0'
         : '-translate-x-1/2';
 
@@ -139,7 +139,7 @@ export function OhlcvSparkline({ candles }: { candles: OhlcvCandle[] }) {
   return (
     <div
       data-testid="drain-ohlcv-sparkline"
-      className="flex h-full min-h-[172px] flex-col justify-between rounded-lg border border-border bg-surface p-3.5 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.03)]"
+      className="flex min-h-[164px] flex-col justify-between rounded-lg border border-border bg-bg/85 p-3.5 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.03)]"
     >
       <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
         <div className="flex items-center gap-1.5">
@@ -171,97 +171,19 @@ export function OhlcvSparkline({ candles }: { candles: OhlcvCandle[] }) {
         </div>
       </div>
 
-      <div
-        className="relative mt-2.5 h-24 w-full cursor-crosshair select-none"
-        onMouseMove={handleMouseMove}
-        onMouseLeave={() => setHoveredIdx(null)}
-      >
-        <svg
-          viewBox="0 0 100 100"
-          preserveAspectRatio="none"
-          className="h-full w-full overflow-visible"
-          role="img"
-          aria-label={`24-hour pool price chart, ${pctChange >= 0 ? 'up' : 'down'} ${Math.abs(pctChange).toFixed(1)}%, range ${formatPriceCompact(minPrice)} to ${formatPriceCompact(maxPrice)}`}
+      {/* Reserved top gutter (pt-6) and dedicated right H/L column prevent any dot or pill overlap */}
+      <div className="mt-1.5 flex items-end gap-2.5">
+        <div
+          className="relative min-w-0 flex-1 cursor-crosshair select-none pt-6"
+          onMouseMove={handleMouseMove}
+          onMouseLeave={() => setHoveredIdx(null)}
         >
-          <defs>
-            <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor={strokeColor} stopOpacity="0.28" />
-              <stop offset="100%" stopColor={strokeColor} stopOpacity="0.0" />
-            </linearGradient>
-          </defs>
-          {/* High & Low dashed reference lines */}
-          <line
-            x1="0"
-            y1={highY}
-            x2="100"
-            y2={highY}
-            stroke="var(--color-border)"
-            strokeOpacity="0.7"
-            strokeDasharray="2 3"
-            strokeWidth="1"
-            vectorEffect="non-scaling-stroke"
-          />
-          <line
-            x1="0"
-            y1={lowY}
-            x2="100"
-            y2={lowY}
-            stroke="var(--color-border)"
-            strokeOpacity="0.7"
-            strokeDasharray="2 3"
-            strokeWidth="1"
-            vectorEffect="non-scaling-stroke"
-          />
-          {/* Open baseline reference */}
-          <line
-            x1="0"
-            y1={coords[0].yPct.toFixed(2)}
-            x2="100"
-            y2={coords[0].yPct.toFixed(2)}
-            stroke="var(--color-fg-subtle)"
-            strokeOpacity="0.35"
-            strokeDasharray="3 3"
-            strokeWidth="1"
-            vectorEffect="non-scaling-stroke"
-          />
-          <path d={areaPath} fill={`url(#${gradId})`} />
-          <path
-            d={linePath}
-            fill="none"
-            stroke={strokeColor}
-            strokeWidth="2"
-            vectorEffect="non-scaling-stroke"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
-
-        {/* Crisp High / Low reference labels */}
-        <span
-          aria-hidden="true"
-          className="num pointer-events-none absolute top-0 left-0 rounded bg-surface/85 px-1 py-0.5 text-[9px] font-medium text-fg-subtle backdrop-blur-[2px]"
-        >
-          H {formatPriceCompact(maxPrice)}
-        </span>
-        <span
-          aria-hidden="true"
-          className="num pointer-events-none absolute bottom-0 left-0 rounded bg-surface/85 px-1 py-0.5 text-[9px] font-medium text-fg-subtle backdrop-blur-[2px]"
-        >
-          L {formatPriceCompact(minPrice)}
-        </span>
-
-        {activeIdx !== null ? (
-          <>
-            <span
-              aria-hidden="true"
-              className="pointer-events-none absolute top-0 bottom-0 w-px bg-fg-subtle/50"
-              style={{ left: `${activeCoord.xPct}%` }}
-            />
+          {activeIdx !== null ? (
             <div
               data-testid="ohlcv-hover-readout"
-              className={`num pointer-events-none absolute -top-1 z-10 flex items-center gap-1.5 whitespace-nowrap rounded-md border border-border bg-bg/95 px-2 py-0.5 text-[10px] shadow-md backdrop-blur-sm ${hoverPillAlign}`}
+              className={`num pointer-events-none absolute top-0 z-10 flex max-w-full items-center gap-1.5 whitespace-nowrap rounded-md border border-border bg-surface-2/95 px-2 py-0.5 text-[10px] shadow-md backdrop-blur-sm ${hoverPillAlign}`}
               style={
-                activeCoord.xPct >= 24 && activeCoord.xPct <= 76
+                activeCoord.xPct >= 28 && activeCoord.xPct <= 72
                   ? { left: `${activeCoord.xPct}%` }
                   : undefined
               }
@@ -281,23 +203,102 @@ export function OhlcvSparkline({ candles }: { candles: OhlcvCandle[] }) {
                 · {formatTimeShort(activeCandle.timestamp)}
               </span>
             </div>
-          </>
-        ) : null}
+          ) : null}
 
-        <span
+          <div className="relative h-24 w-full">
+            <svg
+              viewBox="0 0 100 100"
+              preserveAspectRatio="none"
+              className="h-full w-full overflow-visible"
+              role="img"
+              aria-label={`24-hour pool price chart, ${pctChange >= 0 ? 'up' : 'down'} ${Math.abs(pctChange).toFixed(1)}%, range ${formatPriceCompact(minPrice)} to ${formatPriceCompact(maxPrice)}`}
+            >
+              <defs>
+                <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor={strokeColor} stopOpacity="0.28" />
+                  <stop offset="100%" stopColor={strokeColor} stopOpacity="0.0" />
+                </linearGradient>
+              </defs>
+              {/* High & Low dashed reference lines */}
+              <line
+                x1="0"
+                y1={highY}
+                x2="100"
+                y2={highY}
+                stroke="var(--color-border)"
+                strokeOpacity="0.7"
+                strokeDasharray="2 3"
+                strokeWidth="1"
+                vectorEffect="non-scaling-stroke"
+              />
+              <line
+                x1="0"
+                y1={lowY}
+                x2="100"
+                y2={lowY}
+                stroke="var(--color-border)"
+                strokeOpacity="0.7"
+                strokeDasharray="2 3"
+                strokeWidth="1"
+                vectorEffect="non-scaling-stroke"
+              />
+              {/* Open baseline reference */}
+              <line
+                x1="0"
+                y1={coords[0].yPct.toFixed(2)}
+                x2="100"
+                y2={coords[0].yPct.toFixed(2)}
+                stroke="var(--color-fg-subtle)"
+                strokeOpacity="0.35"
+                strokeDasharray="3 3"
+                strokeWidth="1"
+                vectorEffect="non-scaling-stroke"
+              />
+              <path d={areaPath} fill={`url(#${gradId})`} />
+              <path
+                d={linePath}
+                fill="none"
+                stroke={strokeColor}
+                strokeWidth="2"
+                vectorEffect="non-scaling-stroke"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+
+            {activeIdx !== null ? (
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute top-0 bottom-0 w-px bg-fg-subtle/50"
+                style={{ left: `${activeCoord.xPct}%` }}
+              />
+            ) : null}
+
+            <span
+              aria-hidden="true"
+              className={`pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-bg transition-[width,height] duration-100 ${
+                activeIdx !== null ? 'h-3 w-3 shadow-sm' : 'h-2.5 w-2.5'
+              }`}
+              style={{
+                left: `${activeCoord.xPct}%`,
+                top: `${activeCoord.yPct}%`,
+                backgroundColor: strokeColor,
+              }}
+            />
+          </div>
+        </div>
+
+        {/* High / Low axis labels in a dedicated column outside the plot */}
+        <div
           aria-hidden="true"
-          className={`pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-surface transition-[width,height] duration-100 ${
-            activeIdx !== null ? 'h-3 w-3 shadow-sm' : 'h-2.5 w-2.5'
-          }`}
-          style={{
-            left: `${activeCoord.xPct}%`,
-            top: `${activeCoord.yPct}%`,
-            backgroundColor: strokeColor,
-          }}
-        />
+          className="num flex h-24 shrink-0 flex-col justify-between py-0.5 text-right text-[9px] font-medium text-fg-subtle"
+        >
+          <span>H {formatPriceCompact(maxPrice)}</span>
+          <span>L {formatPriceCompact(minPrice)}</span>
+        </div>
       </div>
 
-      <div className="num mt-2.5 flex items-center justify-between gap-2 border-t border-border/60 pt-2 text-[10px] text-fg-subtle">
+      <div className="num mt-2.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 border-t border-border/60 pt-2 text-[10px] text-fg-subtle">
         <span>24h ago</span>
         <span>
           Range {formatPriceCompact(minPrice)} – {formatPriceCompact(maxPrice)}
@@ -334,7 +335,7 @@ export function LiquidityEventTimeline({
     return (
       <div
         data-testid="drain-event-timeline-empty"
-        className="flex h-full min-h-[172px] flex-col rounded-lg border border-border bg-surface p-3.5"
+        className="flex min-h-[164px] flex-col rounded-lg border border-border bg-bg/85 p-3.5"
       >
         <div className="flex items-center justify-between gap-2 text-[11px]">
           <span className="font-medium text-fg-muted">
@@ -422,14 +423,14 @@ export function LiquidityEventTimeline({
   return (
     <div
       data-testid="drain-event-timeline"
-      className="flex h-full min-h-[172px] flex-col justify-between rounded-lg border border-border bg-surface p-3.5 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.03)]"
+      className="flex min-h-[164px] flex-col justify-between rounded-lg border border-border bg-bg/85 p-3.5 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.03)]"
     >
       <div>
         <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-          <span className="font-medium text-fg-muted">
+          <span className="min-w-0 font-medium text-fg-muted">
             Liquidity Events (24h)
           </span>
-          <div className="num flex items-center gap-2">
+          <div className="num flex flex-wrap items-center gap-2 whitespace-nowrap">
             {totalRemoveUsd > 0 ? (
               <span className="inline-flex items-center gap-1 font-semibold text-loss">
                 <span
@@ -463,10 +464,10 @@ export function LiquidityEventTimeline({
             return (
               <div
                 key={`${ev.txHash ?? 'ev'}-${idx}`}
-                className="group grid grid-cols-[58px_1fr_auto] items-center gap-2.5 rounded-md border border-transparent px-1.5 py-1 text-[11px] transition hover:border-border/80 hover:bg-surface-2/70"
+                className="group grid grid-cols-[58px_minmax(28px,1fr)_auto] items-center gap-2 rounded-md border border-transparent px-1.5 py-1 text-[11px] transition hover:border-border/80 hover:bg-surface-2/70"
               >
                 <span
-                  className={`inline-flex items-center justify-center rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${
+                  className={`inline-flex shrink-0 items-center justify-center rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${
                     isRemove
                       ? 'bg-loss/12 text-loss group-hover:bg-loss/20'
                       : 'bg-gain/12 text-gain group-hover:bg-gain/20'
@@ -474,7 +475,7 @@ export function LiquidityEventTimeline({
                 >
                   {isRemove ? 'Remove' : 'Add'}
                 </span>
-                <div className="h-2 overflow-hidden rounded-full bg-surface-2/90 ring-1 ring-inset ring-border/40">
+                <div className="h-2 min-w-0 overflow-hidden rounded-full bg-surface-2/90 ring-1 ring-inset ring-border/40">
                   <div
                     className={`h-full rounded-full transition-all duration-150 ${
                       isRemove
@@ -484,7 +485,7 @@ export function LiquidityEventTimeline({
                     style={{ width: `${widthPct}%` }}
                   />
                 </div>
-                <div className="num flex items-center gap-1.5 text-fg-muted">
+                <div className="num flex shrink-0 items-center gap-1.5 whitespace-nowrap text-fg-muted">
                   <span
                     className={`font-medium transition-colors ${
                       isRemove

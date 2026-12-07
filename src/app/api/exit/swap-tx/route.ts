@@ -2,8 +2,14 @@ import { PublicKey } from '@solana/web3.js';
 import { NextResponse, type NextRequest } from 'next/server';
 import { z } from 'zod';
 import { fetchTokenSpotPrices } from '@/lib/coingecko';
+import { getGuardDemoScenario } from '@/lib/demo-wallets';
 import { getEnv } from '@/lib/env';
-import { JupiterApiError, buildUnsignedSwapTx } from '@/lib/jupiter';
+import { roundTo } from '@/lib/exit-math';
+import {
+  JupiterApiError,
+  buildUnsignedSwapTx,
+  quoteTokenExitToUsd,
+} from '@/lib/jupiter';
 import {
   SOL_MINT,
   USDC_MINT,
@@ -11,7 +17,7 @@ import {
 } from '@/lib/types';
 
 const BASE58_ADDRESS_REGEX = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
-const SUPPORTED_OUTPUT_MINTS = new Set<string>([USDC_MINT, SOL_MINT]);
+const QUOTE_ASSET_MINTS = new Set<string>([USDC_MINT, SOL_MINT]);
 
 function isValidSolanaAddress(value: string): boolean {
   const trimmed = value.trim();
@@ -37,40 +43,91 @@ function isPositiveIntegerString(value: string): boolean {
   }
 }
 
-const swapTxRequestSchema = z.object({
-  userPublicKey: z
-    .string()
-    .trim()
-    .min(1, 'userPublicKey is required.')
-    .refine(isValidSolanaAddress, 'Invalid Solana userPublicKey.'),
-  inputMint: z
-    .string()
-    .trim()
-    .min(1, 'inputMint is required.')
-    .refine(isValidSolanaAddress, 'Invalid Solana inputMint.'),
-  outputMint: z
-    .string()
-    .trim()
-    .refine(
-      (val) => SUPPORTED_OUTPUT_MINTS.has(val),
-      'Unsupported outputMint (must be USDC or SOL).',
-    )
-    .optional(),
-  amount: z
-    .string()
-    .trim()
-    .refine(
-      isPositiveIntegerString,
-      'amount must be a positive base-unit integer string.',
-    ),
-  slippageBps: z
-    .number()
-    .int('slippageBps must be an integer.')
-    .min(1, 'slippageBps must be >= 1.')
-    .max(5000, 'slippageBps must be <= 5000.')
-    .optional()
-    .default(100),
-});
+const swapTxRequestSchema = z
+  .object({
+    userPublicKey: z
+      .string()
+      .trim()
+      .min(1, 'userPublicKey is required.')
+      .refine(isValidSolanaAddress, 'Invalid Solana userPublicKey.'),
+    inputMint: z
+      .string()
+      .trim()
+      .refine(isValidSolanaAddress, 'Invalid Solana inputMint.')
+      .optional(),
+    outputMint: z
+      .string()
+      .trim()
+      .refine(isValidSolanaAddress, 'Invalid Solana outputMint.')
+      .optional(),
+    targetMint: z
+      .string()
+      .trim()
+      .refine(isValidSolanaAddress, 'Invalid Solana targetMint.')
+      .optional(),
+    inputAsset: z.enum(['USDC', 'SOL']).optional(),
+    amount: z
+      .string()
+      .trim()
+      .refine(
+        isPositiveIntegerString,
+        'amount must be a positive base-unit integer string.',
+      )
+      .optional(),
+    amountRaw: z
+      .string()
+      .trim()
+      .refine(
+        isPositiveIntegerString,
+        'amountRaw must be a positive base-unit integer string.',
+      )
+      .optional(),
+    slippageBps: z
+      .number()
+      .int('slippageBps must be an integer.')
+      .min(1, 'slippageBps must be >= 1.')
+      .max(5000, 'slippageBps must be <= 5000.')
+      .optional()
+      .default(100),
+  })
+  .superRefine((data, ctx) => {
+    const resolvedInputMint =
+      data.inputMint ??
+      (data.inputAsset === 'SOL'
+        ? SOL_MINT
+        : data.inputAsset === 'USDC' || data.targetMint
+          ? USDC_MINT
+          : undefined);
+    const resolvedOutputMint = data.outputMint ?? data.targetMint ?? USDC_MINT;
+    const resolvedAmount = data.amount ?? data.amountRaw;
+
+    if (!resolvedInputMint) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['inputMint'],
+        message: 'inputMint or inputAsset is required.',
+      });
+    }
+    if (!resolvedAmount) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['amount'],
+        message: 'amount (or amountRaw) is required.',
+      });
+    }
+    if (
+      resolvedInputMint &&
+      !QUOTE_ASSET_MINTS.has(resolvedInputMint) &&
+      !QUOTE_ASSET_MINTS.has(resolvedOutputMint)
+    ) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['outputMint'],
+        message:
+          'Unsupported swap pair (either inputMint or outputMint must be USDC or SOL).',
+      });
+    }
+  });
 
 function errorResponse(
   status: number,
@@ -101,8 +158,13 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const { userPublicKey, inputMint, outputMint, amount, slippageBps } = parsed.data;
-  const effectiveOutputMint = outputMint ?? USDC_MINT;
+  const { userPublicKey, slippageBps } = parsed.data;
+  const inputMint =
+    parsed.data.inputMint ??
+    (parsed.data.inputAsset === 'SOL' ? SOL_MINT : USDC_MINT);
+  const explicitOutputMint = parsed.data.outputMint ?? parsed.data.targetMint;
+  const effectiveOutputMint = explicitOutputMint ?? USDC_MINT;
+  const amount = (parsed.data.amount ?? parsed.data.amountRaw) as string;
 
   if (inputMint === effectiveOutputMint) {
     return errorResponse(
@@ -110,6 +172,22 @@ export async function POST(request: NextRequest) {
       'inputMint and outputMint cannot be identical.',
       'VALIDATION_ERROR',
     );
+  }
+
+  const isBuyMode =
+    QUOTE_ASSET_MINTS.has(inputMint) &&
+    !QUOTE_ASSET_MINTS.has(effectiveOutputMint);
+
+  if (isBuyMode) {
+    const demoScenario = getGuardDemoScenario(effectiveOutputMint);
+    if (demoScenario?.expectedVerdict === 'TRAP_UNSELLABLE') {
+      return errorResponse(
+        422,
+        'Blocked: target token is TRAP_UNSELLABLE — no viable exit route exists.',
+        'TRAP_UNSELLABLE',
+        { verdict: 'TRAP_UNSELLABLE', targetMint: effectiveOutputMint },
+      );
+    }
   }
 
   const env = getEnv(process.env);
@@ -128,11 +206,47 @@ export async function POST(request: NextRequest) {
     const swapTx = await buildUnsignedSwapTx({
       userPublicKey,
       inputMint,
-      outputMint,
+      outputMint: explicitOutputMint,
       amount,
       slippageBps,
       solPriceUsd,
     });
+
+    if (isBuyMode) {
+      const sellBack = await quoteTokenExitToUsd({
+        inputMint: effectiveOutputMint,
+        amount: swapTx.outAmount,
+        solPriceUsd,
+        preferredOutputMint: inputMint,
+      });
+
+      if (
+        !sellBack.degradedError &&
+        (!sellBack.routeFound || sellBack.trapped || sellBack.outUsd <= 0)
+      ) {
+        return errorResponse(
+          422,
+          'Blocked: target token is TRAP_UNSELLABLE — chained sell-back quote failed or exceeded 95% impact.',
+          'TRAP_UNSELLABLE',
+          {
+            verdict: 'TRAP_UNSELLABLE',
+            targetMint: effectiveOutputMint,
+            exitImpactPct: sellBack.priceImpactPct,
+          },
+        );
+      }
+
+      if (swapTx.expectedOutUsd <= 0 && sellBack.outUsd > 0) {
+        return NextResponse.json(
+          {
+            ...swapTx,
+            expectedOutUsd: roundTo(sellBack.outUsd, 2),
+          },
+          { status: 200 },
+        );
+      }
+    }
+
     return NextResponse.json(swapTx, { status: 200 });
   } catch (error) {
     if (error instanceof JupiterApiError) {

@@ -1,0 +1,170 @@
+/* ==========================================================================
+   HUD SURFACES, PANELS, CARDS & VERDICT BADGES
+   ========================================================================== */
+
+.treefrog-canopy-grid {
+  background-image: radial-gradient(var(--hud-dot) 1.1px, transparent 1.1px);
+  background-size: 18px 18px;
+}
+
+.treefrog-hero-glow {
+  background-image: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--color-surface-2) 58%, var(--color-surface)) 0%,
+    var(--color-surface) 100%
+  );
+  border: 2px solid var(--ink-border);
+  box-shadow:
+    5px 5px 0 0 var(--manga-shadow),
+    inset 0 1px 0 0 rgb(var(--hud-accent-rgb) / 0.25),
+    inset 0 0 0 1px var(--hud-specular);
+}
+
+.treefrog-hero-glow.manga-speedlines {
+  background-image:
+    radial-gradient(
+      ellipse 70% 62% at 50% 44%,
+      color-mix(in srgb, var(--color-surface) 95%, transparent) 0%,
+      color-mix(in srgb, var(--color-surface) 80%, transparent) 46%,
+      transparent 84%
+    ),
+    repeating-conic-gradient(
+      from 0deg at 50% 44%,
+      var(--manga-speedline-color) 0deg 2deg,
+      transparent 2deg 12deg
+    ),
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--color-surface-2) 58%, var(--color-surface)) 0%,
+      var(--color-surface) 100%
+    );
+  background-size: 100% 100%, 100% 100%, 100% 100%;
+}
+
+/* Tactical HUD panel with cel-shaded ink border & hard offset shadow */
+.hud-panel {
+  position: relative;
+  background-color: var(--hud-panel-bg);
+  border: 2px solid var(--ink-border);
+  backdrop-filter: blur(12px);
+  box-shadow:
+    4px 4px 0 0 var(--manga-shadow),
+    inset 0 1px 0 0 var(--hud-specular);
+}
+
+.hud-verdict-hero {
+  background-image:
+    radial-gradient(
+      ellipse 70% 55% at 18% 0%,
+      rgb(var(--verdict-rgb) / 0.14),
+      transparent 70%
+    ),
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--color-surface-2) 52%, var(--color-surface)) 0%,
+      var(--color-surface) 100%
+    );
+  border: 2px solid color-mix(in srgb, rgb(var(--verdict-rgb)) 52%, var(--ink-border));
+  box-shadow:
+    5px 5px 0 0 var(--manga-shadow),
+    inset 0 1px 0 0 rgb(var(--verdict-rgb) / 0.36),
+    0 0 38px -20px rgb(var(--verdict-rgb) / 0.42);
+}
+
+.hud-verdict-hero.manga-speedlines {
+  background-image:
+    radial-gradient(
+      ellipse 70% 55% at 18% 0%,
+      rgb(var(--verdict-rgb) / 0.14),
+      transparent 70%
+    ),
+    radial-gradient(
+      ellipse 70% 62% at 50% 44%,
+      color-mix(in srgb, var(--color-surface) 95%, transparent) 0%,
+      color-mix(in srgb, var(--color-surface) 80%, transparent) 46%,
+      transparent 84%
+    ),
+    repeating-conic-gradient(
+      from 0deg at 50% 44%,
+      rgb(var(--verdict-rgb) / 0.11) 0deg 2deg,
+      transparent 2deg 12deg
+    ),
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--color-surface-2) 52%, var(--color-surface)) 0%,
+      var(--color-surface) 100%
+    );
+  background-size: 100% 100%, 100% 100%, 100% 100%, 100% 100%;
+}
+
+/* Cel-shaded card surfaces */
+.canopy-card {
+  border: 2px solid var(--ink-border);
+  background-image: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--color-surface-2) 42%, var(--color-surface)) 0%,
+    var(--color-surface) 100%
+  );
+  box-shadow:
+    3px 3px 0 0 var(--manga-shadow),
+    inset 0 1px 0 0 var(--hud-specular);
+}
+
+.canopy-card-interactive {
+  border: 2px solid var(--ink-border);
+  background-image: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--color-surface-2) 45%, var(--color-surface)) 0%,
+    var(--color-surface) 100%
+  );
+  box-shadow:
+    3px 3px 0 0 var(--manga-shadow),
+    inset 0 1px 0 0 var(--hud-specular);
+  transition:
+    transform 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 150ms ease,
+    box-shadow 150ms ease,
+    background-color 150ms ease;
+}
+
+.canopy-card-interactive:hover {
+  transform: translate(-2px, -2px);
+  border-color: color-mix(in srgb, var(--color-accent) 65%, var(--ink-border));
+  box-shadow:
+    5px 5px 0 0 var(--manga-shadow),
+    inset 0 1px 0 0 rgb(var(--hud-accent-rgb) / 0.28);
+}
+
+/* Crisp Japanese hanko-seal verdict badge (double-framed stamp geometry) */
+.shinobi-seal-badge {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.25rem 0.625rem;
+  border-radius: 0.375rem;
+  border: 2px solid currentColor;
+  background-color: color-mix(in srgb, currentColor 13%, var(--color-surface));
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.06em;
+  box-shadow:
+    inset 0 0 0 2px var(--color-surface),
+    inset 0 0 0 3px color-mix(in srgb, currentColor 50%, transparent),
+    2px 2px 0 0 var(--manga-shadow);
+}
+
+.shinobi-seal-badge[data-verdict='SAFE'] {
+  color: var(--color-gain);
+  background-color: rgb(var(--hud-gain-rgb) / 0.14);
+}
+
+.shinobi-seal-badge[data-verdict='CAUTION'] {
+  color: var(--color-warn);
+  background-color: rgb(var(--hud-warn-rgb) / 0.14);
+}
+
+.shinobi-seal-badge[data-verdict='HIGH_RISK'],
+.shinobi-seal-badge[data-verdict='TRAP_UNSELLABLE'] {
+  color: var(--color-loss);
+  background-color: rgb(var(--hud-loss-rgb) / 0.14);
+}

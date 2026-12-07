@@ -1,0 +1,115 @@
+body {
+  font-family: var(--font-sans);
+  background-color: var(--color-bg);
+  color: var(--color-fg);
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background-color: rgb(var(--hud-accent-rgb) / 0.28);
+  color: var(--color-fg);
+}
+
+:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--color-accent) 82%, transparent);
+  outline-offset: 2px;
+}
+
+/* Custom thin HUD scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background-color: var(--color-border);
+  border-radius: 9999px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background-color: var(--color-fg-subtle);
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+code,
+pre,
+.font-mono {
+  font-family: var(--font-mono);
+}
+
+.num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Hide native number-input spin buttons so $ prefixes and values never crowd */
+input[type='number'].num::-webkit-outer-spin-button,
+input[type='number'].num::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+input[type='number'].num {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+/* Custom canopy/chakra range slider utility */
+.canopy-range {
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+.canopy-range::-webkit-slider-runnable-track {
+  height: 0.45rem;
+  border-radius: 9999px;
+}
+
+.canopy-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  margin-top: -5px;
+  height: 1.1rem;
+  width: 1.1rem;
+  border-radius: 9999px;
+  background-color: var(--color-fg);
+  border: 2.5px solid var(--color-accent);
+  box-shadow: 2px 2px 0 0 var(--manga-shadow);
+  transition: transform 120ms ease, box-shadow 120ms ease;
+}
+
+.canopy-range::-webkit-slider-thumb:hover {
+  transform: scale(1.12);
+  box-shadow:
+    2px 2px 0 0 var(--manga-shadow),
+    0 0 0 4px rgb(var(--hud-accent-rgb) / 0.24);
+}
+
+.canopy-range::-moz-range-track {
+  height: 0.45rem;
+  border-radius: 9999px;
+}
+
+.canopy-range::-moz-range-thumb {
+  height: 1.1rem;
+  width: 1.1rem;
+  border-radius: 9999px;
+  background-color: var(--color-fg);
+  border: 2.5px solid var(--color-accent);
+  box-shadow: 2px 2px 0 0 var(--manga-shadow);
+}

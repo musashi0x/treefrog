@@ -1,0 +1,120 @@
+/* ==========================================================================
+   SECRET SHINOBI SCROLL MODAL (Centered unfolding hiden-sho walkthrough)
+   ========================================================================== */
+
+/* Wooden / lacquered scroll roller rod (jiku) with cylindrical shading */
+.secret-scroll-roller {
+  position: relative;
+  border: 2px solid var(--ink-border);
+  border-radius: 9999px;
+  background-image: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--color-fg) 22%, var(--color-surface-2)) 0%,
+    color-mix(in srgb, var(--color-surface-2) 88%, var(--color-accent) 12%) 26%,
+    var(--color-surface) 56%,
+    color-mix(in srgb, var(--manga-shadow) 62%, var(--color-surface-2)) 100%
+  );
+  box-shadow:
+    0 5px 0 0 var(--manga-shadow),
+    0 12px 24px -8px var(--hud-shadow),
+    inset 0 2px 1px 0 var(--hud-specular),
+    inset 0 -2px 3px 0 rgb(0 0 0 / 0.35);
+}
+
+/* Ornamental gold/accent roller end-caps (jiku-saki) */
+.secret-scroll-cap {
+  border: 2px solid var(--ink-border);
+  background-image: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--color-warn) 55%, var(--color-fg) 20%) 0%,
+    color-mix(in srgb, var(--color-accent) 78%, var(--color-warn)) 45%,
+    color-mix(in srgb, var(--color-accent) 52%, var(--manga-shadow)) 100%
+  );
+  box-shadow:
+    2px 3px 0 0 var(--manga-shadow),
+    inset 0 1px 0 0 rgb(255 255 255 / 0.42);
+}
+
+/* Scroll parchment body with brocade side trim (hyōgu) & subtle paper warmth */
+.secret-scroll-paper {
+  position: relative;
+  border-left: 2px solid var(--ink-border);
+  border-right: 2px solid var(--ink-border);
+  background-color: var(--color-surface);
+  background-image:
+    linear-gradient(
+      90deg,
+      rgb(var(--hud-accent-rgb) / 0.12) 0,
+      rgb(var(--hud-accent-rgb) / 0.12) 6px,
+      rgb(var(--hud-accent-rgb) / 0.45) 6px,
+      rgb(var(--hud-accent-rgb) / 0.45) 7.5px,
+      transparent 7.5px,
+      transparent calc(100% - 7.5px),
+      rgb(var(--hud-accent-rgb) / 0.45) calc(100% - 7.5px),
+      rgb(var(--hud-accent-rgb) / 0.45) calc(100% - 6px),
+      rgb(var(--hud-accent-rgb) / 0.12) calc(100% - 6px),
+      rgb(var(--hud-accent-rgb) / 0.12) 100%
+    ),
+    radial-gradient(
+      ellipse 90% 42% at 50% 0%,
+      rgb(var(--hud-accent-rgb) / 0.08),
+      transparent 70%
+    ),
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--color-surface-2) 48%, var(--color-surface)) 0%,
+      var(--color-surface) 22%,
+      var(--color-surface) 82%,
+      color-mix(in srgb, var(--color-surface-2) 55%, var(--color-surface)) 100%
+    );
+  box-shadow:
+    6px 0 0 0 var(--manga-shadow),
+    0 24px 56px -14px var(--hud-shadow);
+}
+
+/* Curved shadow cast by the top and bottom cylindrical rollers onto the parchment */
+.secret-scroll-curl-top {
+  background: linear-gradient(
+    180deg,
+    rgb(0 0 0 / 0.34) 0%,
+    rgb(0 0 0 / 0.1) 45%,
+    transparent 100%
+  );
+}
+
+.secret-scroll-curl-bottom {
+  background: linear-gradient(
+    0deg,
+    rgb(0 0 0 / 0.38) 0%,
+    rgb(0 0 0 / 0.12) 48%,
+    transparent 100%
+  );
+}
+
+[data-theme='scroll'] .secret-scroll-roller {
+  background-image: linear-gradient(
+    180deg,
+    #6e4b30 0%,
+    #4c301c 35%,
+    #352012 72%,
+    #211309 100%
+  );
+}
+
+[data-theme='scroll'] .secret-scroll-curl-top {
+  background: linear-gradient(
+    180deg,
+    rgb(24 18 14 / 0.24) 0%,
+    rgb(24 18 14 / 0.07) 45%,
+    transparent 100%
+  );
+}
+
+[data-theme='scroll'] .secret-scroll-curl-bottom {
+  background: linear-gradient(
+    0deg,
+    rgb(24 18 14 / 0.28) 0%,
+    rgb(24 18 14 / 0.08) 48%,
+    transparent 100%
+  );
+}

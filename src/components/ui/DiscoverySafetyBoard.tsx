@@ -18,6 +18,7 @@ import {
   ShieldAlert,
   ShieldCheck,
 } from 'lucide-react';
+import { TRAP_VERDICT_LABELS } from '@/lib/copy';
 import { formatCompactUsd } from '@/lib/trace-utils';
 import {
   groupQuickVerdicts,
@@ -32,12 +33,25 @@ import type {
 export const QUICK_VERDICT_CLIENT_CONCURRENCY = 4;
 
 const STATUS_BADGE: Record<QuickVerdictStatus, { label: string; className: string }> = {
-  SAFE: { label: 'Safe', className: 'border-gain/35 bg-gain/12 text-gain' },
-  CAUTION: { label: 'Caution', className: 'border-warn/35 bg-warn/12 text-warn' },
-  HIGH_RISK: { label: 'High Risk', className: 'border-loss/35 bg-loss/12 text-loss' },
+  SAFE: {
+    label: TRAP_VERDICT_LABELS.SAFE,
+    className:
+      'shinobi-seal-badge border-gain/55 bg-gain/12 text-gain ring-1 ring-inset ring-gain/25',
+  },
+  CAUTION: {
+    label: TRAP_VERDICT_LABELS.CAUTION,
+    className:
+      'shinobi-seal-badge border-warn/55 bg-warn/12 text-warn ring-1 ring-inset ring-warn/25',
+  },
+  HIGH_RISK: {
+    label: TRAP_VERDICT_LABELS.HIGH_RISK,
+    className:
+      'shinobi-seal-badge border-loss/55 bg-loss/12 text-loss ring-1 ring-inset ring-loss/25',
+  },
   TRAP_UNSELLABLE: {
-    label: 'Unsellable Trap',
-    className: 'border-loss/50 bg-loss/20 text-loss',
+    label: TRAP_VERDICT_LABELS.TRAP_UNSELLABLE,
+    className:
+      'shinobi-seal-badge border-loss/65 bg-loss/20 text-loss ring-1 ring-inset ring-loss/35',
   },
   UNVERIFIED: {
     label: 'Unverified',
@@ -240,14 +254,14 @@ export function DiscoverySafetyBoard({
               {badge ? (
                 <span
                   data-testid={`safety-badge-${pool.mint}`}
-                  className={`shrink-0 whitespace-nowrap rounded border px-1.5 py-0.5 text-[10px] font-semibold ${badge.className}`}
+                  className={`shrink-0 whitespace-nowrap rounded-sm border px-1.5 py-0.5 font-display text-[10px] font-bold uppercase tracking-wider ${badge.className}`}
                 >
                   {badge.label}
                 </span>
               ) : (
                 <span className="inline-flex shrink-0 items-center gap-1 text-[10px] font-medium text-accent">
                   <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
-                  Scanning…
+                  Scouting…
                 </span>
               )}
             </div>
@@ -306,7 +320,7 @@ export function DiscoverySafetyBoard({
       aria-label={title}
       className="space-y-2"
     >
-      <h3 className={`flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider ${toneClass}`}>
+      <h3 className={`flex items-center gap-1.5 font-display text-xs font-bold uppercase tracking-wider ${toneClass}`}>
         {icon}
         {title}
         <span className="num rounded border border-border bg-bg px-1.5 py-0.5 text-[10px] font-semibold text-fg-subtle">
@@ -329,16 +343,16 @@ export function DiscoverySafetyBoard({
       className={`space-y-4 transition-opacity duration-200 ${dimmed ? 'opacity-60' : 'opacity-100'}`}
     >
       <p className="text-[11px] text-fg-subtle">
-        Each pool is checked with a live round-trip quote (buy, then sell back) at{' '}
+        Each pool is scouted with a live round-trip quote (buy, then sell back) at{' '}
         <strong className="text-fg">{sizeLabel}</strong>, plus mint/freeze authority
-        and LP drain flags. Open a token for the full Guard report.
+        and LP drain flags. Open a token for the full Myōboku audit scroll.
       </p>
 
       {scanning.length > 0 ? (
         <section data-testid="safety-group-scanning" aria-label="Scanning" className="space-y-2">
-          <h3 className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-accent">
+          <h3 className="flex items-center gap-1.5 font-display text-xs font-bold uppercase tracking-wider text-accent">
             <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-            Scanning {scanning.length} pool{scanning.length === 1 ? '' : 's'}…
+            Scouting {scanning.length} pool{scanning.length === 1 ? '' : 's'}…
           </h3>
           <ul className="space-y-1.5">{scanning.map(renderRow)}</ul>
         </section>
@@ -347,27 +361,27 @@ export function DiscoverySafetyBoard({
       <div className="grid gap-4 lg:grid-cols-2">
         {renderGroup(
           'safe',
-          'Safe to Trade',
+          'Clear Paths',
           <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />,
           groups.safe,
-          scanning.length > 0 ? 'Waiting for scans…' : `No pools pass the safety check at ${sizeLabel}.`,
+          scanning.length > 0 ? 'Waiting for scouts…' : `No pools pass the safety check at ${sizeLabel}.`,
           'text-gain',
         )}
         {renderGroup(
           'avoid',
-          'Avoid / Traps',
+          'Avoid / Ambush Traps',
           <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />,
           groups.avoid,
-          scanning.length > 0 ? 'Waiting for scans…' : 'No high-risk or trap pools detected.',
+          scanning.length > 0 ? 'Waiting for scouts…' : 'No high-danger or ambush trap pools detected.',
           'text-loss',
         )}
       </div>
 
       {groups.caution.length > 0 ? (
         <details data-testid="safety-group-caution" className="group/caution space-y-2">
-          <summary className="flex cursor-pointer list-none items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-warn">
+          <summary className="flex cursor-pointer list-none items-center gap-1.5 font-display text-xs font-bold uppercase tracking-wider text-warn">
             <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
-            Caution
+            Tread Lightly
             <span className="num rounded border border-border bg-bg px-1.5 py-0.5 text-[10px] font-semibold text-fg-subtle">
               {groups.caution.length}
             </span>

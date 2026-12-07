@@ -12,29 +12,76 @@ const TONE_VAR: Record<SpotlightTone, string> = {
   verdict: 'var(--verdict-rgb)',
 };
 
+function ScrollBracketSvg({
+  color,
+  tipColor,
+  className,
+}: {
+  color: string;
+  tipColor: string;
+  className: string;
+}) {
+  return (
+    <svg
+      viewBox="0 0 18 18"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      className={className}
+    >
+      {/* Torii / scroll-bracket outer L-frame */}
+      <path
+        d="M1.5 14.5V3.5C1.5 2.4 2.4 1.5 3.5 1.5H14.5"
+        stroke={color}
+        strokeWidth="1.5"
+        strokeLinecap="round"
+      />
+      {/* Inner stepped scroll-bracket accent */}
+      <path
+        d="M4.5 9.5V4.5H9.5"
+        stroke={tipColor}
+        strokeWidth="1"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      {/* Vermilion/gold tip finial */}
+      <circle cx="15.5" cy="1.5" r="1.1" fill={tipColor} />
+      <circle cx="1.5" cy="15.5" r="1.1" fill={tipColor} />
+    </svg>
+  );
+}
+
 export function HudCorners({
   tone = 'accent',
 }: {
   tone?: SpotlightTone;
 }) {
-  const color = `rgb(${TONE_VAR[tone]} / 0.55)`;
+  const color = `rgb(${TONE_VAR[tone]} / 0.58)`;
+  const tipColor =
+    tone === 'accent'
+      ? 'rgb(var(--hud-warn-rgb) / 0.72)'
+      : `rgb(${TONE_VAR[tone]} / 0.8)`;
+
   return (
     <span aria-hidden="true" className="pointer-events-none absolute inset-0 z-10">
-      <span
-        style={{ borderColor: color }}
-        className="absolute top-1.5 left-1.5 h-2.5 w-2.5 rounded-tl-[3px] border-t-[1.5px] border-l-[1.5px]"
+      <ScrollBracketSvg
+        color={color}
+        tipColor={tipColor}
+        className="absolute top-1.5 left-1.5 h-4 w-4"
       />
-      <span
-        style={{ borderColor: color }}
-        className="absolute top-1.5 right-1.5 h-2.5 w-2.5 rounded-tr-[3px] border-t-[1.5px] border-r-[1.5px]"
+      <ScrollBracketSvg
+        color={color}
+        tipColor={tipColor}
+        className="absolute top-1.5 right-1.5 h-4 w-4 -scale-x-100"
       />
-      <span
-        style={{ borderColor: color }}
-        className="absolute bottom-1.5 left-1.5 h-2.5 w-2.5 rounded-bl-[3px] border-b-[1.5px] border-l-[1.5px]"
+      <ScrollBracketSvg
+        color={color}
+        tipColor={tipColor}
+        className="absolute bottom-1.5 left-1.5 h-4 w-4 -scale-y-100"
       />
-      <span
-        style={{ borderColor: color }}
-        className="absolute right-1.5 bottom-1.5 h-2.5 w-2.5 rounded-br-[3px] border-r-[1.5px] border-b-[1.5px]"
+      <ScrollBracketSvg
+        color={color}
+        tipColor={tipColor}
+        className="absolute right-1.5 bottom-1.5 h-4 w-4 -scale-x-100 -scale-y-100"
       />
     </span>
   );

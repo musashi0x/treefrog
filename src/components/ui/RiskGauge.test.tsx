@@ -18,6 +18,7 @@ describe('RiskGauge', () => {
 
     expect(screen.getByTestId('hud-risk-gauge-score').textContent).toBe('28');
     expect(screen.getByText('RT 3.4%')).toBeTruthy();
+    expect(screen.getByTestId('hud-risk-gauge-verdict').textContent).toBe('Clear Path');
 
     fireEvent.click(screen.getByTestId('hud-risk-gauge-trigger'));
     expect(onInspect).toHaveBeenCalledTimes(1);
@@ -36,6 +37,7 @@ describe('RiskGauge', () => {
 
     expect(screen.getByTestId('hud-risk-gauge-score').textContent).toBe('100');
     expect(screen.getByText('RT 100.0%')).toBeTruthy();
+    expect(screen.getByTestId('hud-risk-gauge-verdict').textContent).toBe('Ambush Trap');
     expect(screen.queryByTestId('hud-risk-gauge-trigger')).toBeNull();
   });
 });

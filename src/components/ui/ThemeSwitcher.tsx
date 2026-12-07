@@ -1,14 +1,14 @@
 'use client';
 
 import { motion, useReducedMotion } from 'motion/react';
-import { Radar, Sparkles, Sun } from 'lucide-react';
+import { Flame, Moon, ScrollText } from 'lucide-react';
 import { useTheme } from '@/components/ThemeProvider';
 import { THEMES, type ThemeId } from '@/lib/theme';
 
-const THEME_ICONS: Record<ThemeId, typeof Sparkles> = {
-  canopy: Sparkles,
-  sonar: Radar,
-  daylight: Sun,
+const THEME_ICONS: Record<ThemeId, typeof Flame> = {
+  myoboku: Flame,
+  sage: Moon,
+  scroll: ScrollText,
 };
 
 export function ThemeSwitcher({ className = '' }: { className?: string }) {

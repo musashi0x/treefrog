@@ -1,4 +1,4 @@
-export type ThemeId = 'canopy' | 'sonar' | 'daylight';
+export type ThemeId = 'myoboku' | 'sage' | 'scroll';
 
 export interface ThemeMeta {
   id: ThemeId;
@@ -9,42 +9,50 @@ export interface ThemeMeta {
 }
 
 export const THEME_STORAGE_KEY = 'treefrog-theme';
-export const DEFAULT_THEME: ThemeId = 'canopy';
+export const DEFAULT_THEME: ThemeId = 'myoboku';
 
 export const THEMES: readonly ThemeMeta[] = [
   {
-    id: 'canopy',
-    label: 'Bioluminescent Canopy',
-    shortLabel: 'Canopy',
+    id: 'myoboku',
+    label: 'Myōboku Ink',
+    shortLabel: 'Ink',
     isDark: true,
-    swatchHex: '#65e858',
+    swatchHex: '#e6522c',
   },
   {
-    id: 'sonar',
-    label: 'Midnight Sonar',
-    shortLabel: 'Sonar',
+    id: 'sage',
+    label: 'Sage Night',
+    shortLabel: 'Sage',
     isDark: true,
-    swatchHex: '#38bdf8',
+    swatchHex: '#f97316',
   },
   {
-    id: 'daylight',
-    label: 'Daylight Lab',
-    shortLabel: 'Daylight',
+    id: 'scroll',
+    label: 'Washi Scroll',
+    shortLabel: 'Scroll',
     isDark: false,
-    swatchHex: '#16a34a',
+    swatchHex: '#c93b1d',
   },
 ] as const;
 
 export function isValidTheme(value: unknown): value is ThemeId {
-  return value === 'canopy' || value === 'sonar' || value === 'daylight';
+  return value === 'myoboku' || value === 'sage' || value === 'scroll';
+}
+
+export function resolveTheme(value: unknown): ThemeId {
+  if (isValidTheme(value)) return value;
+  if (value === 'daylight') return 'scroll';
+  if (value === 'canopy' || value === 'sonar') return 'myoboku';
+  return DEFAULT_THEME;
 }
 
 export function isDarkTheme(theme: ThemeId): boolean {
-  return theme !== 'daylight';
+  return theme !== 'scroll';
 }
 
 /**
  * Inline pre-hydration boot script to apply persisted theme before first paint,
- * avoiding any flash of default colors on reload.
+ * migrating legacy theme keys ('daylight' -> 'scroll', 'canopy'/'sonar' -> 'myoboku')
+ * to avoid any flash of default colors on reload.
  */
-export const THEME_INIT_SCRIPT = `(function(){try{var k='${THEME_STORAGE_KEY}';var t=localStorage.getItem(k);var v=(t==='canopy'||t==='sonar'||t==='daylight')?t:'${DEFAULT_THEME}';var d=document.documentElement;d.dataset.theme=v;if(v==='daylight'){d.classList.remove('dark');}else{d.classList.add('dark');}}catch(e){}})();`;
+export const THEME_INIT_SCRIPT = `(function(){try{var k='${THEME_STORAGE_KEY}';var t=localStorage.getItem(k);var v=(t==='myoboku'||t==='sage'||t==='scroll')?t:(t==='daylight'?'scroll':(t==='canopy'||t==='sonar'?'myoboku':'${DEFAULT_THEME}'));if(t&&t!==v){localStorage.setItem(k,v);}var d=document.documentElement;d.dataset.theme=v;if(v==='scroll'){d.classList.remove('dark');}else{d.classList.add('dark');}}catch(e){}})();`;

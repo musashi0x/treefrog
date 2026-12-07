@@ -52,7 +52,7 @@ describe('applyDumpPressureEscalation', () => {
       dumpPressure: dp(scenario('top1', 55)),
     });
     expect(r.verdict).toBe('HIGH_RISK');
-    expect(r.label).toBe('High Risk');
+    expect(r.label).toBe('High Danger');
   });
 
   it('HIGH_RISK is the ceiling but the reason is still appended', () => {

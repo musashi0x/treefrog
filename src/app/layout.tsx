@@ -1,16 +1,16 @@
 import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
-import { Inter, JetBrains_Mono, Space_Grotesk } from 'next/font/google';
+import { Inter, JetBrains_Mono, Shippori_Mincho } from 'next/font/google';
 import { AppProviders } from '@/components/AppProviders';
 import { WalletProviders } from '@/components/WalletProviders';
 import { DEFAULT_APP_URL } from '@/lib/env';
 import { DEFAULT_THEME, THEME_INIT_SCRIPT } from '@/lib/theme';
 import './globals.css';
 
-const spaceGrotesk = Space_Grotesk({
+const shipporiMincho = Shippori_Mincho({
   subsets: ['latin'],
-  weight: ['500', '600', '700'],
-  variable: '--font-space-grotesk',
+  weight: ['500', '600', '700', '800'],
+  variable: '--font-shippori-mincho',
   display: 'swap',
 });
 
@@ -38,14 +38,14 @@ function resolveMetadataBase(): URL {
   return new URL(DEFAULT_APP_URL);
 }
 
-const APP_TITLE = 'Treefrog Guard — Pre-Trade Liquidity & Max Safe Buy Guard for Solana';
+const APP_TITLE = 'Treefrog Guard — Shinobi Pre-Trade Liquidity & Max Safe Buy Guard for Solana';
 const APP_DESCRIPTION =
-  'Check before you ape. Simulate chained Buy → Sell round-trip cost, calculate Max Safe Buy, stress-test LP drains, and execute Safe-Sized Buys non-custodially on Solana.';
+  'Read the liquidity scroll before you strike. Simulate chained Buy → Sell round-trip cost, calculate Max Safe Buy, stress-test LP drains, and execute Safe-Sized Buys non-custodially on Solana.';
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: '(prefers-color-scheme: dark)', color: '#040806' },
-    { media: '(prefers-color-scheme: light)', color: '#f3f7f4' },
+    { media: '(prefers-color-scheme: dark)', color: '#0b0a0c' },
+    { media: '(prefers-color-scheme: light)', color: '#f5efe2' },
   ],
   colorScheme: 'dark light',
 };
@@ -99,7 +99,7 @@ export default function RootLayout({
       lang="en"
       data-theme={DEFAULT_THEME}
       suppressHydrationWarning
-      className={`dark ${spaceGrotesk.variable} ${inter.variable} ${jetbrainsMono.variable}`}
+      className={`dark ${shipporiMincho.variable} ${inter.variable} ${jetbrainsMono.variable}`}
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />

@@ -8,7 +8,7 @@ import {
 import { TreefrogLogo } from './TreefrogLogo';
 
 describe('LoadingStates', () => {
-  it('renders GuardScanLoader with 4 scan stages, mint badge, buy size, and aria-busy', () => {
+  it('renders GuardScanLoader with 4 shinobi audit stages, mint badge, buy size, and aria-busy', () => {
     render(
       <GuardScanLoader
         mint="EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
@@ -19,13 +19,13 @@ describe('LoadingStates', () => {
     const root = screen.getByTestId('guard-report-loading');
     expect(root.getAttribute('aria-busy')).toBe('true');
     expect(screen.getByTestId('guard-scan-banner')).toBeTruthy();
-    expect(screen.getByText('Running Pre-Trade Guard Scan')).toBeTruthy();
+    expect(screen.getByText('Summoning Pre-Trade Audit')).toBeTruthy();
     expect(screen.getByText('EPjF…Dt1v')).toBeTruthy();
     expect(screen.getByText('$1,000')).toBeTruthy();
     expect(screen.getByText('Token & Pool')).toBeTruthy();
     expect(screen.getByText('Buy → Sell Quote')).toBeTruthy();
     expect(screen.getByText('Max Safe Buy')).toBeTruthy();
-    expect(screen.getByText('LP Drain Radar')).toBeTruthy();
+    expect(screen.getByText('LP Drain Check')).toBeTruthy();
   });
 
   it('toggles ScanningProgressBar visibility based on active prop', () => {
@@ -47,20 +47,23 @@ describe('LoadingStates', () => {
     expect(grid.children.length).toBe(6);
   });
 
-  it('applies animation classes for TreefrogLogo idle, scan, and mascot modes', () => {
+  it('applies animation classes and variants for TreefrogLogo idle, scan, and mascot modes', () => {
     const { container, rerender } = render(<TreefrogLogo animate="idle" />);
     const svg = container.querySelector('svg');
     expect(svg?.getAttribute('data-animation-mode')).toBe('idle');
+    expect(svg?.getAttribute('data-variant')).toBe('gamakichi');
     expect(container.querySelector('.treefrog-eye-blink')).toBeTruthy();
     expect(container.querySelector('.treefrog-body-hover-hop')).toBeTruthy();
 
-    rerender(<TreefrogLogo animate="scan" />);
+    rerender(<TreefrogLogo animate="scan" variant="gamakichi" />);
     expect(container.querySelector('.treefrog-body-hop')).toBeTruthy();
     expect(container.querySelector('.treefrog-pupil-scan')).toBeTruthy();
     expect(container.querySelector('.treefrog-arc-wave')).toBeTruthy();
     expect(container.querySelector('.treefrog-shadow-pulse')).toBeTruthy();
 
-    rerender(<TreefrogLogo animate="mascot" />);
+    rerender(<TreefrogLogo animate="mascot" variant="gamabunta" />);
+    const bossSvg = container.querySelector('svg');
+    expect(bossSvg?.getAttribute('data-variant')).toBe('gamabunta');
     expect(container.querySelector('.treefrog-body-float')).toBeTruthy();
     expect(container.querySelector('.treefrog-arc-wave')).toBeTruthy();
   });

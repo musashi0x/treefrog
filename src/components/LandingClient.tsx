@@ -75,9 +75,9 @@ function verdictToTone(verdict: TrapVerdict): SeverityTone {
 }
 
 const TONE_BADGE_CLASSES: Record<SeverityTone, string> = {
-  loss: 'border-loss/35 bg-loss/12 text-loss',
-  warn: 'border-warn/35 bg-warn/12 text-warn',
-  gain: 'border-gain/35 bg-gain/12 text-gain',
+  loss: 'shinobi-seal-badge border-loss/55 bg-loss/14 text-loss ring-1 ring-inset ring-loss/30',
+  warn: 'shinobi-seal-badge border-warn/55 bg-warn/14 text-warn ring-1 ring-inset ring-warn/30',
+  gain: 'shinobi-seal-badge border-gain/55 bg-gain/14 text-gain ring-1 ring-inset ring-gain/30',
 };
 
 const TONE_DOT_CLASSES: Record<SeverityTone, string> = {
@@ -263,7 +263,7 @@ export function LandingClient() {
               />
             </div>
             <div className="flex min-w-0 flex-col">
-              <span className="truncate font-display text-base font-bold tracking-tight text-fg transition group-hover:text-accent sm:text-lg">
+              <span className="truncate font-display text-base font-bold tracking-normal text-fg transition group-hover:text-accent sm:text-lg">
                 {BRAND_NAME}
               </span>
               <span className="hidden truncate text-[10px] font-medium text-fg-subtle sm:inline">
@@ -340,7 +340,7 @@ export function LandingClient() {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="inline-flex items-center gap-2 rounded-full border border-accent/40 bg-accent/12 px-3 py-1 text-[11px] font-semibold text-accent shadow-[0_0_20px_-6px_rgb(var(--hud-accent-rgb)/0.5)]">
                     <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Check Before You Ape · Pre-Trade Liquidity Guard</span>
+                    <span>Scout Before You Leap · Myōboku Pre-Trade Scroll</span>
                   </div>
 
                   <span className="hidden items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-fg-subtle sm:inline-flex">
@@ -348,11 +348,11 @@ export function LandingClient() {
                       aria-hidden="true"
                       className={`h-1.5 w-1.5 rounded-full bg-gain ${isInstantMotion ? '' : 'animate-pulse'}`}
                     />
-                    TELEMETRY READY
+                    SEAL READY
                   </span>
                 </div>
 
-                <h1 className="font-display text-3xl font-bold tracking-[-0.03em] text-fg sm:text-4xl lg:text-[2.85rem] lg:leading-[1.05]">
+                <h1 className="font-display text-3xl font-bold leading-[1.14] tracking-[-0.01em] text-fg sm:text-4xl lg:text-[2.75rem] lg:leading-[1.1]">
                   Know your{' '}
                   <span className="hud-gradient-text">
                     {GUARD_TERMS.MAX_SAFE_BUY}
@@ -361,12 +361,12 @@ export function LandingClient() {
                   <span className="hud-gradient-text">
                     {GUARD_TERMS.ROUND_TRIP_COST}
                   </span>{' '}
-                  before you buy.
+                  before you leap.
                 </h1>
 
                 <p className="max-w-2xl text-sm leading-relaxed text-fg-muted sm:text-[15px]">
                   Paste any Solana token mint and target buy size. {BRAND_NAME}{' '}
-                  runs chained{' '}
+                  scouts chained{' '}
                   <strong className="font-semibold text-fg">
                     Buy → Immediate Sell
                   </strong>{' '}
@@ -412,12 +412,12 @@ export function LandingClient() {
                           className="h-4 w-4 animate-spin"
                           aria-hidden="true"
                         />
-                        <span>Checking...</span>
+                        <span>Summoning Audit...</span>
                       </>
                     ) : (
                       <>
                         <span className="whitespace-nowrap">
-                          Check {formatUsd(effectiveBuyUsd)} Buy
+                          Summon {formatUsd(effectiveBuyUsd)} Audit
                         </span>
                         <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
                       </>
@@ -532,7 +532,7 @@ export function LandingClient() {
                     Chained {GUARD_TERMS.ROUND_TRIP_COST}
                   </p>
                   <p className="mt-0.5 text-[11px] leading-snug text-fg-muted">
-                    Buy → Sell quotes expose transfer taxes &amp; honeypots.
+                    Buy → Sell quotes expose transfer taxes &amp; ambush traps.
                   </p>
                 </div>
               </div>
@@ -543,7 +543,7 @@ export function LandingClient() {
                     {GUARD_TERMS.LP_DRAIN_STRESS_TEST}
                   </p>
                   <p className="mt-0.5 text-[11px] leading-snug text-fg-muted">
-                    Simulate 25%–75% LP pulls + CoinGecko Drain Radar.
+                    Simulate 25%–75% LP pulls + CoinGecko Drain Scroll.
                   </p>
                 </div>
               </div>
@@ -551,7 +551,7 @@ export function LandingClient() {
                 <Split className="mt-0.5 h-4 w-4 shrink-0 text-gain" aria-hidden="true" />
                 <div className="min-w-0 text-xs">
                   <p className="font-semibold text-fg">
-                    Safe Buy &amp; Smart Split Entry
+                    Safe Entry &amp; Smart Split
                   </p>
                   <p className="mt-0.5 text-[11px] leading-snug text-fg-muted">
                     Cap at {GUARD_TERMS.MAX_SAFE_BUY} or split into 4x / 10x tranches.
@@ -572,11 +572,11 @@ export function LandingClient() {
             <div className="flex items-center gap-2">
               <FlaskConical className="h-4 w-4 text-accent" aria-hidden="true" />
               <h2 className="font-display text-sm font-bold uppercase tracking-wider text-fg">
-                One-Click Pre-Trade Demo Scenarios
+                One-Click Shinobi Trial Scrolls
               </h2>
             </div>
             <span className="text-xs text-fg-subtle">
-              Deterministic fallback if live keys are absent
+              Deterministic scroll data if live keys are absent
             </span>
           </div>
 
@@ -609,7 +609,7 @@ export function LandingClient() {
                   <div className="relative z-10 min-w-0 space-y-2.5">
                     <div className="flex min-w-0 flex-wrap items-center justify-between gap-1.5">
                       <span
-                        className={`inline-flex max-w-full items-center gap-1.5 whitespace-nowrap rounded-md border px-2 py-0.5 text-[10px] font-semibold ${TONE_BADGE_CLASSES[tone]}`}
+                        className={`inline-flex max-w-full items-center gap-1.5 whitespace-nowrap rounded-sm border px-2 py-0.5 font-display text-[10px] font-bold uppercase tracking-wider ${TONE_BADGE_CLASSES[tone]}`}
                       >
                         <span
                           aria-hidden="true"
@@ -637,7 +637,7 @@ export function LandingClient() {
                   </div>
 
                   <div className="relative z-10 mt-3 flex items-center justify-between border-t border-border/70 pt-2.5 text-[11px] font-semibold text-accent">
-                    <span>Run Guard Check</span>
+                    <span>Summon Audit</span>
                     <ArrowRight
                       className="h-3.5 w-3.5 shrink-0 transition-transform group-hover:translate-x-1"
                       aria-hidden="true"
@@ -668,11 +668,11 @@ export function LandingClient() {
             <div className="flex flex-wrap items-center gap-2">
               <Sparkles className="h-4 w-4 text-accent" aria-hidden="true" />
               <h2 className="font-display text-sm font-bold uppercase tracking-wider text-fg">
-                Live Solana Pools
+                Scouted Solana Pools
               </h2>
               <span className="rounded border border-border bg-bg px-2 py-0.5 text-[10px] font-medium text-fg-subtle">
                 {discoveryDataSource === 'demo_fallback'
-                  ? 'Demo Feed'
+                  ? 'Demo Scroll'
                   : 'CoinGecko Onchain'}
               </span>
               {isLoadingDiscovery && safeDiscoveredPools.length > 0 ? (
@@ -772,7 +772,7 @@ export function LandingClient() {
             ) : safeDiscoveredPools.length === 0 ? (
               <p className="rounded-lg border border-border bg-bg px-4 py-6 text-center text-xs text-fg-muted">
                 No live Solana pools returned right now. Paste any mint above or
-                try a curated demo scenario.
+                unroll a trial scroll.
               </p>
             ) : (
               <DiscoverySafetyBoard

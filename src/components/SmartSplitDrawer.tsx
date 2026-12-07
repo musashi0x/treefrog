@@ -380,13 +380,13 @@ export function SmartSplitDrawer({
               />
             </div>
             <span
-              className={`num shrink-0 rounded border px-2 py-0.5 font-mono text-[11px] font-semibold ${
+              className={`shinobi-seal-badge shrink-0 rounded-sm border px-2 py-0.5 font-display text-[10px] font-bold uppercase tracking-wider ring-1 ring-inset ${
                 report.verdict === 'TRAP_UNSELLABLE' ||
                 report.verdict === 'HIGH_RISK'
-                  ? 'border-loss/45 bg-loss/12 text-loss'
+                  ? 'border-loss/55 bg-loss/14 text-loss ring-loss/30'
                   : report.verdict === 'CAUTION'
-                    ? 'border-warn/45 bg-warn/12 text-warn'
-                    : 'border-gain/45 bg-gain/12 text-gain'
+                    ? 'border-warn/55 bg-warn/14 text-warn ring-warn/30'
+                    : 'border-gain/55 bg-gain/14 text-gain ring-gain/30'
               }`}
             >
               {TRAP_VERDICT_LABELS[report.verdict]}

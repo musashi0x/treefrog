@@ -7,110 +7,122 @@
 }
 
 @theme {
-  --color-bg: #040806;
-  --color-surface: #09110d;
-  --color-surface-2: #101c16;
-  --color-border: #1b2e23;
-  --color-fg: #eef6f0;
-  --color-fg-muted: #93ad9d;
-  --color-fg-subtle: #60796a;
-  --color-accent: #65e858;
-  --color-accent-fg: #031408;
-  --color-gain: #2dd4bf;
-  --color-warn: #f59e0b;
+  --color-bg: #0b0a0c;
+  --color-surface: #131115;
+  --color-surface-2: #1c181e;
+  --color-border: #2e2629;
+  --color-fg: #f6f1e9;
+  --color-fg-muted: #b5a99c;
+  --color-fg-subtle: #7e7268;
+  --color-accent: #e6522c;
+  --color-accent-fg: #fff9f5;
+  --color-gain: #34d399;
+  --color-warn: #eab308;
   --color-loss: #f43f5e;
-  --font-display: var(--font-space-grotesk), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-shippori-mincho), var(--font-inter), Georgia, serif;
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, sans-serif;
   --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   --radius-panel: 0.75rem;
 }
 
 :root,
-[data-theme='canopy'] {
+[data-theme='myoboku'] {
   color-scheme: dark;
   --topbar-h: 7.5rem;
-  --color-bg: #040806;
-  --color-surface: #09110d;
-  --color-surface-2: #101c16;
-  --color-border: #1b2e23;
-  --color-fg: #eef6f0;
-  --color-fg-muted: #93ad9d;
-  --color-fg-subtle: #60796a;
-  --color-accent: #65e858;
-  --color-accent-fg: #031408;
-  --color-gain: #2dd4bf;
-  --color-warn: #f59e0b;
-  --color-loss: #f43f5e;
-  --hud-accent-rgb: 101 232 88;
-  --hud-gain-rgb: 45 212 191;
-  --hud-warn-rgb: 245 158 11;
-  --hud-loss-rgb: 244 63 94;
-  --hud-specular: rgb(238 246 240 / 0.08);
-  --hud-shadow: rgb(0 0 0 / 0.86);
-  --hud-grid: rgb(27 46 35 / 0.28);
-  --hud-dot: rgb(147 173 157 / 0.16);
-  --hud-backdrop: rgb(3 7 5 / 0.78);
-  --hud-panel-bg: color-mix(in srgb, var(--color-surface) 90%, transparent);
-  --hud-glow-alpha: 0.12;
-  --hud-ambient-alpha: 0.095;
-  --verdict-rgb: var(--hud-accent-rgb);
-}
-
-[data-theme='sonar'] {
-  color-scheme: dark;
-  --color-bg: #040711;
-  --color-surface: #080f1f;
-  --color-surface-2: #0f1a33;
-  --color-border: #1a2b4c;
-  --color-fg: #eaf2ff;
-  --color-fg-muted: #93a7cb;
-  --color-fg-subtle: #5f759c;
-  --color-accent: #38bdf8;
-  --color-accent-fg: #031320;
+  --color-bg: #0b0a0c;
+  --color-surface: #131115;
+  --color-surface-2: #1c181e;
+  --color-border: #2e2629;
+  --color-fg: #f6f1e9;
+  --color-fg-muted: #b5a99c;
+  --color-fg-subtle: #7e7268;
+  --color-accent: #e6522c;
+  --color-accent-fg: #fff9f5;
   --color-gain: #34d399;
-  --color-warn: #fbbf24;
-  --color-loss: #fb7185;
-  --hud-accent-rgb: 56 189 248;
+  --color-warn: #eab308;
+  --color-loss: #f43f5e;
+  --hud-accent-rgb: 230 82 44;
   --hud-gain-rgb: 52 211 153;
-  --hud-warn-rgb: 251 191 36;
-  --hud-loss-rgb: 251 113 133;
-  --hud-specular: rgb(234 242 255 / 0.09);
-  --hud-shadow: rgb(1 4 12 / 0.88);
-  --hud-grid: rgb(26 43 76 / 0.34);
-  --hud-dot: rgb(147 167 203 / 0.17);
-  --hud-backdrop: rgb(2 5 14 / 0.8);
+  --hud-warn-rgb: 234 179 8;
+  --hud-loss-rgb: 244 63 94;
+  --hud-gold-rgb: 234 179 8;
+  --hud-specular: rgb(246 241 233 / 0.08);
+  --hud-shadow: rgb(4 2 5 / 0.88);
+  --hud-grid: rgb(46 38 41 / 0.34);
+  --hud-dot: rgb(181 169 156 / 0.16);
+  --hud-backdrop: rgb(11 10 12 / 0.8);
   --hud-panel-bg: color-mix(in srgb, var(--color-surface) 90%, transparent);
   --hud-glow-alpha: 0.13;
   --hud-ambient-alpha: 0.1;
+  --shinobi-lattice-bg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='52' viewBox='0 0 60 52'%3E%3Cg fill='none' stroke='%23b5a99c' stroke-opacity='0.075' stroke-width='0.75'%3E%3Cpath d='M0 26h60M0 0h60M0 52h60M0 0l30 52M30 0l30 52M30 0L0 52M60 0L30 52M15 26L30 0l15 26-15 26zM0 26L15 0l15 26-15 26zM30 26L45 0l15 26-15 26z'/%3E%3C/g%3E%3C/svg%3E");
+  --shinobi-grain-opacity: 0.036;
+  --shinobi-grain-blend: overlay;
   --verdict-rgb: var(--hud-accent-rgb);
 }
 
-[data-theme='daylight'] {
+[data-theme='sage'] {
+  color-scheme: dark;
+  --color-bg: #0b0e1c;
+  --color-surface: #11162a;
+  --color-surface-2: #1a213b;
+  --color-border: #293356;
+  --color-fg: #eef2ff;
+  --color-fg-muted: #9ca8c9;
+  --color-fg-subtle: #6a7699;
+  --color-accent: #f97316;
+  --color-accent-fg: #140902;
+  --color-gain: #34d399;
+  --color-warn: #fbbf24;
+  --color-loss: #fb7185;
+  --hud-accent-rgb: 249 115 22;
+  --hud-gain-rgb: 52 211 153;
+  --hud-warn-rgb: 251 191 36;
+  --hud-loss-rgb: 251 113 133;
+  --hud-gold-rgb: 251 191 36;
+  --hud-specular: rgb(238 242 255 / 0.09);
+  --hud-shadow: rgb(4 7 18 / 0.88);
+  --hud-grid: rgb(41 51 86 / 0.36);
+  --hud-dot: rgb(156 168 201 / 0.17);
+  --hud-backdrop: rgb(7 10 22 / 0.82);
+  --hud-panel-bg: color-mix(in srgb, var(--color-surface) 90%, transparent);
+  --hud-glow-alpha: 0.13;
+  --hud-ambient-alpha: 0.1;
+  --shinobi-lattice-bg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='52' viewBox='0 0 60 52'%3E%3Cg fill='none' stroke='%239ca8c9' stroke-opacity='0.08' stroke-width='0.75'%3E%3Cpath d='M0 26h60M0 0h60M0 52h60M0 0l30 52M30 0l30 52M30 0L0 52M60 0L30 52M15 26L30 0l15 26-15 26zM0 26L15 0l15 26-15 26zM30 26L45 0l15 26-15 26z'/%3E%3C/g%3E%3C/svg%3E");
+  --shinobi-grain-opacity: 0.034;
+  --shinobi-grain-blend: overlay;
+  --verdict-rgb: var(--hud-accent-rgb);
+}
+
+[data-theme='scroll'] {
   color-scheme: light;
-  --color-bg: #f3f7f4;
-  --color-surface: #ffffff;
-  --color-surface-2: #e7efe9;
-  --color-border: #cddbd1;
-  --color-fg: #0c1b12;
-  --color-fg-muted: #3e5949;
-  --color-fg-subtle: #64806e;
-  --color-accent: #16a34a;
-  --color-accent-fg: #ffffff;
-  --color-gain: #0d9488;
-  --color-warn: #d97706;
-  --color-loss: #e11d48;
-  --hud-accent-rgb: 22 163 74;
-  --hud-gain-rgb: 13 148 136;
-  --hud-warn-rgb: 217 119 6;
-  --hud-loss-rgb: 225 29 72;
-  --hud-specular: rgb(255 255 255 / 0.9);
-  --hud-shadow: rgb(12 27 18 / 0.12);
-  --hud-grid: rgb(205 219 209 / 0.45);
-  --hud-dot: rgb(100 128 110 / 0.18);
-  --hud-backdrop: rgb(12 27 18 / 0.42);
+  --color-bg: #f5efe2;
+  --color-surface: #fcf8f0;
+  --color-surface-2: #ebe2d0;
+  --color-border: #d4c6ae;
+  --color-fg: #1b1613;
+  --color-fg-muted: #574a3f;
+  --color-fg-subtle: #827364;
+  --color-accent: #c93b1d;
+  --color-accent-fg: #fffaf5;
+  --color-gain: #0f766e;
+  --color-warn: #b45309;
+  --color-loss: #be123c;
+  --hud-accent-rgb: 201 59 29;
+  --hud-gain-rgb: 15 118 110;
+  --hud-warn-rgb: 180 83 9;
+  --hud-loss-rgb: 190 18 60;
+  --hud-gold-rgb: 180 83 9;
+  --hud-specular: rgb(255 252 246 / 0.88);
+  --hud-shadow: rgb(27 22 19 / 0.13);
+  --hud-grid: rgb(212 198 174 / 0.5);
+  --hud-dot: rgb(130 115 100 / 0.22);
+  --hud-backdrop: rgb(27 22 19 / 0.42);
   --hud-panel-bg: color-mix(in srgb, var(--color-surface) 94%, transparent);
   --hud-glow-alpha: 0.085;
   --hud-ambient-alpha: 0.075;
+  --shinobi-lattice-bg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='52' viewBox='0 0 60 52'%3E%3Cg fill='none' stroke='%23574a3f' stroke-opacity='0.075' stroke-width='0.75'%3E%3Cpath d='M0 26h60M0 0h60M0 52h60M0 0l30 52M30 0l30 52M30 0L0 52M60 0L30 52M15 26L30 0l15 26-15 26zM0 26L15 0l15 26-15 26zM30 26L45 0l15 26-15 26z'/%3E%3C/g%3E%3C/svg%3E");
+  --shinobi-grain-opacity: 0.048;
+  --shinobi-grain-blend: multiply;
   --verdict-rgb: var(--hud-accent-rgb);
 }
 
@@ -202,18 +214,17 @@ input[type='number'].num {
   background-image:
     radial-gradient(
       ellipse 85% 48% at 50% -12%,
-      rgb(var(--hud-accent-rgb) / calc(var(--hud-ambient-alpha) * 1.35)),
+      rgb(var(--hud-accent-rgb) / calc(var(--hud-ambient-alpha) * 1.45)),
       transparent 70%
     ),
     radial-gradient(
       ellipse 58% 36% at 92% 0%,
-      rgb(var(--hud-gain-rgb) / 0.09),
+      rgb(var(--hud-gold-rgb) / 0.1),
       transparent 72%
     ),
-    linear-gradient(to right, var(--hud-grid) 1px, transparent 1px),
-    linear-gradient(to bottom, var(--hud-grid) 1px, transparent 1px);
-  background-size: 100% 100%, 100% 100%, 44px 44px, 44px 44px;
-  background-position: top center, top right, center top, center top;
+    var(--shinobi-lattice-bg);
+  background-size: 100% 100%, 100% 100%, 60px 52px;
+  background-position: top center, top right, center top;
 }
 
 .hud-verdict-bg {
@@ -226,13 +237,12 @@ input[type='number'].num {
     ),
     radial-gradient(
       ellipse 56% 36% at 88% 0%,
-      rgb(var(--hud-accent-rgb) / 0.08),
+      rgb(var(--hud-gold-rgb) / 0.09),
       transparent 72%
     ),
-    linear-gradient(to right, var(--hud-grid) 1px, transparent 1px),
-    linear-gradient(to bottom, var(--hud-grid) 1px, transparent 1px);
-  background-size: 100% 100%, 100% 100%, 44px 44px, 44px 44px;
-  background-position: top center, top right, center top, center top;
+    var(--shinobi-lattice-bg);
+  background-size: 100% 100%, 100% 100%, 60px 52px;
+  background-position: top center, top right, center top;
   transition: background-image 320ms ease;
 }
 
@@ -290,7 +300,7 @@ input[type='number'].num {
   border-radius: 9999px;
   background: radial-gradient(
     circle at center,
-    rgb(var(--hud-orb-secondary, var(--hud-gain-rgb)) / 0.12) 0%,
+    rgb(var(--hud-orb-secondary, var(--hud-gold-rgb)) / 0.13) 0%,
     transparent 68%
   );
   filter: blur(52px);
@@ -300,9 +310,9 @@ input[type='number'].num {
 .hud-noise-overlay {
   position: absolute;
   inset: 0;
-  opacity: 0.032;
-  mix-blend-mode: overlay;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  opacity: var(--shinobi-grain-opacity, 0.036);
+  mix-blend-mode: var(--shinobi-grain-blend, overlay);
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 
 /* Traveling luminous border beam */
@@ -329,7 +339,7 @@ input[type='number'].num {
     transparent 0%,
     transparent 70%,
     rgb(var(--beam-rgb, var(--hud-accent-rgb)) / 0.85) 84%,
-    rgb(var(--hud-gain-rgb) / 0.92) 92%,
+    rgb(var(--hud-gold-rgb) / 0.92) 92%,
     transparent 100%
   );
   -webkit-mask:
@@ -386,8 +396,8 @@ input[type='number'].num {
   background-image: linear-gradient(
     110deg,
     var(--color-accent) 0%,
-    var(--color-gain) 45%,
-    color-mix(in srgb, var(--color-accent) 65%, white) 75%,
+    var(--color-warn) 46%,
+    color-mix(in srgb, var(--color-accent) 68%, var(--color-fg)) 78%,
     var(--color-accent) 100%
   );
   background-size: 200% auto;
@@ -404,11 +414,11 @@ input[type='number'].num {
   background-image: linear-gradient(
     135deg,
     var(--color-accent) 0%,
-    color-mix(in srgb, var(--color-accent) 72%, var(--color-gain)) 100%
+    color-mix(in srgb, var(--color-accent) 76%, var(--color-warn)) 100%
   );
   box-shadow:
-    inset 0 1px 0 0 rgb(255 255 255 / 0.36),
-    0 0 26px -6px rgb(var(--hud-accent-rgb) / 0.58);
+    inset 0 1px 0 0 rgb(255 249 245 / 0.34),
+    0 0 26px -6px rgb(var(--hud-accent-rgb) / 0.56);
 }
 
 .hud-cta-btn::after {
@@ -543,6 +553,39 @@ input[type='number'].num {
     inset 0 1px 0 0 rgb(var(--hud-accent-rgb) / 0.24),
     0 16px 34px -20px var(--hud-shadow),
     0 0 0 1px rgb(var(--hud-accent-rgb) / 0.16);
+}
+
+/* Crisp Japanese hanko-seal verdict badge (double-framed stamp geometry) */
+.shinobi-seal-badge {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.25rem 0.625rem;
+  border-radius: 0.375rem;
+  border: 1.5px solid currentColor;
+  background-color: color-mix(in srgb, currentColor 11%, transparent);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.06em;
+  box-shadow:
+    inset 0 0 0 2px var(--color-surface),
+    inset 0 0 0 3px color-mix(in srgb, currentColor 42%, transparent);
+}
+
+.shinobi-seal-badge[data-verdict='SAFE'] {
+  color: var(--color-gain);
+  background-color: rgb(var(--hud-gain-rgb) / 0.12);
+}
+
+.shinobi-seal-badge[data-verdict='CAUTION'] {
+  color: var(--color-warn);
+  background-color: rgb(var(--hud-warn-rgb) / 0.12);
+}
+
+.shinobi-seal-badge[data-verdict='HIGH_RISK'],
+.shinobi-seal-badge[data-verdict='TRAP_UNSELLABLE'] {
+  color: var(--color-loss);
+  background-color: rgb(var(--hud-loss-rgb) / 0.12);
 }
 
 /* Smooth shimmer skeleton loader */

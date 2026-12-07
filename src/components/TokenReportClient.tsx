@@ -155,25 +155,29 @@ function getVerdictBannerStyle(verdict: TrapVerdict): {
     case 'SAFE':
       return {
         border: 'border-gain/40 bg-gain/8',
-        badge: 'border-gain/50 bg-gain/15 text-gain',
+        badge:
+          'shinobi-seal-badge border-gain/55 bg-gain/15 text-gain ring-1 ring-inset ring-gain/30',
         text: 'text-gain',
       };
     case 'CAUTION':
       return {
         border: 'border-warn/45 bg-warn/8',
-        badge: 'border-warn/50 bg-warn/15 text-warn',
+        badge:
+          'shinobi-seal-badge border-warn/55 bg-warn/15 text-warn ring-1 ring-inset ring-warn/30',
         text: 'text-warn',
       };
     case 'HIGH_RISK':
       return {
         border: 'border-loss/45 bg-loss/8',
-        badge: 'border-loss/50 bg-loss/15 text-loss',
+        badge:
+          'shinobi-seal-badge border-loss/55 bg-loss/15 text-loss ring-1 ring-inset ring-loss/30',
         text: 'text-loss',
       };
     case 'TRAP_UNSELLABLE':
       return {
         border: 'border-loss/60 bg-loss/12',
-        badge: 'border-loss/60 bg-loss/20 text-loss',
+        badge:
+          'shinobi-seal-badge border-loss/65 bg-loss/20 text-loss ring-1 ring-inset ring-loss/35',
         text: 'text-loss',
       };
   }
@@ -548,7 +552,7 @@ export function TokenReportClient({
                   animate={isInstantMotion ? 'none' : 'idle'}
                 />
               </div>
-              <span className="truncate font-display text-base font-bold tracking-tight text-fg transition group-hover:text-accent">
+              <span className="truncate font-display text-base font-bold tracking-normal text-fg transition group-hover:text-accent">
                 {BRAND_NAME}
               </span>
             </Link>
@@ -650,7 +654,7 @@ export function TokenReportClient({
         >
           <ScanningProgressBar
             active={isRefetching}
-            label="Recalculating Pre-Trade Guard report"
+            label="Recalculating Myōboku Pre-Trade Scroll"
             className="absolute inset-x-0 top-0 rounded-none"
           />
           <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
@@ -788,7 +792,7 @@ export function TokenReportClient({
           >
             <AlertCircle className="h-7 w-7 text-loss" aria-hidden="true" />
             <h2 className="font-display text-base font-bold text-fg">
-              Unable to complete Pre-Trade Guard check
+              Unable to unroll Pre-Trade Audit
             </h2>
             <p className="max-w-md text-xs text-fg-muted">{error}</p>
             <button
@@ -799,7 +803,7 @@ export function TokenReportClient({
               className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-4 py-2 text-xs font-bold text-accent-fg"
             >
               <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-              Retry Guard Check
+              Retry Summon Audit
             </button>
           </section>
         ) : report ? (
@@ -833,7 +837,7 @@ export function TokenReportClient({
                     </p>
                   </div>
                 </div>
-                <span className="rounded border border-loss/50 bg-loss/20 px-2 py-0.5 font-mono text-[10px] font-bold uppercase">
+                <span className="shinobi-seal-badge rounded-sm border border-loss/60 bg-loss/20 px-2 py-0.5 font-display text-[10px] font-bold uppercase tracking-wider text-loss ring-1 ring-inset ring-loss/35">
                   Liquidity Drained
                 </span>
               </div>
@@ -863,7 +867,7 @@ export function TokenReportClient({
               <div className="flex flex-col gap-3 border-b border-border/80 pb-4 sm:flex-row sm:items-start sm:justify-between">
                 <div className="min-w-0 flex-1 space-y-1.5">
                   <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5">
-                    <h1 className="break-words font-display text-2xl font-bold tracking-tight text-fg sm:text-3xl">
+                    <h1 className="break-words font-display text-2xl font-bold tracking-normal text-fg sm:text-3xl">
                       {report.token.symbol}
                     </h1>
                     <span className="min-w-0 break-words text-sm text-fg-muted">
@@ -893,7 +897,7 @@ export function TokenReportClient({
                     {report.dataSource === 'demo_fallback' ? (
                       <span className="inline-flex items-center gap-1 whitespace-nowrap rounded border border-warn/45 bg-warn/10 px-2 py-0.5 text-[10px] font-semibold text-warn">
                         <FlaskConical className="h-3 w-3" aria-hidden="true" />
-                        Demo Scenario
+                        Trial Scroll
                       </span>
                     ) : (
                       <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded border border-gain/40 bg-gain/10 px-2 py-0.5 text-[10px] font-semibold text-gain">
@@ -912,7 +916,7 @@ export function TokenReportClient({
                   <span
                     data-testid="trap-verdict-badge"
                     data-escalated={effectiveVerdict?.escalated ? 'true' : 'false'}
-                    className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 py-1 font-display text-xs font-bold uppercase tracking-wider ${verdictStyle.badge}`}
+                    className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-sm border px-3 py-1 font-display text-xs font-bold uppercase tracking-wider ${verdictStyle.badge}`}
                   >
                     {displayedVerdict === 'TRAP_UNSELLABLE' ? (
                       <ShieldAlert className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -1228,11 +1232,11 @@ export function TokenReportClient({
                     <Zap className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                     <span>
                       {isTrapped
-                        ? 'Buy Blocked (Trap)'
+                        ? 'Entry Blocked (Ambush)'
                         : report.maxSafeBuy.at5Pct.maxBuyUsd > 0 &&
                             report.maxSafeBuy.at5Pct.maxBuyUsd < report.buyUsd
                           ? `Buy Safe Max (${formatUsd(report.maxSafeBuy.at5Pct.maxBuyUsd)})`
-                          : `Safe Buy (${formatUsd(report.buyUsd)})`}
+                          : `Safe Entry (${formatUsd(report.buyUsd)})`}
                     </span>
                   </button>
 
@@ -1430,14 +1434,14 @@ export function TokenReportClient({
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex min-w-0 items-center gap-2 font-display text-sm font-bold text-fg">
                       <Radar className="h-4 w-4 shrink-0 text-accent" aria-hidden="true" />
-                      <span className="truncate">Live CoinGecko Drain Radar</span>
+                      <span className="truncate">Live CoinGecko Drain Scroll</span>
                     </div>
                     {report.primaryPool ? (
                       <span
-                        className={`shrink-0 whitespace-nowrap rounded border px-2 py-0.5 text-[10px] font-bold uppercase ${
+                        className={`shinobi-seal-badge shrink-0 whitespace-nowrap rounded-sm border px-2 py-0.5 font-display text-[10px] font-bold uppercase tracking-wider ring-1 ring-inset ${
                           report.primaryPool.isDrained
-                            ? 'border-loss/50 bg-loss/15 text-loss'
-                            : 'border-gain/40 bg-gain/10 text-gain'
+                            ? 'border-loss/55 bg-loss/15 text-loss ring-loss/30'
+                            : 'border-gain/50 bg-gain/12 text-gain ring-gain/25'
                         }`}
                       >
                         {report.primaryPool.status ?? 'Healthy'}
@@ -1541,7 +1545,7 @@ export function TokenReportClient({
                       className="h-4 w-4 shrink-0 text-accent"
                       aria-hidden="true"
                     />
-                    <span className="truncate">Token Security &amp; Rug Signals</span>
+                    <span className="truncate">Token Security &amp; Ambush Signals</span>
                   </div>
                   {report.riskAssessment ? (
                     <button
@@ -1549,13 +1553,13 @@ export function TokenReportClient({
                       data-testid="risk-trigger-score"
                       aria-label={`${WALKTHROUGH_COPY.SEE_HOW}: how we scored ${report.riskAssessment.label} (${report.riskAssessment.score}/100)`}
                       onClick={() => openRiskWalkthrough('risk-score')}
-                      className={`shrink-0 cursor-pointer whitespace-nowrap rounded border px-2 py-0.5 font-mono text-[10px] font-bold uppercase underline decoration-dotted underline-offset-2 transition hover:brightness-125 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 ${
+                      className={`shinobi-seal-badge shrink-0 cursor-pointer whitespace-nowrap rounded-sm border px-2 py-0.5 font-mono text-[10px] font-bold uppercase ring-1 ring-inset underline decoration-dotted underline-offset-2 transition hover:brightness-125 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 ${
                         report.riskAssessment.level === 'CRITICAL' ||
                         report.riskAssessment.level === 'HIGH'
-                          ? 'border-loss/50 bg-loss/15 text-loss'
+                          ? 'border-loss/55 bg-loss/15 text-loss ring-loss/30'
                           : report.riskAssessment.level === 'MEDIUM'
-                            ? 'border-warn/50 bg-warn/15 text-warn'
-                            : 'border-gain/40 bg-gain/10 text-gain'
+                            ? 'border-warn/55 bg-warn/15 text-warn ring-warn/30'
+                            : 'border-gain/50 bg-gain/12 text-gain ring-gain/25'
                       }`}
                     >
                       {report.riskAssessment.label} ({report.riskAssessment.score}/100)

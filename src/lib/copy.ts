@@ -2,7 +2,7 @@ import type { TrapVerdict } from './types';
 
 export const BRAND_NAME = 'Treefrog Guard' as const;
 export const BRAND_TAGLINE =
-  'Pre-Trade Liquidity & Max Safe Buy Guard for Solana' as const;
+  'Shinobi Pre-Trade Liquidity & Max Safe Buy Scroll for Solana' as const;
 
 export const GUARD_TERMS = {
   ROUND_TRIP_COST: 'Round-Trip Cost',
@@ -28,22 +28,22 @@ export const GUARD_TERM_DEFINITIONS: Record<GuardTermKey, string> = {
   MAX_SAFE_BUY:
     'Largest USD buy size the pool can absorb while keeping total Round-Trip Cost within a 2%, 5%, or 10% loss tolerance.',
   TRAP_VERDICT:
-    'Pre-trade safety classification (Safe Entry, Caution, High Risk, or Unsellable Trap) combining chained round-trip friction, LP Drain Radar, and token authorities.',
+    'Shinobi pre-trade safety seal (Clear Path, Tread Lightly, High Danger, or Ambush Trap) combining chained round-trip friction, Pool Drain Scroll, and token authorities.',
   LP_DRAIN_STRESS_TEST:
     'Interactive AMM reserve-drop simulation projecting your exit proceeds and slippage if 25%, 50%, 75% (or up to 90%) of pool liquidity disappears while you hold.',
   COMBINED_BAG_IMPACT:
     'Exit footprint of your connected wallet’s existing balance plus the simulated new buy, showing your Max Safe Additional Buy.',
   RECENTLY_DRAINED:
-    'Large liquidity removals or a sharp pool reserve drop detected recently via CoinGecko Onchain, elevating exit trap risk.',
+    'Large liquidity removals or a sharp pool reserve drop scouted recently via CoinGecko Onchain, elevating ambush trap risk.',
   UNSELLABLE_TRAP:
-    'A buy route exists but selling back returns no viable route or exceeds 95% impact — capital would be trapped on entry.',
+    'A buy route exists but selling back returns no viable route or exceeds 95% impact — an ambush trap that locks capital on entry.',
 };
 
 export const TRAP_VERDICT_LABELS: Record<TrapVerdict, string> = {
-  SAFE: 'Safe Entry',
-  CAUTION: 'Caution',
-  HIGH_RISK: 'High Risk',
-  TRAP_UNSELLABLE: 'Unsellable Trap',
+  SAFE: 'Clear Path',
+  CAUTION: 'Tread Lightly',
+  HIGH_RISK: 'High Danger',
+  TRAP_UNSELLABLE: 'Ambush Trap',
 };
 
 /**
@@ -72,10 +72,10 @@ export const TERM_DEFINITIONS: Record<TermKey, string> = {
 export const WALKTHROUGH_COPY = {
   SHEET_TITLE: 'How we got this number',
   ROUND_TRIP_SUBTITLE:
-    'We simulate buying the token and immediately selling it back, using live Jupiter quotes. Every number below comes from that round trip.',
+    'We scout the pool by simulating a buy and immediate sell-back using live Jupiter quotes. Every number on this scroll comes from that round trip.',
   MAX_SAFE_BUY_TITLE: 'How we got the Max Safe Buy',
   MAX_SAFE_BUY_SUBTITLE:
-    'We quote several buy sizes as full round trips, then find the largest size whose round-trip loss stays within each tolerance.',
+    'We scout several buy sizes as full round trips, then chart the largest size whose round-trip loss stays within each tolerance.',
   SEE_HOW: 'See how',
   HOW: 'How?',
   SHOW_ALL: 'Show all',
@@ -119,9 +119,9 @@ export const WALKTHROUGH_COPY = {
     failedResult: '100% loss',
   },
   STEP_VERDICT_TRAP: {
-    title: 'Unsellable trap verdict',
+    title: 'Ambush Trap seal',
     sentence: (reason: string) =>
-      `${reason} Because of this, the Guard treats the position as unsellable and counts it as a 100% loss.`,
+      `${reason} Because of this, the Guard seals the position as an Ambush Trap and counts it as a 100% loss.`,
   },
   STEP_SOL: {
     title: 'Convert SOL to USD',
@@ -180,9 +180,9 @@ export const WALKTHROUGH_COPY = {
 export const RISK_WALKTHROUGH_COPY = {
   SHEET_TITLE: "How we scored this token's risk",
   SHEET_SUBTITLE:
-    'We check 7 security and rug signals. Each one adds risk points based on a fixed rule. The points are added up, capped at 100, and mapped to a risk level.',
-  CHECKED_AT: (when: string) => `Signals checked ${when}`,
-  SOURCES: 'CoinGecko token info · Drain Radar · Jupiter',
+    'We scout 7 security and ambush signals. Each one adds risk points based on a fixed rule. The points are added up, capped at 100, and mapped to a risk level.',
+  CHECKED_AT: (when: string) => `Signals scouted ${when}`,
+  SOURCES: 'CoinGecko token info · Drain Scroll · Jupiter',
   UNAVAILABLE_RESULT: 'Not scored',
   UNAVAILABLE_SENTENCE: (source: string) =>
     `${source} did not return this data for this token, so this signal adds 0 points and is left out of the score.`,
@@ -217,12 +217,12 @@ export const RISK_WALKTHROUGH_COPY = {
       why: "An active freeze authority lets the creator freeze your token account, so you can't sell or transfer — a classic honeypot setup.",
     },
     pool_drain: {
-      title: 'Pool Drain Radar',
+      title: 'Pool Drain Scroll',
       why: "Liquidity providers pulling money out of the pool (a 'rug pull') leaves less money for you to sell into.",
       eventsValue: (net: string) => `${net} of liquidity was pulled from the main pool in the last 24h (net).`,
       deltaValue: (drop: string) => `The pool's reserve fell ${drop} versus its recent baseline.`,
       heuristicValue: (reserve: string) =>
-        `Drain Radar couldn't measure LP withdrawals directly for this pool. Current reserve: ${reserve}.`,
+        `Drain Scroll couldn't measure LP withdrawals directly for this pool. Current reserve: ${reserve}.`,
       eventsLine: (removed: string, added: string, net: string) =>
         `LP removed ${removed} − LP added ${added} = ${net} net removed`,
       deltaLine: (baseline: string, reserve: string, drop: string) =>

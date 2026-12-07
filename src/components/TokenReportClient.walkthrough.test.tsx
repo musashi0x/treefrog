@@ -233,7 +233,7 @@ describe('TokenReportClient calculation walkthrough', () => {
     const badge = await screen.findByTestId('trap-verdict-badge');
     await waitFor(() => {
       expect(badge.getAttribute('data-escalated')).toBe('true');
-      expect(badge.textContent).toContain('Caution');
+      expect(badge.textContent).toContain('Tread Lightly');
     });
     expect(screen.getByTestId('verdict-reason-banner').textContent).toContain(
       'top 5 holders sell first',

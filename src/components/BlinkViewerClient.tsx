@@ -355,7 +355,7 @@ export function BlinkViewerClient({
               className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-border/80 bg-surface/80 px-3 text-xs font-medium text-fg-muted transition hover:border-accent/45 hover:bg-surface-2 hover:text-fg"
             >
               <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{mint ? 'Back to Report' : 'Discovery'}</span>
+              <span>{mint ? 'Back to Audit' : 'Discovery'}</span>
             </Link>
             <Link
               href="/"
@@ -364,7 +364,7 @@ export function BlinkViewerClient({
               <div className="flex h-8 w-8 items-center justify-center rounded-xl border border-accent/35 bg-accent/10">
                 <TreefrogLogo className="h-5 w-5" animate="none" />
               </div>
-              <span className="font-display text-sm font-bold tracking-tight text-fg">
+              <span className="font-display text-sm font-bold tracking-normal text-fg">
                 {BRAND_NAME}
               </span>
             </Link>
@@ -407,7 +407,7 @@ export function BlinkViewerClient({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="inline-flex items-center gap-1.5 rounded-full border border-accent/35 bg-accent/10 px-3 py-1 text-[11px] font-semibold text-accent">
             <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Safe Entry Blink · Solana Actions v{ACTION_SPEC_VERSION}</span>
+            <span>Safe Entry Blink · Myōboku Action v{ACTION_SPEC_VERSION}</span>
           </div>
           <button
             type="button"
@@ -437,7 +437,7 @@ export function BlinkViewerClient({
                 aria-hidden="true"
               />
               <p className="text-sm font-medium text-fg">
-                Loading Safe Entry Blink…
+                Summoning Safe Entry Blink…
               </p>
               <p className="font-mono text-xs text-fg-subtle">{actionPath}</p>
             </div>
@@ -484,7 +484,7 @@ export function BlinkViewerClient({
                   </div>
                   <h1
                     data-testid="blink-card-title"
-                    className="font-display text-lg font-bold tracking-tight text-fg sm:text-xl"
+                    className="font-display text-lg font-bold tracking-normal text-fg sm:text-xl"
                   >
                     {action.title}
                   </h1>
@@ -504,8 +504,10 @@ export function BlinkViewerClient({
                       className="mt-0.5 h-4 w-4 shrink-0"
                       aria-hidden="true"
                     />
-                    <div className="flex flex-col gap-0.5">
-                      <span className="font-semibold">{action.label}</span>
+                    <div className="flex flex-col items-start gap-1">
+                      <span className="shinobi-seal-badge inline-flex items-center rounded-sm border border-loss/65 bg-loss/20 px-2 py-0.5 font-display text-[10px] font-bold uppercase tracking-wider text-loss ring-1 ring-inset ring-loss/35">
+                        {action.label}
+                      </span>
                       {action.error?.message ? (
                         <span className="text-loss/90">{action.error.message}</span>
                       ) : null}

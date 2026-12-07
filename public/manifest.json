@@ -1,13 +1,13 @@
 {
-  "name": "Treefrog — Solana Real Exit Value & Drain Radar",
+  "name": "Treefrog Guard — Shinobi Pre-Trade Liquidity Scroll for Solana",
   "short_name": "Treefrog",
-  "description": "Measure true executable Solana exit value vs. spot paper value, detect drained liquidity pools, and execute Smart Split exits non-custodially.",
+  "description": "Scout before you leap on Solana. Simulate true Buy → Sell round-trip cost, calculate your Max Safe Buy size, stress-test LP drains, and block ambush traps.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait-primary",
-  "background_color": "#050907",
-  "theme_color": "#050907",
+  "background_color": "#0b0a0c",
+  "theme_color": "#0b0a0c",
   "categories": ["finance", "utilities"],
   "icons": [
     {

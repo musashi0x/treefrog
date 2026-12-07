@@ -96,7 +96,7 @@ describe('GET /api/og (Treefrog Guard Pre-Trade Safety Card)', () => {
     const safeReport = getDemoTokenGuardReport(DEMO_MINT_ADDRESSES.LIQFROG, 1000)!;
     const escalatedSummary = buildOgCardSummary(safeReport, dp);
     expect(escalatedSummary.verdict).toBe('CAUTION');
-    expect(escalatedSummary.verdictLabel).toBe('Caution');
+    expect(escalatedSummary.verdictLabel).toBe('Tread Lightly');
     expect(escalatedSummary.escalated).toBe(true);
     expect(escalatedSummary.dumpLine).toBe('Top-5 dump → your exit −68%');
 

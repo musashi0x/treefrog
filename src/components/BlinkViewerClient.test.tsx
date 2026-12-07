@@ -130,7 +130,7 @@ describe('Solana Actions Blink helpers & BlinkViewerClient', () => {
       type: 'action',
       icon: `/api/og?mint=${mint}&size=1000`,
       title: 'LIQFROG: 1.4% Round-Trip Cost · Max Safe Buy $5,000',
-      description: 'Safe Entry on $1,000 buy (Entry 0.7% + Exit 0.7%)',
+      description: 'Clear Path on $1,000 buy (Entry 0.7% + Exit 0.7%)',
       label: 'Buy Safe Max ($5,000)',
       links: {
         actions: [
@@ -197,7 +197,7 @@ describe('Solana Actions Blink helpers & BlinkViewerClient', () => {
       icon: `/api/og?mint=${mint}&size=1000`,
       title: 'GHOST: TRAP_UNSELLABLE ($0 Executable Exit)',
       description: 'WARNING: Simulated $1,000 buy has 100% Round-Trip Cost.',
-      label: 'Blocked — Unsellable Trap',
+      label: 'Blocked — Ambush Trap',
       disabled: true,
       error: {
         message: 'GHOST is unsellable / trapped ($0 executable exit). One-click buy is blocked.',
@@ -213,7 +213,7 @@ describe('Solana Actions Blink helpers & BlinkViewerClient', () => {
 
     await waitFor(() => {
       expect(screen.getByTestId('blink-disabled-alert').textContent).toContain(
-        'Blocked — Unsellable Trap',
+        'Blocked — Ambush Trap',
       );
     });
     expect(screen.queryByTestId('blink-action-btn-0')).toBeNull();

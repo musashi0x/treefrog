@@ -7,8 +7,8 @@ import {
   CheckCircle2,
   Coins,
   Loader2,
-  Radar,
   Route,
+  ShieldAlert,
 } from 'lucide-react';
 import { TreefrogLogo } from '@/components/ui/TreefrogLogo';
 import { formatUsd } from '@/lib/trace-utils';
@@ -25,7 +25,7 @@ const GUARD_SCAN_STAGES: ReadonlyArray<{
     id: 'metadata',
     label: 'Token & Pool',
     provider: 'CoinGecko Onchain',
-    activeText: 'Resolving mint metadata & primary LP...',
+    activeText: 'Resolving mint scroll & primary LP...',
   },
   {
     id: 'quote',
@@ -41,9 +41,9 @@ const GUARD_SCAN_STAGES: ReadonlyArray<{
   },
   {
     id: 'drain',
-    label: 'LP Drain Radar',
+    label: 'LP Drain Check',
     provider: 'CoinGecko Pools',
-    activeText: 'Checking recent LP withdrawals & rug signals...',
+    activeText: 'Scouting recent LP withdrawals & ambush signals...',
   },
 ];
 
@@ -62,7 +62,7 @@ function GuardStageIcon({
     case 'curve':
       return <Activity className={className} aria-hidden="true" />;
     case 'drain':
-      return <Radar className={className} aria-hidden="true" />;
+      return <ShieldAlert className={className} aria-hidden="true" />;
   }
 }
 
@@ -80,12 +80,12 @@ export interface ScanningProgressBarProps {
 }
 
 /**
- * Slim luminous canopy scanning bar for stale-while-revalidating updates
+ * Slim luminous chakra progress bar for stale-while-revalidating updates
  * (buy-size changes, report refreshes, and Trending ↔ New Pools tab switches).
  */
 export function ScanningProgressBar({
   active,
-  label = 'Loading updated data',
+  label = 'Loading updated scroll data',
   className = '',
 }: ScanningProgressBarProps) {
   const prefersReducedMotion = useReducedMotion();
@@ -126,7 +126,7 @@ export interface GuardScanLoaderProps {
 
 /**
  * Full Token Guard Report initial loading state:
- * Live 4-stage Treefrog radar scanner banner above layout-matched shimmer skeletons.
+ * Clean 4-stage Mount Myōboku shinobi audit banner with hopping Gamakichi above layout-matched skeletons.
  */
 export function GuardScanLoader({ mint, buyUsd }: GuardScanLoaderProps) {
   const prefersReducedMotion = useReducedMotion();
@@ -155,36 +155,30 @@ export function GuardScanLoader({ mint, buyUsd }: GuardScanLoaderProps) {
       transition={{ duration: skipAnimation ? 0 : 0.24, ease: [0.22, 1, 0.36, 1] }}
       className="space-y-5"
     >
-      {/* Live 4-Stage Guard Scan Banner */}
+      {/* Live 4-Stage Shinobi Audit Banner */}
       <section
         data-testid="guard-scan-banner"
         className="treefrog-hero-glow relative overflow-hidden rounded-xl border border-accent/35 bg-surface p-4 sm:p-5"
       >
         <ScanningProgressBar
           active={true}
-          label="Running Pre-Trade Guard scan"
+          label="Summoning Pre-Trade Audit"
           className="absolute inset-x-0 top-0 rounded-none"
         />
 
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-3.5">
-            {/* Pulsing Treefrog Radar Icon */}
+            {/* Hopping Gamakichi Shinobi Toad Badge */}
             <div className="relative flex h-12 w-12 shrink-0 items-center justify-center">
               {!skipAnimation ? (
-                <>
-                  <span
-                    aria-hidden="true"
-                    className="treefrog-radar-ring absolute inset-0 rounded-xl border border-accent/50 bg-accent/10"
-                  />
-                  <span
-                    aria-hidden="true"
-                    className="treefrog-radar-ring absolute inset-0 rounded-xl border border-gain/40"
-                    style={{ animationDelay: '0.6s' }}
-                  />
-                </>
+                <span
+                  aria-hidden="true"
+                  className="treefrog-radar-ring absolute inset-0 rounded-xl border border-accent/45 bg-accent/8"
+                />
               ) : null}
               <div className="relative z-10 flex h-11 w-11 items-center justify-center rounded-xl border border-accent/45 bg-accent/12 shadow-[0_0_20px_-4px_rgb(var(--hud-accent-rgb)/0.45)]">
                 <TreefrogLogo
+                  variant="gamakichi"
                   className="h-8 w-8"
                   animate={skipAnimation ? 'none' : 'scan'}
                 />
@@ -193,8 +187,8 @@ export function GuardScanLoader({ mint, buyUsd }: GuardScanLoaderProps) {
 
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <h2 className="font-display text-sm font-bold tracking-tight text-fg sm:text-base">
-                  Running Pre-Trade Guard Scan
+                <h2 className="font-display text-sm font-bold text-fg sm:text-base">
+                  Summoning Pre-Trade Audit
                 </h2>
                 {shortMint ? (
                   <span className="rounded border border-border bg-bg px-1.5 py-0.5 font-mono text-[11px] text-fg-muted">
@@ -238,7 +232,7 @@ export function GuardScanLoader({ mint, buyUsd }: GuardScanLoaderProps) {
                 skipAnimation ? '' : 'animate-pulse'
               }`}
             />
-            Step {activeStepIdx + 1} / {GUARD_SCAN_STAGES.length}
+            Seal {activeStepIdx + 1} / {GUARD_SCAN_STAGES.length}
           </span>
         </div>
 
@@ -434,7 +428,7 @@ export interface PoolCardSkeletonGridProps {
 }
 
 /**
- * Layout-matched green shimmer skeleton grid for the Landing Page Live Solana Pools feed.
+ * Layout-matched warm shimmer skeleton grid for the Landing Page Live Solana Pools feed.
  */
 export function PoolCardSkeletonGrid({ count = 6 }: PoolCardSkeletonGridProps) {
   const prefersReducedMotion = useReducedMotion();

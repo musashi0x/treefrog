@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { ThemeProvider } from '@/components/ThemeProvider';
 import { ThemeSwitcher } from '@/components/ui/ThemeSwitcher';
-import { THEME_STORAGE_KEY } from '@/lib/theme';
+import { THEME_INIT_SCRIPT, THEME_STORAGE_KEY } from '@/lib/theme';
 
 describe('ThemeSwitcher & ThemeProvider', () => {
   beforeEach(() => {
@@ -17,31 +17,51 @@ describe('ThemeSwitcher & ThemeProvider', () => {
     document.documentElement.classList.add('dark');
   });
 
-  it('defaults to canopy and switches between canopy, sonar, and daylight', () => {
+  it('defaults to myoboku and switches between myoboku, sage, and scroll', () => {
     render(
       <ThemeProvider>
         <ThemeSwitcher />
       </ThemeProvider>,
     );
 
-    const canopyBtn = screen.getByTestId('theme-option-canopy');
-    const sonarBtn = screen.getByTestId('theme-option-sonar');
-    const daylightBtn = screen.getByTestId('theme-option-daylight');
+    const myobokuBtn = screen.getByTestId('theme-option-myoboku');
+    const sageBtn = screen.getByTestId('theme-option-sage');
+    const scrollBtn = screen.getByTestId('theme-option-scroll');
 
-    expect(canopyBtn.getAttribute('aria-pressed')).toBe('true');
-    expect(document.documentElement.dataset.theme).toBe('canopy');
+    expect(myobokuBtn.getAttribute('aria-pressed')).toBe('true');
+    expect(document.documentElement.dataset.theme).toBe('myoboku');
     expect(document.documentElement.classList.contains('dark')).toBe(true);
 
-    fireEvent.click(sonarBtn);
-    expect(sonarBtn.getAttribute('aria-pressed')).toBe('true');
-    expect(document.documentElement.dataset.theme).toBe('sonar');
+    fireEvent.click(sageBtn);
+    expect(sageBtn.getAttribute('aria-pressed')).toBe('true');
+    expect(document.documentElement.dataset.theme).toBe('sage');
     expect(document.documentElement.classList.contains('dark')).toBe(true);
-    expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe('sonar');
+    expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe('sage');
 
-    fireEvent.click(daylightBtn);
-    expect(daylightBtn.getAttribute('aria-pressed')).toBe('true');
-    expect(document.documentElement.dataset.theme).toBe('daylight');
+    fireEvent.click(scrollBtn);
+    expect(scrollBtn.getAttribute('aria-pressed')).toBe('true');
+    expect(document.documentElement.dataset.theme).toBe('scroll');
     expect(document.documentElement.classList.contains('dark')).toBe(false);
-    expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe('daylight');
+    expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe('scroll');
+  });
+
+  it('migrates legacy localStorage theme values without flashing', () => {
+    window.localStorage.setItem(THEME_STORAGE_KEY, 'daylight');
+    new Function(THEME_INIT_SCRIPT)();
+    expect(document.documentElement.dataset.theme).toBe('scroll');
+    expect(document.documentElement.classList.contains('dark')).toBe(false);
+    expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe('scroll');
+
+    window.localStorage.setItem(THEME_STORAGE_KEY, 'canopy');
+    new Function(THEME_INIT_SCRIPT)();
+    expect(document.documentElement.dataset.theme).toBe('myoboku');
+    expect(document.documentElement.classList.contains('dark')).toBe(true);
+    expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe('myoboku');
+
+    window.localStorage.setItem(THEME_STORAGE_KEY, 'sonar');
+    new Function(THEME_INIT_SCRIPT)();
+    expect(document.documentElement.dataset.theme).toBe('myoboku');
+    expect(document.documentElement.classList.contains('dark')).toBe(true);
+    expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe('myoboku');
   });
 });

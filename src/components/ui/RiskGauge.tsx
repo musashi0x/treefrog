@@ -42,7 +42,9 @@ function getToneMeta(verdict: TrapVerdict, isTrapped: boolean) {
       stroke: 'var(--color-loss)',
       rgbVar: 'var(--hud-loss-rgb)',
       textClass: 'text-loss',
-      pillClass: 'border-loss/40 bg-loss/14 text-loss',
+      pillClass: 'border-loss/45 bg-loss/14 text-loss',
+      sealClass:
+        'shinobi-seal-badge border-loss/60 bg-loss/16 text-loss ring-1 ring-inset ring-loss/30',
     };
   }
   if (verdict === 'CAUTION') {
@@ -50,14 +52,18 @@ function getToneMeta(verdict: TrapVerdict, isTrapped: boolean) {
       stroke: 'var(--color-warn)',
       rgbVar: 'var(--hud-warn-rgb)',
       textClass: 'text-warn',
-      pillClass: 'border-warn/40 bg-warn/14 text-warn',
+      pillClass: 'border-warn/45 bg-warn/14 text-warn',
+      sealClass:
+        'shinobi-seal-badge border-warn/60 bg-warn/16 text-warn ring-1 ring-inset ring-warn/30',
     };
   }
   return {
     stroke: 'var(--color-gain)',
     rgbVar: 'var(--hud-gain-rgb)',
     textClass: 'text-gain',
-    pillClass: 'border-gain/40 bg-gain/14 text-gain',
+    pillClass: 'border-gain/45 bg-gain/14 text-gain',
+    sealClass:
+      'shinobi-seal-badge border-gain/60 bg-gain/16 text-gain ring-1 ring-inset ring-gain/30',
   };
 }
 
@@ -115,7 +121,7 @@ export function RiskGauge({
       />
 
       <div className="relative z-10 flex w-full items-center justify-between gap-2 text-[10px] font-semibold uppercase tracking-wider text-fg-subtle">
-        <span>Guard Risk Index</span>
+        <span className="font-display tracking-wider">Shinobi Risk Index</span>
         <span className="num font-mono text-fg-muted">0–100</span>
       </div>
 
@@ -220,11 +226,11 @@ export function RiskGauge({
         </svg>
 
         {/* Center numeric readout */}
-        <div className="pointer-events-none absolute inset-x-0 top-[44px] flex flex-col items-center text-center">
+        <div className="pointer-events-none absolute inset-x-0 top-[42px] flex flex-col items-center text-center">
           <div className="flex items-baseline gap-0.5">
             <span
               data-testid="hud-risk-gauge-score"
-              className={`num font-display text-3xl font-bold tracking-tight ${tone.textClass}`}
+              className={`num font-display text-3xl font-bold tracking-normal ${tone.textClass}`}
             >
               {clampedScore}
             </span>
@@ -235,6 +241,12 @@ export function RiskGauge({
           >
             RT {roundTripText}
           </span>
+          <span
+            data-testid="hud-risk-gauge-verdict"
+            className={`mt-1.5 inline-flex items-center rounded-sm border px-2 py-0.5 font-display text-[9px] font-bold uppercase tracking-wider ${tone.sealClass}`}
+          >
+            {verdictLabel}
+          </span>
         </div>
       </div>
 
@@ -243,9 +255,9 @@ export function RiskGauge({
           type="button"
           data-testid="hud-risk-gauge-trigger"
           onClick={onInspectRisk}
-          className="mt-0.5 inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold text-accent transition hover:bg-accent/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+          className="mt-1 inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold text-accent transition hover:bg-accent/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
         >
-          <span>Inspect Risk Breakdown</span>
+          <span>Unroll Risk Breakdown</span>
           <ArrowRight className="h-3 w-3" aria-hidden="true" />
         </button>
       ) : null}

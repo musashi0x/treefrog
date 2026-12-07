@@ -12,6 +12,7 @@ import {
   DEFAULT_THEME,
   isDarkTheme,
   isValidTheme,
+  resolveTheme,
   THEME_STORAGE_KEY,
   type ThemeId,
 } from '@/lib/theme';
@@ -46,7 +47,13 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     if (typeof window !== 'undefined') {
       try {
         const stored = window.localStorage.getItem(THEME_STORAGE_KEY);
-        if (isValidTheme(stored)) return stored;
+        if (stored) {
+          const resolved = resolveTheme(stored);
+          if (resolved !== stored) {
+            window.localStorage.setItem(THEME_STORAGE_KEY, resolved);
+          }
+          return resolved;
+        }
       } catch {
         // Ignore storage restrictions
       }

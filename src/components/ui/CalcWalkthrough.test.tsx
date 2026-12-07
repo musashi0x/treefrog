@@ -126,3 +126,81 @@ describe('CalcWalkthroughSheet', () => {
     expect(screen.getByTestId('walkthrough-step-msb-10')).toBeTruthy();
   });
 });
+
+describe('Risk score walkthrough UI', () => {
+  it('renders rule tables, unavailable and not-scored steps', () => {
+    const steps = [
+      {
+        id: 'risk-gt_score',
+        title: 'CoinGecko GT Score',
+        sentence: 'CoinGecko rates this token 29.0 / 100.',
+        why: 'Trust rating.',
+        rules: [
+          { label: '≥ 70', value: '0 pts', matched: false },
+          { label: '45–70', value: '12 pts', matched: false },
+          { label: '< 45', value: '25 pts', matched: true },
+        ],
+        result: '25 / 25 pts',
+        source: 'coingecko' as const,
+        status: 'failed' as const,
+        targetKeys: ['risk-gt_score' as const],
+      },
+      {
+        id: 'risk-top_holders',
+        title: 'Top 10 Holders',
+        sentence: 'No data.',
+        result: 'Not scored',
+        source: 'coingecko' as const,
+        status: 'unavailable' as const,
+        targetKeys: [],
+      },
+      {
+        id: 'risk-pool-activity',
+        title: '24h pool activity',
+        sentence: 'Context only.',
+        formula: '189 sells ÷ (4 buys + 189 sells) = 97.9% sells',
+        source: 'coingecko' as const,
+        status: 'context' as const,
+        targetKeys: [],
+      },
+    ];
+    render(<StepRail steps={steps} visibleCount={3} focusIndex={0} isComplete />);
+    const matched = screen
+      .getByTestId('walkthrough-step-risk-gt_score')
+      .querySelector('[data-matched="true"]');
+    expect(matched?.textContent).toContain('< 45');
+    expect(screen.getByTestId('step-why').textContent).toContain('Trust rating.');
+    expect(
+      screen.getByTestId('walkthrough-step-risk-top_holders').getAttribute('data-status'),
+    ).toBe('unavailable');
+    expect(screen.getByTestId('step-not-scored').textContent).toBe('Not scored');
+  });
+
+  it('risk-score variant renders all signals for RUGPEPE and focuses the score step', async () => {
+    const report = demo(DEMO_MINT_ADDRESSES.RUGPEPE);
+    render(
+      <CalcWalkthroughSheet
+        open
+        onOpenChange={() => {}}
+        report={report}
+        variant="risk-score"
+        focus="risk-score"
+      />,
+    );
+    expect(await screen.findByText("How we scored this token's risk")).toBeTruthy();
+    for (const id of [
+      'gt_score',
+      'top_holders',
+      'mint_authority',
+      'freeze_authority',
+      'pool_drain',
+      'price_collapse',
+      'liquidity_depth',
+    ]) {
+      expect(screen.getByTestId(`walkthrough-step-risk-${id}`)).toBeTruthy();
+    }
+    expect(
+      screen.getByTestId('walkthrough-step-risk-score-cap').getAttribute('data-focus'),
+    ).toBe('true');
+  });
+});

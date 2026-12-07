@@ -3,7 +3,7 @@
 import { useEffect, useRef } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import { AlertTriangle, ArrowRight, CornerDownRight } from 'lucide-react';
-import { WALKTHROUGH_COPY } from '@/lib/copy';
+import { RISK_WALKTHROUGH_COPY, WALKTHROUGH_COPY } from '@/lib/copy';
 import type { WalkthroughSource, WalkthroughStep } from '@/lib/calc-walkthrough';
 
 const SOURCE_STYLES: Record<WalkthroughSource, string> = {
@@ -49,6 +49,8 @@ export function StepRail({
         const isLast = idx === steps.length - 1;
         const isFocus = focusIndex === idx;
         const failed = step.status === 'failed';
+        const unavailable = step.status === 'unavailable';
+        const context = step.status === 'context';
         return (
           <motion.li
             key={step.id}
@@ -66,7 +68,9 @@ export function StepRail({
               <span
                 aria-hidden="true"
                 className={`num flex h-7 w-7 shrink-0 items-center justify-center rounded-full border font-mono text-xs font-bold ${
-                  failed
+                  unavailable
+                    ? 'border-dashed border-fg-subtle/50 bg-bg text-fg-subtle'
+                    : failed
                     ? 'border-loss/60 bg-loss/15 text-loss'
                     : isFocus
                       ? 'border-accent bg-accent text-accent-fg'
@@ -88,8 +92,12 @@ export function StepRail({
             {/* Step card */}
             <div
               className={`mb-1 min-w-0 flex-1 rounded-xl border p-3 text-xs ${
-                failed
-                  ? 'border-loss/50 bg-loss/8'
+                unavailable
+                  ? `border-dashed border-border bg-bg opacity-60 ${isFocus ? 'ring-2 ring-accent/30' : ''}`
+                  : context
+                  ? `border-border bg-surface ${isFocus ? 'border-accent/70 ring-2 ring-accent/30' : ''}`
+                  : failed
+                  ? `border-loss/50 bg-loss/8 ${isFocus ? 'ring-2 ring-accent/40' : ''}`
                   : isFocus
                     ? 'border-accent/70 bg-accent/8 ring-2 ring-accent/30'
                     : 'border-border bg-bg'
@@ -107,6 +115,14 @@ export function StepRail({
                   >
                     {WALKTHROUGH_COPY.SOURCE_LABELS[step.source]}
                   </span>
+                  {context ? (
+                    <span
+                      data-testid="step-not-scored"
+                      className="rounded border border-dashed border-fg-subtle/50 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-fg-subtle"
+                    >
+                      {RISK_WALKTHROUGH_COPY.NOT_SCORED_BADGE}
+                    </span>
+                  ) : null}
                 </div>
                 {step.result ? (
                   <strong
@@ -119,6 +135,64 @@ export function StepRail({
               </div>
 
               <p className="mt-1.5 leading-relaxed text-fg-muted">{step.sentence}</p>
+
+              {step.why ? (
+                <p data-testid="step-why" className="mt-1.5 leading-relaxed text-fg-subtle">
+                  <span className="font-semibold text-fg-muted">Why it matters: </span>
+                  {step.why}
+                </p>
+              ) : null}
+
+              {step.formulaLines && step.formulaLines.length > 0 ? (
+                <div
+                  data-testid="step-formula-lines"
+                  className="num mt-2 space-y-1 overflow-x-auto rounded-md border border-border bg-surface px-2.5 py-1.5 font-mono text-[11px] text-fg"
+                >
+                  {step.formulaLines.map((line, lineIdx) => (
+                    <p key={lineIdx} className="whitespace-nowrap">
+                      {line}
+                    </p>
+                  ))}
+                </div>
+              ) : null}
+
+              {step.rules && step.rules.length > 0 ? (
+                <div className="mt-2">
+                  <p className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-fg-subtle">
+                    {RISK_WALKTHROUGH_COPY.RULE_TABLE_LABEL}
+                  </p>
+                  <table
+                    data-testid="step-rules"
+                    className="num w-full border-separate border-spacing-0 overflow-hidden rounded-md border border-border font-mono text-[11px]"
+                  >
+                    <tbody>
+                      {step.rules.map((row, rowIdx) => (
+                        <tr
+                          key={`${row.label}-${rowIdx}`}
+                          data-matched={row.matched ? 'true' : undefined}
+                          className={
+                            row.matched
+                              ? failed
+                                ? 'bg-loss/15 font-bold text-loss'
+                                : 'bg-accent/12 font-bold text-accent'
+                              : 'text-fg-muted'
+                          }
+                        >
+                          <td className={`px-2.5 py-1 ${rowIdx > 0 ? 'border-t border-border' : ''}`}>
+                            {row.matched ? '▸ ' : ''}
+                            {row.label}
+                          </td>
+                          <td
+                            className={`px-2.5 py-1 text-right ${rowIdx > 0 ? 'border-t border-border' : ''}`}
+                          >
+                            {row.value}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : null}
 
               {step.formula ? (
                 <p

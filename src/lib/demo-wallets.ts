@@ -1379,36 +1379,48 @@ export async function warmDemoWalletCache(options?: {
 export function getDemoDiscoveryPools(
   kind: DiscoveryPoolKind,
 ): DiscoveredSolanaPool[] {
+  // Sourced from the curated Guard demo profiles so every demo discovery pool
+  // has a deterministic Trap Verdict (Safe / Caution-or-Avoid / Trap groups).
   const drainMap = buildDemoDrainMap(new Date().toISOString());
-  const allPresets = [
-    ...buildPresetTokenInputs('heavy-meme-bag', drainMap),
-    ...buildPresetTokenInputs('drained-liquidity-pool', drainMap),
-    ...buildPresetTokenInputs('long-tail-portfolio', drainMap),
-  ];
+  const order =
+    kind === 'new'
+      ? [
+          DEMO_MINT_ADDRESSES.GHOST,
+          DEMO_MINT_ADDRESSES.DAMMDOG,
+          DEMO_MINT_ADDRESSES.RUGPEPE,
+          DEMO_MINT_ADDRESSES.FROGWIF,
+          DEMO_MINT_ADDRESSES.LIQFROG,
+        ]
+      : [
+          DEMO_MINT_ADDRESSES.LIQFROG,
+          DEMO_MINT_ADDRESSES.BONKCAT,
+          DEMO_MINT_ADDRESSES.FROGWIF,
+          DEMO_MINT_ADDRESSES.RUGPEPE,
+          DEMO_MINT_ADDRESSES.GHOST,
+        ];
 
-  const unique = new Map<string, DiscoveredSolanaPool>();
-  for (const item of allPresets) {
-    if (item.mint === SOL_MINT || item.mint === USDC_MINT || !item.primaryPool) {
-      continue;
-    }
-    if (unique.has(item.mint)) continue;
-    unique.set(item.mint, {
-      poolAddress: item.primaryPool.poolAddress,
-      mint: item.mint,
-      symbol: item.symbol,
-      name: item.name,
-      decimals: item.decimals,
-      dex: item.primaryPool.dex,
-      priceUsd: item.spotPriceUsd,
-      reserveInUsd: item.primaryPool.reserveInUsd,
-      volume24hUsd: item.primaryPool.volume24hUsd,
-      priceChange24hPct: item.primaryPool.priceChange24hPct,
-      poolCreatedAt: item.primaryPool.poolCreatedAt,
+  const pools: DiscoveredSolanaPool[] = [];
+  for (const mint of order) {
+    const profile = GUARD_DEMO_TOKEN_PROFILES[mint];
+    if (!profile) continue;
+    const drain = drainMap[profile.poolAddress];
+    pools.push({
+      poolAddress: profile.poolAddress,
+      mint: profile.mint,
+      symbol: profile.symbol,
+      name: profile.name,
+      decimals: profile.decimals,
+      dex: drain?.dex ?? profile.dexLabel,
+      priceUsd: profile.spotPriceUsd,
+      reserveInUsd: drain?.reserveInUsd ?? 10_000,
+      volume24hUsd: drain?.volume24hUsd ?? 0,
+      ...(drain?.priceChange24hPct !== undefined
+        ? { priceChange24hPct: drain.priceChange24hPct }
+        : {}),
+      ...(drain?.poolCreatedAt ? { poolCreatedAt: drain.poolCreatedAt } : {}),
     });
   }
-
-  const list = Array.from(unique.values());
-  return kind === 'new' ? [...list].reverse().slice(0, 5) : list.slice(0, 5);
+  return pools;
 }
 
 export function getDemoTokenExitReport(

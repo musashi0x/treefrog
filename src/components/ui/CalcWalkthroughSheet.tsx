@@ -15,16 +15,17 @@ import { StepRail } from '@/components/ui/StepRail';
 import { useStepPlayback } from '@/components/ui/useStepPlayback';
 import {
   buildMaxSafeBuySteps,
+  buildRiskScoreSteps,
   buildRoundTripSteps,
   findFocusStepIndex,
   type MaxSafeBuySample,
   type WalkthroughFocusKey,
 } from '@/lib/calc-walkthrough';
-import { WALKTHROUGH_COPY as C } from '@/lib/copy';
+import { RISK_WALKTHROUGH_COPY as R, WALKTHROUGH_COPY as C } from '@/lib/copy';
 import { formatRelativeTime, formatUsd } from '@/lib/trace-utils';
 import type { TokenGuardReportResponse } from '@/lib/types';
 
-export type CalcWalkthroughVariant = 'round-trip' | 'max-safe-buy';
+export type CalcWalkthroughVariant = 'round-trip' | 'max-safe-buy' | 'risk-score';
 
 export interface CalcWalkthroughSheetProps {
   open: boolean;
@@ -97,8 +98,13 @@ export function CalcWalkthroughSheet({
     [variant, report],
   );
   const steps = useMemo(
-    () => (msb ? msb.steps : buildRoundTripSteps(report)),
-    [msb, report],
+    () =>
+      msb
+        ? msb.steps
+        : variant === 'risk-score'
+          ? buildRiskScoreSteps(report)
+          : buildRoundTripSteps(report),
+    [msb, variant, report],
   );
   const focusIndex = focus ? findFocusStepIndex(steps, focus) : undefined;
 
@@ -111,6 +117,8 @@ export function CalcWalkthroughSheet({
   const isDemo =
     Boolean(report.demoScenarioId) || report.dataSource === 'demo_fallback';
   const quotedAt = report.calcTrace?.quotedAt ?? report.scannedAt;
+  const metaTime =
+    variant === 'risk-score' ? (report.drainRadar?.checkedAt ?? report.scannedAt) : quotedAt;
   const slippageLabel =
     report.calcTrace?.slippageBps !== undefined
       ? C.SLIPPAGE_BPS(report.calcTrace.slippageBps)
@@ -128,12 +136,16 @@ export function CalcWalkthroughSheet({
       >
         <div
           data-testid="walkthrough-sticky-header"
-          className="sticky -top-5 z-20 -mx-5 border-b border-border/70 bg-surface/95 px-5 pt-3 pb-3 backdrop-blur-md sm:-top-6 sm:-mx-6 sm:px-6 md:-mt-6 md:pt-6"
+          className="sticky -top-5 z-20 -mx-5 border-b border-border/70 bg-surface px-5 pt-3 pb-3 sm:-top-6 sm:-mx-6 sm:px-6 md:-mt-6 md:pt-6"
         >
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <SheetTitle className="font-display text-lg font-bold text-fg">
-                {variant === 'max-safe-buy' ? C.MAX_SAFE_BUY_TITLE : C.SHEET_TITLE}
+                {variant === 'max-safe-buy'
+                  ? C.MAX_SAFE_BUY_TITLE
+                  : variant === 'risk-score'
+                    ? R.SHEET_TITLE
+                    : C.SHEET_TITLE}
               </SheetTitle>
               <SheetDescription
                 id="calc-walkthrough-desc"
@@ -141,7 +153,9 @@ export function CalcWalkthroughSheet({
               >
                 {variant === 'max-safe-buy'
                   ? C.MAX_SAFE_BUY_SUBTITLE
-                  : C.ROUND_TRIP_SUBTITLE}
+                  : variant === 'risk-score'
+                    ? R.SHEET_SUBTITLE
+                    : C.ROUND_TRIP_SUBTITLE}
               </SheetDescription>
             </div>
             <SheetClose
@@ -166,11 +180,13 @@ export function CalcWalkthroughSheet({
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-fg-muted">
             <span className="inline-flex items-center gap-1.5">
               <Clock className="h-3 w-3" aria-hidden="true" />
-              <time dateTime={quotedAt} title={quotedAt}>
-                {C.SCANNED_AT(formatRelativeTime(quotedAt))}
+              <time dateTime={metaTime} title={metaTime}>
+                {variant === 'risk-score'
+                  ? R.CHECKED_AT(formatRelativeTime(metaTime))
+                  : C.SCANNED_AT(formatRelativeTime(metaTime))}
               </time>
               <span aria-hidden="true">·</span>
-              <span>{slippageLabel}</span>
+              <span>{variant === 'risk-score' ? R.SOURCES : slippageLabel}</span>
             </span>
             {steps.length > 1 && !(isInstant && playback.isComplete) ? (
               <button

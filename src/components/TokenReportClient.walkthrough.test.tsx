@@ -123,4 +123,37 @@ describe('TokenReportClient calculation walkthrough', () => {
     expect(sheet.getAttribute('data-variant')).toBe('max-safe-buy');
     expect(within(sheet).getByTestId('msb-sample-table')).toBeTruthy();
   }, 15_000);
+
+  it('a security signal card opens the risk walkthrough focused on that signal', async () => {
+    const report = renderReport(DEMO_MINT_ADDRESSES.RUGPEPE);
+    const firstFactor = report.riskAssessment!.factors[0];
+    fireEvent.click(await screen.findByTestId(`risk-trigger-${firstFactor.id}`));
+    const sheet = await screen.findByTestId('calc-walkthrough-sheet');
+    expect(sheet.getAttribute('data-variant')).toBe('risk-score');
+    await waitFor(() =>
+      expect(
+        within(sheet)
+          .getByTestId(`walkthrough-step-risk-${firstFactor.id}`)
+          .getAttribute('data-focus'),
+      ).toBe('true'),
+    );
+  }, 15_000);
+
+  it('the risk badge opens the walkthrough focused on the final score step', async () => {
+    const report = renderReport(DEMO_MINT_ADDRESSES.RUGPEPE);
+    fireEvent.click(await screen.findByTestId('risk-trigger-score'));
+    const sheet = await screen.findByTestId('calc-walkthrough-sheet');
+    const cap = await within(sheet).findByTestId('walkthrough-step-risk-score-cap');
+    await waitFor(() => expect(cap.getAttribute('data-focus')).toBe('true'));
+    expect(cap.textContent).toContain(`${report.riskAssessment!.score}/100`);
+  }, 15_000);
+
+  it('the 24h pool activity row opens the not-scored context step', async () => {
+    renderReport(DEMO_MINT_ADDRESSES.RUGPEPE);
+    fireEvent.click(await screen.findByTestId('risk-trigger-pool-activity'));
+    const sheet = await screen.findByTestId('calc-walkthrough-sheet');
+    const act = await within(sheet).findByTestId('walkthrough-step-risk-pool-activity');
+    await waitFor(() => expect(act.getAttribute('data-focus')).toBe('true'));
+    expect(within(act).getByTestId('step-not-scored')).toBeTruthy();
+  }, 15_000);
 });

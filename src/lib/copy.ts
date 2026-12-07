@@ -175,3 +175,104 @@ export const WALKTHROUGH_COPY = {
     noRoute: 'No tested size had a working sell route, so no buy size is safe.',
   },
 } as const;
+
+/** Risk score walkthrough copy ("How we scored this token's risk"). */
+export const RISK_WALKTHROUGH_COPY = {
+  SHEET_TITLE: "How we scored this token's risk",
+  SHEET_SUBTITLE:
+    'We check 7 security and rug signals. Each one adds risk points based on a fixed rule. The points are added up, capped at 100, and mapped to a risk level.',
+  CHECKED_AT: (when: string) => `Signals checked ${when}`,
+  SOURCES: 'CoinGecko token info · Drain Radar · Jupiter',
+  UNAVAILABLE_RESULT: 'Not scored',
+  UNAVAILABLE_SENTENCE: (source: string) =>
+    `${source} did not return this data for this token, so this signal adds 0 points and is left out of the score.`,
+  NOT_SCORED_BADGE: 'Not scored',
+  POINTS_RESULT: (points: number, max: number) => `${points} / ${max} pts`,
+  RULE_TABLE_LABEL: 'Scoring rule',
+  SIGNALS: {
+    gt_score: {
+      title: 'CoinGecko GT Score',
+      value: (gt: string) => `CoinGecko rates this token ${gt} / 100.`,
+      why: "GT Score is CoinGecko's trust rating, based on pool liquidity, holder spread, trading activity and how complete the token's info is. A low score means the token looks unproven or unsafe.",
+    },
+    top_holders: {
+      title: 'Top 10 Holders',
+      value: (pct: string) => `The 10 largest wallets hold ${pct} of the supply.`,
+      why: 'When a few wallets own most of the supply, they can dump at any time and crash the price before you can get out.',
+    },
+    mint_authority: {
+      title: 'Mint Authority',
+      value: (active: boolean) =>
+        active
+          ? 'Mint authority is still active.'
+          : 'Mint authority has been renounced.',
+      why: 'An active mint authority lets the creator print new tokens whenever they want, diluting holders or dumping the new supply on the market.',
+    },
+    freeze_authority: {
+      title: 'Freeze Authority',
+      value: (active: boolean) =>
+        active
+          ? 'Freeze authority is still active.'
+          : 'Freeze authority has been renounced.',
+      why: "An active freeze authority lets the creator freeze your token account, so you can't sell or transfer — a classic honeypot setup.",
+    },
+    pool_drain: {
+      title: 'Pool Drain Radar',
+      why: "Liquidity providers pulling money out of the pool (a 'rug pull') leaves less money for you to sell into.",
+      eventsValue: (net: string) => `${net} of liquidity was pulled from the main pool in the last 24h (net).`,
+      deltaValue: (drop: string) => `The pool's reserve fell ${drop} versus its recent baseline.`,
+      heuristicValue: (reserve: string) =>
+        `Drain Radar couldn't measure LP withdrawals directly for this pool. Current reserve: ${reserve}.`,
+      eventsLine: (removed: string, added: string, net: string) =>
+        `LP removed ${removed} − LP added ${added} = ${net} net removed`,
+      deltaLine: (baseline: string, reserve: string, drop: string) =>
+        `(${baseline} − ${reserve}) ÷ ${baseline} = ${drop} drop`,
+    },
+    price_collapse: {
+      title: 'Price Collapse (24h)',
+      why: 'A huge price drop within a day is a common sign of a rug pull or a coordinated dump in progress.',
+      value: (drop: string) => `The price fell ${drop} in the last 24h.`,
+      noDropValue: 'No severe price drop in the last 24h.',
+      candleLine: (first: string, last: string, drop: string) =>
+        `24h candles: (${first} − ${last}) ÷ ${first} = ${drop} drop`,
+      changeLine: (drop: string) => `CoinGecko 24h price change: −${drop}`,
+      usedLine: (drop: string) => `Larger drop used: ${drop}`,
+      usedSingleLine: (drop: string) => `Drop used: ${drop}`,
+    },
+    liquidity_depth: {
+      title: 'Exit Liquidity',
+      why: "Even without other red flags, a thin pool means your sell pushes the price down hard — or can't be filled at all.",
+      trappedValue: 'Jupiter found no viable route to sell this token back.',
+      thinValue: (reserve: string) => `The main pool only holds ${reserve}.`,
+      impactValue: (impact: string) => `Selling your position back would move the price ${impact}.`,
+      deepValue: 'The pool is deep enough to exit with low price impact.',
+    },
+  },
+  STEP_SUM: {
+    title: 'Add up the points',
+    sentence: (count: number) =>
+      `We add the points from the ${count} signal${count === 1 ? '' : 's'} that had data.`,
+    partial: (count: number) =>
+      ` Only ${count} of 7 signals had data, so the score only reflects those.`,
+  },
+  STEP_CAP: {
+    title: 'Cap & risk level',
+    sentence:
+      'The total is capped at 100. Unsellable (trapped) tokens never score below 65. The final score is then mapped to a risk level.',
+    capLine: (raw: number, score: number) => `min(100, ${raw}) = ${score}`,
+    floorLine: (raw: number, score: number) =>
+      `Token is trapped (no exit) → max(65, ${raw}) = ${score}`,
+    levelLine: (score: number, band: string, label: string) =>
+      `${score} ${band} → ${label}`,
+  },
+  STEP_ACTIVITY: {
+    title: '24h pool activity',
+    formula: (sells: number, buys: number, pct: string) =>
+      `${sells} sells ÷ (${buys} buys + ${sells} sells) = ${pct} sells`,
+    heavySell:
+      'Almost all recent trades are sells — holders are rushing for the exit, which often comes before or during a rug.',
+    heavyBuy: 'Most recent trades are buys, so buying pressure dominates right now.',
+    balanced: 'Buys and sells are fairly balanced right now.',
+    notScored: 'This is context only and does not change the risk score.',
+  },
+} as const;

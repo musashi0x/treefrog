@@ -15,6 +15,7 @@ import {
 } from './redis';
 import {
   COINGECKO_PRICE_BATCH_SIZE,
+  DRAIN_RULES,
   SOL_MINT,
   USDC_MINT,
   type CoinGeckoTokenSecurity,
@@ -720,18 +721,21 @@ export async function assessPoolDrain(
         const isDrained =
           events.length > 0 &&
           netRemoveTotalUsd > 0 &&
-          ((safeReserve > 0 && netRemoveTotalUsd >= 0.2 * safeReserve) ||
-            (safeReserve < 50_000 &&
-              maxSingleRemoveUsd >= 5_000 &&
-              netRemoveTotalUsd >= 5_000) ||
+          ((safeReserve > 0 &&
+            netRemoveTotalUsd >= DRAIN_RULES.drainedNetRemoveRatio * safeReserve) ||
+            (safeReserve < DRAIN_RULES.smallPoolReserveUsd &&
+              maxSingleRemoveUsd >= DRAIN_RULES.smallPoolSingleRemoveUsd &&
+              netRemoveTotalUsd >= DRAIN_RULES.smallPoolSingleRemoveUsd) ||
             (safeReserve === 0 && netRemoveTotalUsd > 0));
 
         const drainSeverity: DrainSeverity = !isDrained
           ? 'NONE'
           : safeReserve === 0 ||
-              netRemoveTotalUsd >= 0.45 * safeReserve ||
-              (maxSingleRemoveUsd >= 0.35 * Math.max(1, safeReserve) &&
-                netRemoveTotalUsd >= 0.35 * Math.max(1, safeReserve))
+              netRemoveTotalUsd >= DRAIN_RULES.criticalNetRemoveRatio * safeReserve ||
+              (maxSingleRemoveUsd >=
+                DRAIN_RULES.criticalSingleRemoveRatio * Math.max(1, safeReserve) &&
+                netRemoveTotalUsd >=
+                  DRAIN_RULES.criticalSingleRemoveRatio * Math.max(1, safeReserve))
             ? 'CRITICAL'
             : 'WARNING';
 
@@ -967,11 +971,11 @@ async function evaluateReserveDeltaFallback(params: {
   let isDrained = false;
   let drainSeverity: DrainSeverity = 'NONE';
 
-  if (reserveDropRatio >= 0.45) {
+  if (reserveDropRatio >= DRAIN_RULES.criticalReserveDropRatio) {
     status = 'Liquidity Drained';
     isDrained = true;
     drainSeverity = 'CRITICAL';
-  } else if (reserveDropRatio >= 0.25) {
+  } else if (reserveDropRatio >= DRAIN_RULES.warningReserveDropRatio) {
     status = 'Liquidity Drained';
     isDrained = true;
     drainSeverity = 'WARNING';

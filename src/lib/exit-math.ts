@@ -286,6 +286,153 @@ export function valuateTokenExit(
   };
 }
 
+/* -------------------------------------------------------------------------- */
+/* Shared risk-scoring rules (used by scoring AND the risk score walkthrough)  */
+/* -------------------------------------------------------------------------- */
+
+export interface RiskRuleBracket<V> {
+  /** Human-readable bracket label, e.g. "≥ 70". */
+  label: string;
+  points: number;
+  matches: (value: V) => boolean;
+}
+
+export interface RiskRule<V> {
+  maxPoints: number;
+  /** Ordered brackets; the first matching bracket wins. */
+  brackets: readonly RiskRuleBracket<V>[];
+}
+
+export type RiskSeverityInput = 'NONE' | 'WARNING' | 'CRITICAL';
+export type LiquidityDepthInput = 'trapped' | 'thin' | 'high-impact' | 'deep';
+
+/** Reserve below this (USD) counts as thin exit liquidity. */
+export const RISK_THIN_RESERVE_USD = 10_000;
+/** Exit impact fraction at/above this counts as high impact. */
+export const RISK_HIGH_EXIT_IMPACT_FRACTION = 0.1;
+
+export const RISK_RULES = {
+  gt_score: {
+    maxPoints: 25,
+    brackets: [
+      { label: '≥ 70', points: 0, matches: (v: number) => v >= 70 },
+      { label: '45–70', points: 12, matches: (v: number) => v >= 45 },
+      { label: '< 45', points: 25, matches: () => true },
+    ],
+  } satisfies RiskRule<number>,
+  top_holders: {
+    maxPoints: 25,
+    brackets: [
+      { label: '≥ 50%', points: 25, matches: (v: number) => v >= 50 },
+      { label: '25–50%', points: 12, matches: (v: number) => v >= 25 },
+      { label: '< 25%', points: 0, matches: () => true },
+    ],
+  } satisfies RiskRule<number>,
+  mint_authority: {
+    maxPoints: 15,
+    brackets: [
+      { label: 'Active', points: 15, matches: (v: boolean) => v },
+      { label: 'Renounced', points: 0, matches: () => true },
+    ],
+  } satisfies RiskRule<boolean>,
+  freeze_authority: {
+    maxPoints: 15,
+    brackets: [
+      { label: 'Active', points: 15, matches: (v: boolean) => v },
+      { label: 'Renounced', points: 0, matches: () => true },
+    ],
+  } satisfies RiskRule<boolean>,
+  pool_drain: {
+    maxPoints: 20,
+    brackets: [
+      { label: 'Critical drain', points: 20, matches: (v: RiskSeverityInput) => v === 'CRITICAL' },
+      { label: 'Warning drain', points: 12, matches: (v: RiskSeverityInput) => v === 'WARNING' },
+      { label: 'No drain', points: 0, matches: () => true },
+    ],
+  } satisfies RiskRule<RiskSeverityInput>,
+  price_collapse: {
+    maxPoints: 20,
+    brackets: [
+      { label: 'Drop ≥ 50%', points: 20, matches: (v: RiskSeverityInput) => v === 'CRITICAL' },
+      { label: 'Drop 30–50%', points: 12, matches: (v: RiskSeverityInput) => v === 'WARNING' },
+      { label: 'Drop < 30%', points: 0, matches: () => true },
+    ],
+  } satisfies RiskRule<RiskSeverityInput>,
+  liquidity_depth: {
+    maxPoints: 20,
+    brackets: [
+      { label: 'No exit route', points: 20, matches: (v: LiquidityDepthInput) => v === 'trapped' },
+      { label: 'Reserve < $10k', points: 12, matches: (v: LiquidityDepthInput) => v === 'thin' },
+      { label: 'Exit impact ≥ 10%', points: 8, matches: (v: LiquidityDepthInput) => v === 'high-impact' },
+      { label: 'Deep liquidity', points: 0, matches: () => true },
+    ],
+  } satisfies RiskRule<LiquidityDepthInput>,
+} as const;
+
+export type RiskFactorId = keyof typeof RISK_RULES;
+
+/** Order the signals appear on the security card. */
+export const RISK_FACTOR_ORDER: readonly RiskFactorId[] = [
+  'gt_score',
+  'top_holders',
+  'mint_authority',
+  'freeze_authority',
+  'pool_drain',
+  'price_collapse',
+  'liquidity_depth',
+];
+
+export const RISK_SCORE_CAP = 100;
+/** Trapped / unsellable tokens never score below this. */
+export const RISK_TRAPPED_FLOOR = 65;
+
+export const RISK_LEVEL_BANDS: readonly {
+  min: number;
+  level: ExitRiskLevel;
+  label: string;
+}[] = [
+  { min: 65, level: 'CRITICAL', label: 'Critical Risk' },
+  { min: 40, level: 'HIGH', label: 'High Risk' },
+  { min: 20, level: 'MEDIUM', label: 'Moderate Risk' },
+  { min: 0, level: 'LOW', label: 'Low Risk' },
+];
+
+export const PRICE_COLLAPSE_RULES = {
+  warningDropPct: 30,
+  criticalDropPct: 50,
+} as const;
+
+export function pickRiskBracket<V>(
+  rule: RiskRule<V>,
+  value: V,
+): { index: number; bracket: RiskRuleBracket<V> } {
+  const index = rule.brackets.findIndex((b) => b.matches(value));
+  const safeIndex = index === -1 ? rule.brackets.length - 1 : index;
+  return { index: safeIndex, bracket: rule.brackets[safeIndex] };
+}
+
+export function riskLevelForScore(score: number): {
+  level: ExitRiskLevel;
+  label: string;
+} {
+  const band =
+    RISK_LEVEL_BANDS.find((b) => score >= b.min) ??
+    RISK_LEVEL_BANDS[RISK_LEVEL_BANDS.length - 1];
+  return { level: band.level, label: band.label };
+}
+
+/** Final score = cap(raw), raised to the trapped floor when trapped. */
+export function finalizeRiskScore(rawScore: number, trapped: boolean): number {
+  return Math.min(
+    RISK_SCORE_CAP,
+    trapped ? Math.max(RISK_TRAPPED_FLOOR, rawScore) : rawScore,
+  );
+}
+
+function severityFromPoints(points: number): ExitRiskFactor['severity'] {
+  return points === 0 ? 'ok' : points <= 12 ? 'warn' : 'danger';
+}
+
 export function computeExitRiskAssessment(params: {
   security?: CoinGeckoTokenSecurity;
   primaryPool?: PoolDrainSummary;
@@ -298,44 +445,48 @@ export function computeExitRiskAssessment(params: {
 
   if (security?.gtScore !== undefined) {
     const gt = security.gtScore;
-    const points = gt >= 70 ? 0 : gt >= 45 ? 12 : 25;
+    const rule = RISK_RULES.gt_score;
+    const { points } = pickRiskBracket<number>(rule, gt).bracket;
     factors.push({
       id: 'gt_score',
       label: 'CoinGecko GT Score',
       detail: `${gt.toFixed(1)} / 100`,
       points,
-      maxPoints: 25,
-      severity: points === 0 ? 'ok' : points <= 12 ? 'warn' : 'danger',
+      maxPoints: rule.maxPoints,
+      severity: severityFromPoints(points),
     });
   }
 
   if (security?.top10HolderPct !== undefined) {
     const top10 = security.top10HolderPct;
-    const points = top10 >= 50 ? 25 : top10 >= 25 ? 12 : 0;
+    const rule = RISK_RULES.top_holders;
+    const { points } = pickRiskBracket<number>(rule, top10).bracket;
     factors.push({
       id: 'top_holders',
       label: 'Top 10 Holders',
       detail: `${top10.toFixed(1)}% of supply`,
       points,
-      maxPoints: 25,
-      severity: points === 0 ? 'ok' : points <= 12 ? 'warn' : 'danger',
+      maxPoints: rule.maxPoints,
+      severity: severityFromPoints(points),
     });
   }
 
   if (security?.mintAuthorityActive !== undefined) {
-    const points = security.mintAuthorityActive ? 15 : 0;
+    const rule = RISK_RULES.mint_authority;
+    const { points } = pickRiskBracket<boolean>(rule, security.mintAuthorityActive).bracket;
     factors.push({
       id: 'mint_authority',
       label: 'Mint Authority',
       detail: security.mintAuthorityActive ? 'Active (can mint)' : 'Renounced',
       points,
-      maxPoints: 15,
+      maxPoints: rule.maxPoints,
       severity: points > 0 ? 'danger' : 'ok',
     });
   }
 
   if (security?.freezeAuthorityActive !== undefined) {
-    const points = security.freezeAuthorityActive ? 15 : 0;
+    const rule = RISK_RULES.freeze_authority;
+    const { points } = pickRiskBracket<boolean>(rule, security.freezeAuthorityActive).bracket;
     factors.push({
       id: 'freeze_authority',
       label: 'Freeze Authority',
@@ -343,17 +494,19 @@ export function computeExitRiskAssessment(params: {
         ? 'Active (can freeze)'
         : 'Renounced',
       points,
-      maxPoints: 15,
+      maxPoints: rule.maxPoints,
       severity: points > 0 ? 'danger' : 'ok',
     });
   }
 
   if (primaryPool) {
-    const points = primaryPool.isDrained
+    const drainInput: RiskSeverityInput = primaryPool.isDrained
       ? primaryPool.drainSeverity === 'CRITICAL'
-        ? 20
-        : 12
-      : 0;
+        ? 'CRITICAL'
+        : 'WARNING'
+      : 'NONE';
+    const drainRule = RISK_RULES.pool_drain;
+    const { points } = pickRiskBracket<RiskSeverityInput>(drainRule, drainInput).bracket;
     const drainDetail = primaryPool.isDrained
       ? primaryPool.recentRemoveUsd > 0
         ? `-$${Math.round(primaryPool.recentRemoveUsd).toLocaleString()} removed`
@@ -370,7 +523,7 @@ export function computeExitRiskAssessment(params: {
       label: 'Pool Drain Radar',
       detail: drainDetail,
       points,
-      maxPoints: 20,
+      maxPoints: drainRule.maxPoints,
       severity: points === 0 ? 'ok' : points <= 12 ? 'warn' : 'danger',
     });
 
@@ -390,12 +543,11 @@ export function computeExitRiskAssessment(params: {
           : assessPriceCollapse({
               priceChange24hPct: primaryPool.priceChange24hPct,
             });
-      const collapsePoints =
-        collapse.priceCollapseSeverity === 'CRITICAL'
-          ? 20
-          : collapse.priceCollapseSeverity === 'WARNING'
-            ? 12
-            : 0;
+      const collapseRule = RISK_RULES.price_collapse;
+      const collapsePoints = pickRiskBracket<RiskSeverityInput>(
+        collapseRule,
+        collapse.priceCollapseSeverity,
+      ).bracket.points;
       factors.push({
         id: 'price_collapse',
         label: 'Price Collapse (24h)',
@@ -404,7 +556,7 @@ export function computeExitRiskAssessment(params: {
             ? `-${collapse.priceDrop24hPct.toFixed(1)}% price drop (24h)`
             : 'No severe price drop',
         points: collapsePoints,
-        maxPoints: 20,
+        maxPoints: collapseRule.maxPoints,
         severity:
           collapsePoints === 0 ? 'ok' : collapsePoints <= 12 ? 'warn' : 'danger',
       });
@@ -415,19 +567,22 @@ export function computeExitRiskAssessment(params: {
   const thinReserve =
     primaryPool !== undefined &&
     primaryPool.reserveInUsd > 0 &&
-    primaryPool.reserveInUsd < 10_000;
-  const depthPoints = trapped
-    ? 20
+    primaryPool.reserveInUsd < RISK_THIN_RESERVE_USD;
+  const depthInput: LiquidityDepthInput = trapped
+    ? 'trapped'
     : thinReserve
-      ? 12
-      : priceImpactPct >= 0.1
-        ? 8
-        : 0;
+      ? 'thin'
+      : priceImpactPct >= RISK_HIGH_EXIT_IMPACT_FRACTION
+        ? 'high-impact'
+        : 'deep';
+  const depthRule = RISK_RULES.liquidity_depth;
+  const depthPoints = pickRiskBracket<LiquidityDepthInput>(depthRule, depthInput).bracket
+    .points;
   const depthDetail = trapped
     ? 'No viable exit route'
     : thinReserve
       ? `$${Math.round(primaryPool.reserveInUsd).toLocaleString()} reserve`
-      : priceImpactPct >= 0.1
+      : priceImpactPct >= RISK_HIGH_EXIT_IMPACT_FRACTION
         ? `${(priceImpactPct * 100).toFixed(1)}% exit impact`
         : 'Deep exit liquidity';
 
@@ -436,25 +591,13 @@ export function computeExitRiskAssessment(params: {
     label: 'Exit Liquidity',
     detail: depthDetail,
     points: depthPoints,
-    maxPoints: 20,
+    maxPoints: depthRule.maxPoints,
     severity: depthPoints === 0 ? 'ok' : depthPoints <= 12 ? 'warn' : 'danger',
   });
 
   const rawScore = factors.reduce((sum, factor) => sum + factor.points, 0);
-  const score = Math.min(100, trapped ? Math.max(65, rawScore) : rawScore);
-
-  let level: ExitRiskLevel = 'LOW';
-  let label = 'Low Risk';
-  if (score >= 65) {
-    level = 'CRITICAL';
-    label = 'Critical Risk';
-  } else if (score >= 40) {
-    level = 'HIGH';
-    label = 'High Risk';
-  } else if (score >= 20) {
-    level = 'MEDIUM';
-    label = 'Moderate Risk';
-  }
+  const score = finalizeRiskScore(rawScore, trapped);
+  const { level, label } = riskLevelForScore(score);
 
   return {
     score,
@@ -1120,9 +1263,9 @@ export function assessPriceCollapse(params: {
 
   const priceDrop24hPct = roundTo(Math.max(from24h, fromOhlcv), 1);
   let priceCollapseSeverity: PriceCollapseSeverity = 'NONE';
-  if (priceDrop24hPct >= 50) {
+  if (priceDrop24hPct >= PRICE_COLLAPSE_RULES.criticalDropPct) {
     priceCollapseSeverity = 'CRITICAL';
-  } else if (priceDrop24hPct >= 30) {
+  } else if (priceDrop24hPct >= PRICE_COLLAPSE_RULES.warningDropPct) {
     priceCollapseSeverity = 'WARNING';
   }
 

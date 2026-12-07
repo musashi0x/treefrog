@@ -66,6 +66,7 @@ import {
   WALKTHROUGH_COPY,
 } from '@/lib/copy';
 import type {
+  RiskFocusKey,
   RoundTripFocusKey,
   WalkthroughFocusKey,
 } from '@/lib/calc-walkthrough';
@@ -205,6 +206,10 @@ export function TokenReportClient({
     variant: CalcWalkthroughVariant;
     focus?: WalkthroughFocusKey;
   } | null>(null);
+  const openRiskWalkthrough = useCallback(
+    (focus: RiskFocusKey) => setWalkthrough({ variant: 'risk-score', focus }),
+    [],
+  );
   const openRoundTripWalkthrough = useCallback(
     (focus: RoundTripFocusKey) => setWalkthrough({ variant: 'round-trip', focus }),
     [],
@@ -1286,8 +1291,12 @@ export function TokenReportClient({
                     <span className="truncate">Token Security &amp; Rug Signals</span>
                   </div>
                   {report.riskAssessment ? (
-                    <span
-                      className={`shrink-0 whitespace-nowrap rounded border px-2 py-0.5 font-mono text-[10px] font-bold uppercase ${
+                    <button
+                      type="button"
+                      data-testid="risk-trigger-score"
+                      aria-label={`${WALKTHROUGH_COPY.SEE_HOW}: how we scored ${report.riskAssessment.label} (${report.riskAssessment.score}/100)`}
+                      onClick={() => openRiskWalkthrough('risk-score')}
+                      className={`shrink-0 cursor-pointer whitespace-nowrap rounded border px-2 py-0.5 font-mono text-[10px] font-bold uppercase underline decoration-dotted underline-offset-2 transition hover:brightness-125 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 ${
                         report.riskAssessment.level === 'CRITICAL' ||
                         report.riskAssessment.level === 'HIGH'
                           ? 'border-loss/50 bg-loss/15 text-loss'
@@ -1297,7 +1306,7 @@ export function TokenReportClient({
                       }`}
                     >
                       {report.riskAssessment.label} ({report.riskAssessment.score}/100)
-                    </span>
+                    </button>
                   ) : null}
                 </div>
 
@@ -1311,9 +1320,13 @@ export function TokenReportClient({
                         report.riskAssessment!.factors.length % 2 === 1 &&
                         idx === report.riskAssessment!.factors.length - 1;
                       return (
-                        <div
+                        <button
+                          type="button"
                           key={factor.id}
-                          className={`min-w-0 rounded-lg border border-border bg-bg p-2.5 ${
+                          data-testid={`risk-trigger-${factor.id}`}
+                          aria-label={`${WALKTHROUGH_COPY.SEE_HOW}: how ${factor.label} is scored (${factor.detail})`}
+                          onClick={() => openRiskWalkthrough(`risk-${factor.id}`)}
+                          className={`group min-w-0 cursor-pointer rounded-lg border border-border bg-bg p-2.5 text-left transition hover:border-accent/50 hover:bg-accent/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 ${
                             isTrailingOdd ? 'sm:col-span-2' : ''
                           }`}
                         >
@@ -1321,6 +1334,14 @@ export function TokenReportClient({
                             <span className="min-w-0 break-words text-[10px] font-semibold uppercase tracking-wider text-fg-subtle">
                               {factor.label}
                             </span>
+                            <span className="flex shrink-0 items-center gap-1.5">
+                              <span
+                                aria-hidden="true"
+                                className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-accent opacity-0 transition group-hover:opacity-100 group-focus-visible:opacity-100"
+                              >
+                                {WALKTHROUGH_COPY.SEE_HOW}
+                                <ArrowRight className="h-2.5 w-2.5" />
+                              </span>
                             <span
                               className={`mt-1 h-1.5 w-1.5 shrink-0 rounded-full ${
                                 factor.severity === 'danger'
@@ -1330,11 +1351,12 @@ export function TokenReportClient({
                                     : 'bg-gain'
                               }`}
                             />
+                            </span>
                           </div>
                           <strong className="mt-1 block break-words text-xs text-fg">
                             {factor.detail}
                           </strong>
-                        </div>
+                        </button>
                       );
                     })}
                   </div>
@@ -1347,8 +1369,23 @@ export function TokenReportClient({
                 {report.drainRadar &&
                 (typeof report.drainRadar.txns24hBuys === 'number' ||
                   typeof report.drainRadar.txns24hSells === 'number') ? (
-                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-bg px-3 py-2 text-[11px]">
-                    <span className="text-fg-subtle">24h Pool Activity</span>
+                  <button
+                    type="button"
+                    data-testid="risk-trigger-pool-activity"
+                    aria-label={`${WALKTHROUGH_COPY.SEE_HOW}: what the 24h pool activity means`}
+                    onClick={() => openRiskWalkthrough('risk-pool-activity')}
+                    className="group flex w-full cursor-pointer flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-bg px-3 py-2 text-left text-[11px] transition hover:border-accent/50 hover:bg-accent/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+                  >
+                    <span className="inline-flex items-center gap-1.5 text-fg-subtle">
+                      24h Pool Activity
+                      <span
+                        aria-hidden="true"
+                        className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-accent opacity-0 transition group-hover:opacity-100 group-focus-visible:opacity-100"
+                      >
+                        {WALKTHROUGH_COPY.SEE_HOW}
+                        <ArrowRight className="h-2.5 w-2.5" />
+                      </span>
+                    </span>
                     <span className="num font-mono font-semibold text-fg">
                       <span className="text-gain">
                         {report.drainRadar.txns24hBuys ?? 0} Buys
@@ -1358,7 +1395,7 @@ export function TokenReportClient({
                         {report.drainRadar.txns24hSells ?? 0} Sells
                       </span>
                     </span>
-                  </div>
+                  </button>
                 ) : null}
               </div>
             </motion.section>

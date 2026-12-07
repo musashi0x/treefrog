@@ -30,10 +30,12 @@ import {
   PoolCardSkeletonGrid,
   ScanningProgressBar,
 } from '@/components/ui/LoadingStates';
+import { DiscoverySafetyBoard } from '@/components/ui/DiscoverySafetyBoard';
 import { TreefrogLogo } from '@/components/ui/TreefrogLogo';
 import { BRAND_NAME, BRAND_TAGLINE, GUARD_TERMS, TRAP_VERDICT_LABELS } from '@/lib/copy';
 import { GUARD_DEMO_SCENARIOS } from '@/lib/demo-wallets';
-import { formatCompactUsd, formatUsd } from '@/lib/trace-utils';
+import { snapScanSize } from '@/lib/quick-verdict-groups';
+import { formatUsd } from '@/lib/trace-utils';
 import {
   GUARD_BUY_SIZE_PRESETS,
   type DiscoveredSolanaPool,
@@ -120,46 +122,6 @@ function isBrandSafePool(pool: DiscoveredSolanaPool): boolean {
   return !NSFW_ROOTS.some((root) => combined.includes(root));
 }
 
-interface PoolDepthVisual {
-  fillPct: number;
-  barClass: string;
-  tag?: { label: string; className: string };
-}
-
-function getPoolDepthVisual(reserveInUsd: number): PoolDepthVisual {
-  const safeReserve = Math.max(0, reserveInUsd);
-  const logRatio =
-    safeReserve > 0
-      ? (Math.log10(Math.max(safeReserve, 1_000)) - 3) / 3.4
-      : 0;
-  const fillPct = Math.round(Math.min(100, Math.max(12, logRatio * 100)));
-
-  if (safeReserve < 25_000) {
-    return {
-      fillPct,
-      barClass: 'bg-loss',
-      tag: {
-        label: 'Thin Pool',
-        className: 'border-loss/35 bg-loss/12 text-loss',
-      },
-    };
-  }
-  if (safeReserve < 100_000) {
-    return {
-      fillPct,
-      barClass: 'bg-warn',
-      tag: {
-        label: 'Shallow',
-        className: 'border-warn/35 bg-warn/12 text-warn',
-      },
-    };
-  }
-  return {
-    fillPct,
-    barClass: 'bg-gain',
-  };
-}
-
 function truncateAddress(address: string): string {
   const trimmed = address.trim();
   if (trimmed.length <= 10) return trimmed;
@@ -205,6 +167,11 @@ export function LandingClient() {
     if (!Number.isFinite(parsed) || parsed < 10) return buyUsd;
     return Math.min(1_000_000, Math.round(parsed));
   }, [buyUsd, customBuyInput]);
+
+  const scanSizeUsd = useMemo(
+    () => snapScanSize(effectiveBuyUsd),
+    [effectiveBuyUsd],
+  );
 
   useEffect(() => {
     if (typeof fetch !== 'function') {
@@ -721,105 +688,12 @@ export function LandingClient() {
               try a curated demo scenario.
             </p>
           ) : (
-            <div
-              className={`grid items-stretch gap-2.5 transition-opacity duration-200 sm:grid-cols-2 lg:grid-cols-3 ${
-                isLoadingDiscovery ? 'opacity-60' : 'opacity-100'
-              }`}
-            >
-              {safeDiscoveredPools.slice(0, 9).map((pool, idx) => {
-                const depth = getPoolDepthVisual(pool.reserveInUsd);
-                const change = pool.priceChange24hPct;
-                return (
-                  <motion.div
-                    key={`${discoveryKind}-${pool.poolAddress}-${pool.mint}`}
-                    initial={isInstantMotion ? false : { opacity: 0, y: 6 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{
-                      duration: isInstantMotion ? 0 : 0.22,
-                      delay: isInstantMotion ? 0 : Math.min(idx, 8) * 0.025,
-                      ease: [0.22, 1, 0.36, 1],
-                    }}
-                    className="h-full min-w-0"
-                  >
-                    <Link
-                      href={buildTokenPath(pool.mint, effectiveBuyUsd)}
-                      data-testid={`discovery-pool-${pool.mint}`}
-                      className="canopy-card-interactive group flex h-full min-w-0 flex-col justify-between gap-3 rounded-lg border border-border bg-bg/85 p-3.5 hover:border-accent/55 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
-                    >
-                      <div className="flex min-w-0 items-start justify-between gap-2">
-                        <div className="min-w-0 flex-1">
-                          <div className="flex min-w-0 items-center gap-1.5">
-                            <span className="min-w-0 truncate font-display text-sm font-bold text-fg group-hover:text-accent">
-                              {pool.symbol}
-                            </span>
-                            <span className="max-w-[96px] shrink-0 truncate rounded border border-border bg-surface px-1.5 py-0.5 text-[10px] font-medium text-fg-subtle">
-                              {pool.dex}
-                            </span>
-                          </div>
-                          <p className="mt-0.5 truncate text-[11px] text-fg-muted">
-                            {pool.name}
-                          </p>
-                        </div>
-
-                        {typeof change === 'number' && Number.isFinite(change) ? (
-                          <span
-                            className={`num shrink-0 whitespace-nowrap rounded px-1.5 py-0.5 font-mono text-[11px] font-semibold ${
-                              change >= 0
-                                ? 'bg-gain/12 text-gain'
-                                : 'bg-loss/12 text-loss'
-                            }`}
-                          >
-                            {change >= 0 ? '+' : ''}
-                            {change.toFixed(1)}%
-                          </span>
-                        ) : null}
-                      </div>
-
-                      <div className="min-w-0 space-y-1.5">
-                        <div className="flex items-center justify-between gap-2 text-[11px]">
-                          <span className="truncate text-fg-subtle">
-                            LP{' '}
-                            <strong className="num text-fg">
-                              {formatCompactUsd(pool.reserveInUsd)}
-                            </strong>
-                          </span>
-                          <span className="shrink-0 whitespace-nowrap text-fg-subtle">
-                            24h Vol{' '}
-                            <strong className="num text-fg">
-                              {formatCompactUsd(pool.volume24hUsd)}
-                            </strong>
-                          </span>
-                        </div>
-
-                        <div className="flex items-center gap-2">
-                          <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-surface-2">
-                            <motion.div
-                              initial={isInstantMotion ? false : { width: 0 }}
-                              animate={{ width: `${depth.fillPct}%` }}
-                              transition={{
-                                duration: isInstantMotion ? 0 : 0.4,
-                                delay: isInstantMotion
-                                  ? 0
-                                  : Math.min(idx, 8) * 0.025 + 0.06,
-                                ease: [0.22, 1, 0.36, 1],
-                              }}
-                              className={`h-full rounded-full ${depth.barClass}`}
-                            />
-                          </div>
-                          {depth.tag ? (
-                            <span
-                              className={`shrink-0 whitespace-nowrap rounded border px-1.5 py-0.5 text-[9px] font-semibold ${depth.tag.className}`}
-                            >
-                              {depth.tag.label}
-                            </span>
-                          ) : null}
-                        </div>
-                      </div>
-                    </Link>
-                  </motion.div>
-                );
-              })}
-            </div>
+            <DiscoverySafetyBoard
+              pools={safeDiscoveredPools}
+              scanSizeUsd={scanSizeUsd}
+              buildHref={(mint) => buildTokenPath(mint, effectiveBuyUsd)}
+              dimmed={isLoadingDiscovery}
+            />
           )}
         </section>
       </div>

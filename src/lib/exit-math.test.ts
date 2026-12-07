@@ -21,6 +21,10 @@ import {
   computeSplitChunkRawAmount,
   interpolateMaxSafeBuyUsd,
   interpolateMaxSafeBuyUsdWithTrace,
+  finalizeRiskScore,
+  pickRiskBracket,
+  riskLevelForScore,
+  RISK_RULES,
   isTrappedExit,
   sortTokensByLossDesc,
   toPoolDrainSummary,
@@ -1138,5 +1142,42 @@ describe('interpolateMaxSafeBuyUsdWithTrace', () => {
     );
     expect(trace.reason).toBe('no-route');
     expect(trace.maxBuyUsd).toBe(0);
+  });
+});
+
+describe('shared risk scoring rules', () => {
+  it('pins GT score bracket boundaries (45 / 70)', () => {
+    const r = RISK_RULES.gt_score;
+    expect(pickRiskBracket(r, 70).bracket.points).toBe(0);
+    expect(pickRiskBracket(r, 69.9).bracket.points).toBe(12);
+    expect(pickRiskBracket(r, 45).bracket.points).toBe(12);
+    expect(pickRiskBracket(r, 44.9).bracket.points).toBe(25);
+  });
+
+  it('pins top-10 holder boundaries (25 / 50)', () => {
+    const r = RISK_RULES.top_holders;
+    expect(pickRiskBracket(r, 50).bracket.points).toBe(25);
+    expect(pickRiskBracket(r, 49.9).bracket.points).toBe(12);
+    expect(pickRiskBracket(r, 25).bracket.points).toBe(12);
+    expect(pickRiskBracket(r, 24.9).bracket.points).toBe(0);
+  });
+
+  it('pins price collapse boundaries (30 / 50)', () => {
+    expect(assessPriceCollapse({ priceChange24hPct: -50 }).priceCollapseSeverity).toBe('CRITICAL');
+    expect(assessPriceCollapse({ priceChange24hPct: -49.9 }).priceCollapseSeverity).toBe('WARNING');
+    expect(assessPriceCollapse({ priceChange24hPct: -30 }).priceCollapseSeverity).toBe('WARNING');
+    expect(assessPriceCollapse({ priceChange24hPct: -29.9 }).priceCollapseSeverity).toBe('NONE');
+  });
+
+  it('pins level bands (20 / 40 / 65) and cap / trapped floor', () => {
+    expect(riskLevelForScore(19).level).toBe('LOW');
+    expect(riskLevelForScore(20).level).toBe('MEDIUM');
+    expect(riskLevelForScore(39).level).toBe('MEDIUM');
+    expect(riskLevelForScore(40).level).toBe('HIGH');
+    expect(riskLevelForScore(64).level).toBe('HIGH');
+    expect(riskLevelForScore(65).level).toBe('CRITICAL');
+    expect(finalizeRiskScore(140, false)).toBe(100);
+    expect(finalizeRiskScore(40, true)).toBe(65);
+    expect(finalizeRiskScore(40, false)).toBe(40);
   });
 });

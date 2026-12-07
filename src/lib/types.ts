@@ -403,6 +403,53 @@ export type TrapVerdict =
   | 'HIGH_RISK'
   | 'TRAP_UNSELLABLE';
 
+// ----------------------------------------------------------------------------
+// Safe / Avoid Discovery Lists — Quick Verdict Domain Types
+// ----------------------------------------------------------------------------
+
+export type QuickVerdictStatus = TrapVerdict | 'UNVERIFIED';
+
+export type QuickVerdictUnverifiedReason =
+  | 'RATE_LIMITED'
+  | 'TIMEOUT'
+  | 'UPSTREAM_ERROR'
+  | 'NO_DEMO_DATA';
+
+export interface QuickVerdictResult {
+  mint: string;
+  /** Snapped scan size (nearest buy preset) in USD. */
+  sizeUsd: number;
+  status: QuickVerdictStatus;
+  label: string;
+  /** Round-trip cost in percentage points (0..100); absent when UNVERIFIED. */
+  roundTripLossPct?: number;
+  topReason: string;
+  unverifiedReason?: QuickVerdictUnverifiedReason;
+  dataSource: PortfolioDataSource;
+  cacheHit: boolean;
+  scannedAt: string;
+}
+
+export interface SafeListEntry {
+  pool: DiscoveredSolanaPool;
+  verdict: QuickVerdictResult;
+}
+
+export interface SafeListGroups<T = SafeListEntry> {
+  safe: T[];
+  caution: T[];
+  avoid: T[];
+  unverified: T[];
+}
+
+export interface SafeListResponse {
+  kind: DiscoveryPoolKind;
+  sizeUsd: number;
+  dataSource: PortfolioDataSource;
+  groups: SafeListGroups;
+  scannedAt: string;
+}
+
 export interface RoundTripQuotePoint {
   buyUsd: number;
   buyRouteAvailable: boolean;
@@ -589,3 +636,25 @@ export interface TokenGuardReportResponse {
   demoScenarioId?: GuardDemoScenarioId;
   calcTrace?: GuardCalcTrace;
 }
+
+
+/**
+ * LP drain detection thresholds (shared with the risk score walkthrough).
+ * Ratios are fractions of the current pool reserve (or baseline reserve).
+ */
+export const DRAIN_RULES = {
+  /** LP events: net removed ≥ 20% of reserve → drained. */
+  drainedNetRemoveRatio: 0.2,
+  /** LP events: small pools (< $50k reserve)... */
+  smallPoolReserveUsd: 50_000,
+  /** ...with a single removal and net removal ≥ $5k → drained. */
+  smallPoolSingleRemoveUsd: 5_000,
+  /** LP events: net removed ≥ 45% of reserve → critical. */
+  criticalNetRemoveRatio: 0.45,
+  /** LP events: single removal and net both ≥ 35% of reserve → critical. */
+  criticalSingleRemoveRatio: 0.35,
+  /** Reserve delta: drop ≥ 25% vs baseline → warning. */
+  warningReserveDropRatio: 0.25,
+  /** Reserve delta: drop ≥ 45% vs baseline → critical. */
+  criticalReserveDropRatio: 0.45,
+} as const;

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   ArrowRight,
@@ -241,6 +241,15 @@ export function DumpPressureWalkthrough({
 
   const [stepIndex, setStepIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
+  const stageRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!isPlaying) return;
+    stageRef.current?.scrollIntoView?.({
+      block: 'nearest',
+      behavior: isInstant ? 'auto' : 'smooth',
+    });
+  }, [isPlaying, stepIndex, isInstant]);
 
   useEffect(() => {
     if (!isPlaying || isInstant) return;
@@ -603,6 +612,7 @@ export function DumpPressureWalkthrough({
 
       {/* Stage Content Canvas */}
       <div
+        ref={stageRef}
         data-testid="dump-walkthrough-stage"
         data-step={stepIndex}
         className="mt-2.5 rounded-lg border border-border/80 bg-surface/90 p-3"

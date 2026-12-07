@@ -67,6 +67,60 @@ describe('StepRail', () => {
     render(<StepRail steps={steps} visibleCount={2} isComplete={false} />);
     expect(screen.getAllByRole('listitem')).toHaveLength(2);
   });
+
+  it('scrolls newly revealed steps into view as playback progresses and resets on replay', () => {
+    const steps = buildRoundTripSteps(demo(DEMO_MINT_ADDRESSES.LIQFROG));
+    const scrolledIds: string[] = [];
+    const origScrollIntoView = HTMLElement.prototype.scrollIntoView;
+    HTMLElement.prototype.scrollIntoView = function (this: HTMLElement) {
+      const id = this.getAttribute('data-testid');
+      if (id) scrolledIds.push(id);
+    };
+    try {
+      const { rerender } = render(
+        <StepRail steps={steps} visibleCount={1} focusIndex={1} isComplete={false} />,
+      );
+      expect(scrolledIds).toEqual([]);
+
+      for (let v = 2; v <= steps.length; v += 1) {
+        rerender(
+          <StepRail
+            steps={steps}
+            visibleCount={v}
+            focusIndex={1}
+            isComplete={v === steps.length}
+          />,
+        );
+      }
+      // Followed each step as it appeared, rather than jumping back to focusIndex.
+      expect(scrolledIds).toEqual(
+        steps.slice(1).map((s) => `walkthrough-step-${s.id}`),
+      );
+
+      // Replay resets visibleCount back to 1 and scrolls back to step 1.
+      rerender(
+        <StepRail steps={steps} visibleCount={1} focusIndex={1} isComplete={false} />,
+      );
+      expect(scrolledIds[scrolledIds.length - 1]).toBe(
+        `walkthrough-step-${steps[0].id}`,
+      );
+
+      // Jumping to all steps (e.g. "Show all") scrolls to the focused step.
+      rerender(
+        <StepRail
+          steps={steps}
+          visibleCount={steps.length}
+          focusIndex={1}
+          isComplete
+        />,
+      );
+      expect(scrolledIds[scrolledIds.length - 1]).toBe(
+        `walkthrough-step-${steps[1].id}`,
+      );
+    } finally {
+      HTMLElement.prototype.scrollIntoView = origScrollIntoView;
+    }
+  });
 });
 
 describe('CalcWalkthroughSheet', () => {

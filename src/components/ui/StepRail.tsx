@@ -30,21 +30,47 @@ export function StepRail({
   const prefersReducedMotion = useReducedMotion();
   const instant =
     Boolean(prefersReducedMotion) || process.env.NODE_ENV === 'test';
-  const focusRef = useRef<HTMLLIElement | null>(null);
+  const listRef = useRef<HTMLOListElement | null>(null);
+  const prevVisibleCountRef = useRef(visibleCount);
+  const didMountScrollRef = useRef(false);
 
   useEffect(() => {
-    if (isComplete && focusRef.current?.scrollIntoView) {
-      focusRef.current.scrollIntoView({
-        block: 'nearest',
-        behavior: instant ? 'auto' : 'smooth',
-      });
+    const prev = prevVisibleCountRef.current;
+    prevVisibleCountRef.current = visibleCount;
+    const items = listRef.current?.children;
+    if (!items) return;
+
+    const behavior: ScrollBehavior = instant ? 'auto' : 'smooth';
+    const focusEl =
+      focusIndex !== undefined
+        ? (items[focusIndex] as HTMLElement | undefined)
+        : undefined;
+    const latestEl =
+      visibleCount > 0
+        ? (items[visibleCount - 1] as HTMLElement | undefined)
+        : undefined;
+
+    if (!didMountScrollRef.current) {
+      didMountScrollRef.current = true;
+      if (isComplete && focusEl?.scrollIntoView) {
+        focusEl.scrollIntoView({ block: 'nearest', behavior });
+      }
+      return;
     }
-  }, [isComplete, instant]);
+
+    if (visibleCount > prev) {
+      const jumped = visibleCount - prev > 1;
+      const target = jumped && focusEl ? focusEl : latestEl;
+      target?.scrollIntoView?.({ block: 'nearest', behavior });
+    } else if (visibleCount < prev) {
+      latestEl?.scrollIntoView?.({ block: 'nearest', behavior });
+    }
+  }, [visibleCount, focusIndex, isComplete, instant]);
 
   const visible = steps.slice(0, visibleCount);
 
   return (
-    <ol data-testid="step-rail" className="relative space-y-3">
+    <ol ref={listRef} data-testid="step-rail" className="relative space-y-3">
       {visible.map((step, idx) => {
         const isLast = idx === steps.length - 1;
         const isFocus = focusIndex === idx;
@@ -54,14 +80,13 @@ export function StepRail({
         return (
           <motion.li
             key={step.id}
-            ref={isFocus ? focusRef : undefined}
             data-testid={`walkthrough-step-${step.id}`}
             data-status={step.status}
             data-focus={isFocus ? 'true' : undefined}
             initial={instant ? false : { opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: instant ? 0 : 0.28, ease: [0.22, 1, 0.36, 1] }}
-            className="relative flex scroll-mt-48 gap-3"
+            className="relative flex scroll-mt-48 scroll-mb-6 gap-3"
           >
             {/* Rail: number bubble + connector */}
             <div className="flex flex-col items-center">

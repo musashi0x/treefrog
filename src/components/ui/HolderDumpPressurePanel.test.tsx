@@ -70,4 +70,36 @@ describe('HolderDumpPressurePanel', () => {
     expect(table.querySelectorAll('tr[data-excluded="true"]').length).toBe(2);
     expect(table.textContent).toContain('Excluded');
   });
+
+  it('renders the interactive 4-step inline calculation walkthrough and steps through AMM math', () => {
+    const lp = scenario('active-lp-drain');
+    const data = getDemoDumpPressure(lp.mint, lp.defaultBuyUsd)!;
+
+    render(
+      <HolderDumpPressurePanel
+        symbol="DRAIN"
+        state={{ status: 'ready', data }}
+      />,
+    );
+
+    const inline = screen.getByTestId('dump-pressure-inline-walkthrough');
+    expect(inline).toBeTruthy();
+    expect(screen.getByTestId('dump-walkthrough-stage').getAttribute('data-step')).toBe('0');
+    expect(screen.getByTestId('dump-walkthrough-tab-0').getAttribute('aria-selected')).toBe('true');
+
+    // Step 1 -> Pool Drains (y_eff and y')
+    fireEvent.click(screen.getByTestId('dump-walkthrough-next'));
+    expect(screen.getByTestId('dump-walkthrough-stage').getAttribute('data-step')).toBe('1');
+    expect(screen.getByTestId('dump-walkthrough-stage').textContent).toContain('y_eff');
+
+    // Step 2 -> Constant-Product AMM Curve SVG
+    fireEvent.click(screen.getByTestId('dump-walkthrough-tab-2'));
+    expect(screen.getByTestId('dump-walkthrough-stage').getAttribute('data-step')).toBe('2');
+    expect(screen.getByTestId('dump-walkthrough-amm-curve')).toBeTruthy();
+
+    // Step 3 -> Your Exit After Dump with calibration factor c
+    fireEvent.click(screen.getByTestId('dump-walkthrough-tab-3'));
+    expect(screen.getByTestId('dump-walkthrough-stage').getAttribute('data-step')).toBe('3');
+    expect(screen.getByTestId('dump-walkthrough-stage').textContent).toContain('c =');
+  });
 });

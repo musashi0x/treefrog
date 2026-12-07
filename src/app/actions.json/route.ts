@@ -10,6 +10,10 @@ export function GET() {
           apiPath: '/api/actions/guard?mint=*',
         },
         {
+          pathPattern: '/blink',
+          apiPath: '/api/actions/guard',
+        },
+        {
           pathPattern: '/api/actions/guard',
           apiPath: '/api/actions/guard',
         },

@@ -79,7 +79,7 @@ import type {
   RoundTripFocusKey,
   WalkthroughFocusKey,
 } from '@/lib/calc-walkthrough';
-import { buildBlinkDialUrl } from '@/lib/solana-actions';
+import { buildBlinkPagePath } from '@/lib/solana-actions';
 import { applyDumpPressureEscalation } from '@/lib/exit-math';
 import {
   formatCompactUsd,
@@ -467,7 +467,7 @@ export function TokenReportClient({
   const origin =
     mounted && typeof window !== 'undefined' ? window.location.origin : '';
   const fullShareUrl = `${origin}${sharePath}`;
-  const blinkUrl = buildBlinkDialUrl(origin || 'https://treefrog.app', mint, buyUsd);
+  const blinkPath = buildBlinkPagePath(mint, buyUsd);
   const shareTweetText = report && displayedVerdict
     ? `${BRAND_NAME} check on $${report.token.symbol} (${formatUsd(report.buyUsd)} buy): ${report.quote.roundTripLossPct.toFixed(1)}% Round-Trip Cost · Max Safe Buy ${formatUsd(report.maxSafeBuy.at5Pct.maxBuyUsd)} · Verdict: ${TRAP_VERDICT_LABELS[displayedVerdict]}`
     : `${BRAND_NAME} pre-trade liquidity check`;
@@ -747,16 +747,14 @@ export function TokenReportClient({
               <span>Post on X</span>
             </a>
 
-            <a
-              href={blinkUrl}
-              target="_blank"
-              rel="noopener noreferrer"
+            <Link
+              href={blinkPath}
               data-testid="open-safe-entry-blink"
               className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-md border border-accent/45 bg-accent/10 px-2 text-[11px] font-semibold text-accent transition hover:bg-accent/20 sm:px-2.5 sm:text-xs"
             >
               <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Safe Entry Blink</span>
-            </a>
+            </Link>
 
             <button
               type="button"

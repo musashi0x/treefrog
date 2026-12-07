@@ -67,12 +67,31 @@ export function buildActionGuardPath(mint?: string, sizeUsd?: number): string {
 
 export const buildActionExitPath = buildActionGuardPath;
 
+export function buildBlinkPagePath(mint?: string, sizeUsd?: number): string {
+  if (!mint || !mint.trim()) {
+    return '/blink';
+  }
+  const params = new URLSearchParams({ mint: mint.trim() });
+  if (sizeUsd !== undefined && Number.isFinite(sizeUsd) && sizeUsd >= 10) {
+    params.set('size', String(Math.round(sizeUsd)));
+  }
+  return `/blink?${params.toString()}`;
+}
+
+export function buildSolanaActionUri(
+  origin: string,
+  mint?: string,
+  sizeUsd?: number,
+): string {
+  const cleanOrigin = origin.replace(/\/$/, '');
+  return `solana-action:${cleanOrigin}${buildActionGuardPath(mint, sizeUsd)}`;
+}
+
 export function buildBlinkDialUrl(
   origin: string,
   mint: string,
   sizeUsd?: number,
 ): string {
-  const cleanOrigin = origin.replace(/\/$/, '');
-  const actionUrl = `${cleanOrigin}${buildActionGuardPath(mint, sizeUsd)}`;
-  return `https://dial.to/?action=${encodeURIComponent(`solana-action:${actionUrl}`)}`;
+  const actionUri = buildSolanaActionUri(origin, mint, sizeUsd);
+  return `https://dial.to/?action=${encodeURIComponent(actionUri)}`;
 }

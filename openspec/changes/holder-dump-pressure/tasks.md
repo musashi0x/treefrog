@@ -37,5 +37,5 @@
 
 ## 6. Docs & Integration Check
 
-- [ ] 6.1 Document Holder Dump Pressure (feature bullet, the `GET /api/guard/dump-pressure` endpoint, the Analyst-plan note) in `README.md` and `treefrog_guard_architecture.md`. Verify the documented endpoint example returns a demo payload with `bun run dev`.
-- [ ] 6.2 Run `bun run typecheck`, `bun run lint`, `bun test`, and `bun run build`, and confirm all pass with zero errors.
+- [x] 6.1 Document Holder Dump Pressure (feature bullet, the `GET /api/guard/dump-pressure` endpoint, the Analyst-plan note) in `README.md` and `treefrog_guard_architecture.md`. Verify the documented endpoint example returns a demo payload with `bun run dev`.
+- [x] 6.2 Run `bun run typecheck`, `bun run lint`, `bun test`, and `bun run build`, and confirm all pass with zero errors.

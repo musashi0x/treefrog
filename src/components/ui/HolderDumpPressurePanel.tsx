@@ -4,6 +4,8 @@ import { useMemo, useState } from 'react';
 import { ChevronDown, Info, RefreshCw, Users } from 'lucide-react';
 import { Address } from '@/components/ui/Address';
 import { CountUp } from '@/components/ui/CountUp';
+import { DumpPressureWalkthrough } from '@/components/ui/DumpPressureWalkthrough';
+import { SpotlightCard } from '@/components/ui/SpotlightCard';
 import { formatUsdValue } from '@/lib/trace-utils';
 import {
   DUMP_COHORT_LABELS,
@@ -41,12 +43,13 @@ const SEVERITY_BAR = { loss: 'bg-loss', warn: 'bg-warn', gain: 'bg-gain' } as co
 
 function PanelShell({ children, testId }: { children: React.ReactNode; testId: string }) {
   return (
-    <div
+    <SpotlightCard
+      corners
       data-testid={testId}
       className="hud-panel canopy-card flex h-full flex-col rounded-xl border border-border p-4 text-xs sm:p-5"
     >
-      {children}
-    </div>
+      <div className="relative z-10 flex h-full flex-col">{children}</div>
+    </SpotlightCard>
   );
 }
 
@@ -230,6 +233,13 @@ export function HolderDumpPressurePanel({
               </button>
             ) : null}
           </div>
+
+          <DumpPressureWalkthrough
+            symbol={symbol}
+            data={data}
+            scenario={scenario}
+            onOpenFullSheet={onOpenWalkthrough ? () => onOpenWalkthrough(cohortId) : undefined}
+          />
         </div>
       ) : null}
 

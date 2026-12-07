@@ -234,7 +234,7 @@ export function StepRail({
 
             {/* Unrolled Technique Scroll Card */}
             <div
-              className={`shinobi-scroll-card mb-1 min-w-0 flex-1 rounded-xl border-2 p-3 text-xs shadow-[3px_3px_0_0_var(--hud-shadow)] ${
+              className={`shinobi-scroll-card mb-1 min-w-0 flex-1 rounded-xl border-2 p-3.5 text-xs shadow-[3px_3px_0_0_var(--hud-shadow)] sm:p-4 sm:text-[13px] ${
                 unavailable
                   ? `border-dashed border-border bg-bg opacity-65 ${isFocus ? 'ring-2 ring-accent/40' : ''}`
                   : context
@@ -289,10 +289,10 @@ export function StepRail({
               {step.formulaLines && step.formulaLines.length > 0 ? (
                 <div
                   data-testid="step-formula-lines"
-                  className="num mt-2 space-y-1 overflow-x-auto rounded-md border-2 border-border bg-surface px-2.5 py-1.5 font-mono text-[11px] text-fg"
+                  className="num mt-2 space-y-1 rounded-md border-2 border-border bg-surface px-3 py-2 font-mono text-xs text-fg"
                 >
                   {step.formulaLines.map((line, lineIdx) => (
-                    <p key={lineIdx} className="whitespace-nowrap">
+                    <p key={lineIdx} className="whitespace-pre-wrap break-words">
                       {line}
                     </p>
                   ))}
@@ -340,7 +340,7 @@ export function StepRail({
               {step.formula ? (
                 <p
                   data-testid="step-formula"
-                  className="num mt-2 overflow-x-auto whitespace-nowrap rounded-md border-2 border-border bg-surface px-2.5 py-1.5 font-mono text-[11px] text-fg"
+                  className="num mt-2 whitespace-pre-wrap break-words rounded-md border-2 border-border bg-surface px-3 py-2 font-mono text-xs text-fg"
                 >
                   {step.formula}
                 </p>

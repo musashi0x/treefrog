@@ -443,6 +443,12 @@ input[type='number'].num {
     3px 3px 0 0 var(--manga-shadow);
 }
 
+/* Keep scroll step cards stacked vertically even when styled with explosive-tag danger border */
+.shinobi-scroll-card.explosive-tag {
+  display: block;
+  color: var(--color-fg);
+}
+
 /* Spinning shuriken keyframe */
 @keyframes shuriken-spin-kf {
   from {

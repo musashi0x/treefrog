@@ -132,7 +132,7 @@ export function SheetContent({
               />
             </DialogPrimitive.Overlay>
 
-            <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-6">
+            <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-5">
               <DialogPrimitive.Content
                 asChild
                 forceMount
@@ -148,7 +148,7 @@ export function SheetContent({
                       ? { duration: 0.01 }
                       : { duration: 0.3, ease: [0.22, 1, 0.36, 1] }
                   }
-                  className={`pointer-events-auto relative flex w-full max-w-2xl flex-col items-center outline-none ${className}`}
+                  className={`pointer-events-auto relative flex w-full max-w-4xl flex-col items-center outline-none ${className}`}
                 >
                   <ScrollRoller position="top" sealKanji={sealKanji} />
 
@@ -157,10 +157,10 @@ export function SheetContent({
                     data-testid="secret-scroll-body"
                     initial={
                       isInstant
-                        ? { maxHeight: '78vh', opacity: 1 }
+                        ? { maxHeight: '85vh', opacity: 1 }
                         : { maxHeight: '0vh', opacity: 0.65 }
                     }
-                    animate={{ maxHeight: '78vh', opacity: 1 }}
+                    animate={{ maxHeight: '85vh', opacity: 1 }}
                     exit={
                       isInstant
                         ? { opacity: 0 }
@@ -175,7 +175,7 @@ export function SheetContent({
                         ? { duration: 0.01 }
                         : { duration: 0.88, ease: [0.22, 1, 0.36, 1] }
                     }
-                    className="secret-scroll-paper relative z-0 -my-1.5 w-[calc(100%-1.5rem)] overflow-hidden text-fg sm:w-[calc(100%-2.25rem)]"
+                    className="secret-scroll-paper relative z-0 -my-1.5 w-[calc(100%-1.5rem)] overflow-hidden text-fg sm:w-[calc(100%-2.5rem)]"
                   >
                     {/* Cylindrical roller shadow curls */}
                     <div
@@ -191,7 +191,7 @@ export function SheetContent({
                     <div
                       ref={scrollViewportRef}
                       data-testid="secret-scroll-viewport"
-                      className="max-h-[78vh] overflow-y-auto overscroll-contain px-5 pt-4 pb-6 sm:px-7"
+                      className="max-h-[85vh] overflow-y-auto overscroll-contain px-6 pt-4 pb-7 sm:px-9"
                     >
                       {children}
                     </div>

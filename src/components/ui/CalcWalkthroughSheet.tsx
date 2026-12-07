@@ -200,7 +200,7 @@ export function CalcWalkthroughSheet({
       >
         <div
           data-testid="walkthrough-sticky-header"
-          className="manga-halftone sticky -top-4 z-20 -mx-5 border-b-2 border-border bg-surface/95 px-5 pt-4 pb-3 backdrop-blur-sm sm:-mx-7 sm:px-7"
+          className="manga-halftone sticky -top-4 z-20 -mx-6 border-b-2 border-border bg-surface/95 px-6 pt-4 pb-3 backdrop-blur-sm sm:-mx-9 sm:px-9"
         >
           <div className="flex items-start justify-between gap-3">
             <div className="flex min-w-0 items-start gap-2.5">

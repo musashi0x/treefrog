@@ -1,219 +1,236 @@
 'use client';
 
+import { useReducedMotion } from 'motion/react';
 import { SpotlightCard } from '@/components/ui/SpotlightCard';
 import { TreefrogLogo } from '@/components/ui/TreefrogLogo';
 
 export function SonarScope({ instant = false }: { instant?: boolean }) {
+  const prefersReducedMotion = useReducedMotion();
+  const skipMotion =
+    instant || Boolean(prefersReducedMotion) || process.env.NODE_ENV === 'test';
+
   return (
     <SpotlightCard
       corners
+      halftone
+      kanji="封"
       data-testid="hero-frog-mascot"
       aria-hidden="true"
-      className="hud-panel group flex flex-col justify-between gap-3 rounded-xl border border-border/90 p-4"
+      className="group flex flex-col justify-between gap-3 rounded-xl bg-surface p-4"
     >
-      {/* Top Shinobi Telemetry Bar */}
-      <div className="relative z-10 flex items-center justify-between gap-2">
-        <div className="inline-flex items-center gap-1.5 rounded-md border border-accent/40 bg-accent/10 px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-accent">
+      {/* Top Shinobi Headband Plate Telemetry Bar */}
+      <div className="headband-plate relative z-10 flex items-center justify-between gap-2 rounded-md border-2 border-border px-2.5 py-1.5">
+        <div className="inline-flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-wider text-accent">
           <span
-            className={`h-1.5 w-1.5 rounded-full bg-accent ${
-              instant ? '' : 'animate-pulse'
+            className={`h-2 w-2 rounded-full bg-accent ring-2 ring-accent/30 ${
+              skipMotion ? '' : 'animate-pulse'
             }`}
           />
-          MYŌBOKU SEAL ACTIVE
+          SUMMONING SEAL · ACTIVE
         </div>
-        <span className="num font-mono text-[10px] text-fg-subtle">
-          KUCHIYOSE · 360°
+        <span className="num font-mono text-[10px] font-bold text-fg-muted">
+          口寄せ · 360°
         </span>
       </div>
 
-      {/* Kuchiyose Summoning Seal */}
-      <div className="relative z-10 mx-auto my-0.5 flex h-40 w-40 items-center justify-center rounded-full border border-accent/35 bg-bg/92 shadow-[inset_0_0_30px_rgb(var(--hud-accent-rgb)/0.16),0_0_36px_-12px_rgb(var(--hud-accent-rgb)/0.38)]">
-        {/* Static Concentric Geometric Summoning Seal SVG */}
+      {/* Summoning Seal & Chakra Eye Scanner */}
+      <div className="relative z-10 mx-auto my-0.5 flex h-44 w-44 items-center justify-center rounded-full border-2 border-accent/65 bg-bg/95 shadow-[inset_0_0_32px_rgb(var(--hud-accent-rgb)/0.22),0_0_36px_-10px_rgb(var(--hud-accent-rgb)/0.45)]">
+        {/* Static Cel-Shaded Sealing-Jutsu Geometric Circle */}
         <svg
-          viewBox="0 0 180 180"
+          viewBox="0 0 200 200"
           fill="none"
           xmlns="http://www.w3.org/2000/svg"
           className="pointer-events-none absolute inset-0 h-full w-full"
         >
-          {/* Outer summoning boundary & inner double seal rings */}
+          {/* Outer ink sealing rings */}
           <circle
-            cx="90"
-            cy="90"
-            r="83"
+            cx="100"
+            cy="100"
+            r="92"
             stroke="var(--color-accent)"
-            strokeOpacity="0.32"
-            strokeWidth="1"
+            strokeOpacity="0.6"
+            strokeWidth="2"
           />
           <circle
-            cx="90"
-            cy="90"
-            r="74"
+            cx="100"
+            cy="100"
+            r="83"
             stroke="var(--color-warn)"
-            strokeOpacity="0.28"
-            strokeWidth="1"
-            strokeDasharray="4 4"
+            strokeOpacity="0.45"
+            strokeWidth="1.25"
+            strokeDasharray="6 4"
           />
           <circle
-            cx="90"
-            cy="90"
-            r="56"
-            stroke="var(--color-border)"
-            strokeOpacity="0.9"
-            strokeWidth="1"
+            cx="100"
+            cy="100"
+            r="64"
+            stroke="var(--color-fg-subtle)"
+            strokeOpacity="0.55"
+            strokeWidth="1.5"
           />
           <circle
-            cx="90"
-            cy="90"
+            cx="100"
+            cy="100"
             r="46"
             stroke="var(--color-accent)"
-            strokeOpacity="0.28"
-            strokeWidth="1"
+            strokeOpacity="0.45"
+            strokeWidth="1.5"
           />
 
-          {/* Geometric seal diamond & cardinal lines */}
+          {/* Interlocking 8-point sealing-jutsu star */}
           <polygon
-            points="90,34 146,90 90,146 34,90"
+            points="100,26 174,100 100,174 26,100"
             stroke="var(--color-warn)"
-            strokeOpacity="0.2"
-            strokeWidth="1"
+            strokeOpacity="0.32"
+            strokeWidth="1.4"
           />
           <polygon
-            points="50.4,50.4 129.6,50.4 129.6,129.6 50.4,129.6"
+            points="48,48 152,48 152,152 48,152"
             stroke="var(--color-accent)"
-            strokeOpacity="0.16"
-            strokeWidth="1"
+            strokeOpacity="0.28"
+            strokeWidth="1.4"
+          />
+
+          {/* Cardinal seal spoke marks */}
+          <line
+            x1="12"
+            y1="100"
+            x2="38"
+            y2="100"
+            stroke="var(--color-accent)"
+            strokeOpacity="0.6"
+            strokeWidth="1.6"
           />
           <line
-            x1="16"
-            y1="90"
-            x2="42"
-            y2="90"
-            stroke="var(--color-border)"
-            strokeOpacity="0.8"
+            x1="162"
+            y1="100"
+            x2="188"
+            y2="100"
+            stroke="var(--color-accent)"
+            strokeOpacity="0.6"
+            strokeWidth="1.6"
           />
           <line
-            x1="138"
-            y1="90"
-            x2="164"
-            y2="90"
-            stroke="var(--color-border)"
-            strokeOpacity="0.8"
+            x1="100"
+            y1="12"
+            x2="100"
+            y2="38"
+            stroke="var(--color-accent)"
+            strokeOpacity="0.6"
+            strokeWidth="1.6"
           />
           <line
-            x1="90"
-            y1="16"
-            x2="90"
-            y2="42"
-            stroke="var(--color-border)"
-            strokeOpacity="0.8"
-          />
-          <line
-            x1="90"
-            y1="138"
-            x2="90"
-            y2="164"
-            stroke="var(--color-border)"
-            strokeOpacity="0.8"
+            x1="100"
+            y1="162"
+            x2="100"
+            y2="188"
+            stroke="var(--color-accent)"
+            strokeOpacity="0.6"
+            strokeWidth="1.6"
           />
         </svg>
 
-        {/* Slow-rotating outer chakra ring */}
+        {/* Orbiting Chakra-Eye Tomoe Ring (3 stylized tomoe nodes) */}
         <svg
-          viewBox="0 0 180 180"
+          viewBox="0 0 200 200"
           fill="none"
           xmlns="http://www.w3.org/2000/svg"
-          style={instant ? undefined : { animationDuration: '18s' }}
+          style={skipMotion ? undefined : { animationDuration: '14s' }}
           className={`pointer-events-none absolute inset-0 h-full w-full ${
-            instant ? '' : 'hud-sonar-sweep'
+            skipMotion ? '' : 'hud-sonar-sweep'
           }`}
         >
           <circle
-            cx="90"
-            cy="90"
-            r="79"
+            cx="100"
+            cy="100"
+            r="64"
             stroke="var(--color-accent)"
-            strokeOpacity="0.45"
-            strokeWidth="1.4"
-            strokeDasharray="14 22 4 14"
+            strokeOpacity="0.7"
+            strokeWidth="1.6"
+            strokeDasharray="18 14 4 14"
             strokeLinecap="round"
           />
-          <circle
-            cx="90"
-            cy="11"
-            r="2.4"
-            fill="var(--color-accent)"
-            fillOpacity="0.9"
-          />
-          <circle
-            cx="90"
-            cy="169"
-            r="2"
-            fill="var(--color-warn)"
-            fillOpacity="0.85"
+          {/* 3 Orbiting Tomoe / Chakra-Eye Comma Nodes at 0°, 120°, 240° */}
+          {[0, 120, 240].map((deg) => (
+            <g key={deg} transform={`rotate(${deg} 100 100)`}>
+              {/* Tomoe tail + bulb */}
+              <path
+                d="M100 30C104.5 30 107.2 33.4 106.4 37.5C105.7 40.9 102.3 42.8 99 42.1C96.2 41.5 94.3 39.2 94.3 36.4C94.3 33.4 96.8 31.3 99.6 31.3C98.2 32.1 97.6 33.5 98.1 34.8"
+                fill="var(--color-accent)"
+                stroke="var(--color-bg)"
+                strokeWidth="1.2"
+                strokeLinecap="round"
+              />
+              <circle
+                cx="100"
+                cy="36.2"
+                r="2.2"
+                fill="var(--color-warn)"
+              />
+            </g>
+          ))}
+        </svg>
+
+        {/* Counter-rotating 4-Point Shuriken Chakra Pulse */}
+        <svg
+          viewBox="0 0 200 200"
+          fill="none"
+          xmlns="http://www.w3.org/2000/svg"
+          className={`pointer-events-none absolute inset-0 h-full w-full opacity-45 ${
+            skipMotion ? '' : 'shuriken-spin'
+          }`}
+          style={skipMotion ? undefined : { animationDuration: '10s' }}
+        >
+          <path
+            d="M100 44 L110 88 L156 100 L110 112 L100 156 L90 112 L44 100 L90 88 Z"
+            stroke="var(--color-accent)"
+            strokeWidth="1.5"
+            fill="rgb(var(--hud-accent-rgb) / 0.08)"
           />
         </svg>
 
-        {/* Subtle vermilion/gold chakra mist sweep */}
-        {!instant ? (
+        {/* Vermilion/Gold Chakra Sweep Mist */}
+        {!skipMotion ? (
           <span
             style={{
               background:
-                'conic-gradient(from 0deg, rgb(var(--hud-accent-rgb) / 0.24) 0deg, rgb(var(--hud-warn-rgb) / 0.14) 38deg, transparent 84deg, transparent 360deg)',
-              animationDuration: '8s',
+                'conic-gradient(from 0deg, rgb(var(--hud-accent-rgb) / 0.28) 0deg, rgb(var(--hud-warn-rgb) / 0.16) 40deg, transparent 90deg, transparent 360deg)',
+              animationDuration: '6.5s',
             }}
             className="hud-sonar-sweep pointer-events-none absolute inset-2 rounded-full"
           />
         ) : null}
 
-        {/* Four Cardinal Seal Kanji (蛙 Toad · 守 Guard · 契 Pact · 術 Technique) */}
-        <span className="font-display pointer-events-none absolute top-2.5 left-1/2 -translate-x-1/2 text-[11px] font-bold leading-none text-warn/80">
-          蛙
+        {/* Cardinal Sealing Kanji (封 Seal · 忍 Shinobi · 術 Jutsu · 蛙 Toad) */}
+        <span className="hanko-stamp font-display pointer-events-none absolute top-1.5 left-1/2 -translate-x-1/2 rounded border border-accent/60 bg-bg/95 px-1 py-0.5 text-[10px] font-black leading-none text-accent">
+          封
         </span>
-        <span className="font-display pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 text-[11px] font-bold leading-none text-accent/80">
-          守
+        <span className="hanko-stamp font-display pointer-events-none absolute top-1/2 right-1.5 -translate-y-1/2 rounded border border-warn/60 bg-bg/95 px-1 py-0.5 text-[10px] font-black leading-none text-warn">
+          忍
         </span>
-        <span className="font-display pointer-events-none absolute bottom-2.5 left-1/2 -translate-x-1/2 text-[11px] font-bold leading-none text-warn/80">
-          契
-        </span>
-        <span className="font-display pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-[11px] font-bold leading-none text-accent/80">
+        <span className="hanko-stamp font-display pointer-events-none absolute bottom-1.5 left-1/2 -translate-x-1/2 rounded border border-accent/60 bg-bg/95 px-1 py-0.5 text-[10px] font-black leading-none text-accent">
           術
         </span>
+        <span className="hanko-stamp font-display pointer-events-none absolute top-1/2 left-1.5 -translate-y-1/2 rounded border border-warn/60 bg-bg/95 px-1 py-0.5 text-[10px] font-black leading-none text-warn">
+          蛙
+        </span>
 
-        {/* Subtle Verdict Chakra Nodes (Clear Path / Tread Lightly / Ambush) */}
-        <span
-          className={`pointer-events-none absolute top-7 right-8 h-1.5 w-1.5 rounded-full bg-gain shadow-[0_0_8px_var(--color-gain)] ${
-            instant ? '' : 'hud-blip-pulse'
-          }`}
-        />
-        <span
-          style={{ animationDelay: '0.8s' }}
-          className={`pointer-events-none absolute bottom-7 left-8 h-1.5 w-1.5 rounded-full bg-warn shadow-[0_0_8px_var(--color-warn)] ${
-            instant ? '' : 'hud-blip-pulse'
-          }`}
-        />
-        <span
-          style={{ animationDelay: '1.5s' }}
-          className={`pointer-events-none absolute top-10 left-7 h-1.5 w-1.5 rounded-full bg-loss shadow-[0_0_8px_var(--color-loss)] ${
-            instant ? '' : 'hud-blip-pulse'
-          }`}
-        />
-
-        {/* Center Gamabunta Guardian Emblem */}
-        <div className="relative z-10 flex h-16 w-16 items-center justify-center rounded-2xl border border-accent/55 bg-surface/95 shadow-[0_0_26px_-4px_rgb(var(--hud-accent-rgb)/0.52),inset_0_1px_0_0_var(--hud-specular)] transition group-hover:scale-105 group-hover:border-warn/80">
-          {!instant ? (
-            <span className="treefrog-radar-ring pointer-events-none absolute inset-1 rounded-xl border border-accent/45" />
+        {/* Center Gamabunta Toad Sage Medallion */}
+        <div className="relative z-10 flex h-[68px] w-[68px] items-center justify-center rounded-2xl border-2 border-accent bg-surface shadow-[0_0_24px_-4px_rgb(var(--hud-accent-rgb)/0.6),3px_3px_0_0_var(--hud-shadow)] transition group-hover:scale-105 group-hover:border-warn">
+          {!skipMotion ? (
+            <span className="summoning-poof treefrog-radar-ring pointer-events-none absolute inset-1 rounded-xl border-2 border-accent/55" />
           ) : null}
           <TreefrogLogo
             variant="gamabunta"
             className="relative z-10 h-12 w-12"
-            animate={instant ? 'none' : 'mascot'}
+            animate={skipMotion ? 'none' : 'mascot'}
           />
         </div>
       </div>
 
-      {/* Bottom Telemetry Bar */}
-      <div className="relative z-10 flex items-center justify-between border-t border-border/75 pt-2 font-mono text-[10px] text-fg-subtle">
-        <span className="text-fg-muted">PRE-TRADE SCROLL</span>
+      {/* Bottom Shinobi Scroll Footer */}
+      <div className="relative z-10 flex items-center justify-between border-t-2 border-border/80 pt-2 font-mono text-[10px] font-bold text-fg-subtle">
+        <span className="text-fg-muted">CHAKRA EYE · SCANNER</span>
         <span className="num text-accent">JUPITER V2 · LIVE</span>
       </div>
     </SpotlightCard>

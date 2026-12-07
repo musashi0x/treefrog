@@ -35,9 +35,9 @@ function severityFor(dropPct: number): 'loss' | 'warn' | 'gain' {
 
 const SEVERITY_TEXT = { loss: 'text-loss', warn: 'text-warn', gain: 'text-gain' } as const;
 const SEVERITY_BADGE = {
-  loss: 'border-loss/50 bg-loss/15 text-loss',
-  warn: 'border-warn/50 bg-warn/15 text-warn',
-  gain: 'border-gain/50 bg-gain/15 text-gain',
+  loss: 'hanko-stamp explosive-tag border-loss bg-loss/15 text-loss',
+  warn: 'hanko-stamp border-warn/70 bg-warn/15 text-warn',
+  gain: 'hanko-stamp border-gain/70 bg-gain/15 text-gain',
 } as const;
 const SEVERITY_BAR = { loss: 'bg-loss', warn: 'bg-warn', gain: 'bg-gain' } as const;
 
@@ -46,7 +46,7 @@ function PanelShell({ children, testId }: { children: React.ReactNode; testId: s
     <SpotlightCard
       corners
       data-testid={testId}
-      className="hud-panel canopy-card flex h-full flex-col rounded-xl border border-border p-4 text-xs sm:p-5"
+      className="manga-panel shinobi-scroll-card manga-halftone flex h-full flex-col rounded-xl border-2 border-border bg-surface p-4 text-xs sm:p-5"
     >
       <div className="relative z-10 flex h-full flex-col">{children}</div>
     </SpotlightCard>
@@ -57,8 +57,16 @@ function PanelTitle({ badge }: { badge?: React.ReactNode }) {
   return (
     <div className="flex flex-wrap items-start justify-between gap-2">
       <div className="flex min-w-0 items-center gap-2">
+        <span
+          aria-hidden="true"
+          className="hanko-stamp inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-sm border border-warn bg-warn/15 font-display text-xs font-black text-warn"
+        >
+          危
+        </span>
         <Users className="h-4 w-4 shrink-0 text-warn" aria-hidden="true" />
-        <h3 className="font-display text-sm font-bold text-fg">Holder Dump Pressure</h3>
+        <h3 className="font-display text-sm font-black uppercase tracking-wide text-fg">
+          Whale Ambush Pressure
+        </h3>
       </div>
       {badge}
     </div>
@@ -162,10 +170,10 @@ export function HolderDumpPressurePanel({
               data-testid={`dump-cohort-${id}`}
               aria-pressed={active}
               onClick={() => setCohortId(id)}
-              className={`num rounded-md border px-2.5 py-1 font-mono text-[11px] font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 ${
+              className={`num rounded-md border-2 px-2.5 py-1 font-mono text-[11px] font-bold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 ${
                 active
                   ? SEVERITY_BADGE[severityFor(s?.exitValueDropPct ?? 0)]
-                  : 'border-border bg-bg text-fg-muted hover:border-fg-subtle hover:text-fg'
+                  : 'border-border bg-bg text-fg-muted hover:border-accent/60 hover:text-fg'
               }`}
             >
               {DUMP_COHORT_LABELS[id]}
@@ -227,9 +235,9 @@ export function HolderDumpPressurePanel({
                 type="button"
                 data-testid="dump-pressure-walkthrough"
                 onClick={() => onOpenWalkthrough(cohortId)}
-                className="rounded-md border border-accent/50 bg-accent/10 px-2.5 py-1 text-[11px] font-semibold text-accent transition hover:bg-accent/20"
+                className="kunai-cta-btn rounded-md border-2 border-accent bg-accent/15 px-2.5 py-1 text-[11px] font-bold text-accent transition hover:bg-accent/25"
               >
-                How is this calculated?
+                Unseal Jutsu Math
               </button>
             ) : null}
           </div>

@@ -4,11 +4,12 @@ import {
   GuardScanLoader,
   PoolCardSkeletonGrid,
   ScanningProgressBar,
+  ShurikenSpinner,
 } from './LoadingStates';
 import { TreefrogLogo } from './TreefrogLogo';
 
 describe('LoadingStates', () => {
-  it('renders GuardScanLoader with 4 shinobi audit stages, mint badge, buy size, and aria-busy', () => {
+  it('renders GuardScanLoader with 4 shinobi hand-seal audit stages, shuriken spinner, mint badge, buy size, and aria-busy', () => {
     render(
       <GuardScanLoader
         mint="EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
@@ -26,6 +27,13 @@ describe('LoadingStates', () => {
     expect(screen.getByText('Buy → Sell Quote')).toBeTruthy();
     expect(screen.getByText('Max Safe Buy')).toBeTruthy();
     expect(screen.getByText('LP Drain Check')).toBeTruthy();
+    expect(screen.getAllByTestId('shuriken-spinner').length).toBeGreaterThan(0);
+  });
+
+  it('renders ShurikenSpinner statically in test environment (respecting reduced motion)', () => {
+    render(<ShurikenSpinner />);
+    const spinner = screen.getByTestId('shuriken-spinner');
+    expect(spinner.getAttribute('aria-hidden')).toBe('true');
   });
 
   it('toggles ScanningProgressBar visibility based on active prop', () => {

@@ -60,7 +60,10 @@ export function Address({
     <span
       className={`inline-flex items-center gap-1 whitespace-nowrap font-mono text-xs text-fg-muted ${className}`}
     >
-      <span className="whitespace-nowrap" title={address}>
+      <span
+        className="whitespace-nowrap rounded border border-border/80 bg-bg/80 px-1.5 py-0.5 font-mono text-[11px] font-semibold text-fg-muted"
+        title={address}
+      >
         {truncateAddress(address)}
       </span>
       <button
@@ -68,8 +71,10 @@ export function Address({
         onClick={() => void handleCopy()}
         aria-label={`Copy ${displayName} address`}
         title={copied ? 'Copied' : `Copy ${address}`}
-        className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded border border-border/70 bg-surface-2/60 transition hover:border-accent/50 hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 ${
-          copied ? 'border-gain/50 bg-gain/10 text-gain' : 'text-fg-subtle hover:text-fg'
+        className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded border-2 shadow-[2px_2px_0_0_var(--hud-shadow)] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 ${
+          copied
+            ? 'border-gain bg-gain/15 text-gain'
+            : 'border-border bg-surface-2 text-fg-subtle hover:border-accent hover:text-fg'
         }`}
       >
         {copied ? (
@@ -87,8 +92,8 @@ export function Address({
           target="_blank"
           rel="noopener noreferrer"
           aria-label={`View ${displayName} on Solscan`}
-          title="Open in Solscan"
-          className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded border border-border/70 bg-surface-2/60 text-fg-subtle transition hover:border-accent/50 hover:bg-surface-2 hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+          title="Unseal on Solscan"
+          className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded border-2 border-border bg-surface-2 text-fg-subtle shadow-[2px_2px_0_0_var(--hud-shadow)] transition hover:border-accent hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
         >
           <ExternalLink className="h-3 w-3" aria-hidden="true" />
         </a>

@@ -12,40 +12,41 @@ const TONE_VAR: Record<SpotlightTone, string> = {
   verdict: 'var(--verdict-rgb)',
 };
 
-function ScrollBracketSvg({
-  color,
-  tipColor,
+function HeadbandRivetCorner({
+  inkColor,
+  rivetColor,
   className,
 }: {
-  color: string;
-  tipColor: string;
+  inkColor: string;
+  rivetColor: string;
   className: string;
 }) {
   return (
     <svg
-      viewBox="0 0 18 18"
+      viewBox="0 0 22 22"
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
       className={className}
     >
-      {/* Torii / scroll-bracket outer L-frame */}
+      {/* Bold cel-shaded manga ink L-frame */}
       <path
-        d="M1.5 14.5V3.5C1.5 2.4 2.4 1.5 3.5 1.5H14.5"
-        stroke={color}
-        strokeWidth="1.5"
-        strokeLinecap="round"
+        d="M2 18V4C2 2.9 2.9 2 4 2H18"
+        stroke={inkColor}
+        strokeWidth="2.4"
+        strokeLinecap="square"
+        strokeLinejoin="miter"
       />
-      {/* Inner stepped scroll-bracket accent */}
-      <path
-        d="M4.5 9.5V4.5H9.5"
-        stroke={tipColor}
-        strokeWidth="1"
-        strokeLinecap="round"
-        strokeLinejoin="round"
+      {/* Metallic shinobi headband corner rivet */}
+      <circle
+        cx="7.2"
+        cy="7.2"
+        r="2.4"
+        fill={rivetColor}
+        stroke="var(--color-bg)"
+        strokeWidth="1.2"
       />
-      {/* Vermilion/gold tip finial */}
-      <circle cx="15.5" cy="1.5" r="1.1" fill={tipColor} />
-      <circle cx="1.5" cy="15.5" r="1.1" fill={tipColor} />
+      {/* Specular highlight glint on rivet */}
+      <circle cx="6.5" cy="6.5" r="0.7" fill="var(--color-fg)" fillOpacity="0.85" />
     </svg>
   );
 }
@@ -55,33 +56,33 @@ export function HudCorners({
 }: {
   tone?: SpotlightTone;
 }) {
-  const color = `rgb(${TONE_VAR[tone]} / 0.58)`;
-  const tipColor =
+  const inkColor = `rgb(${TONE_VAR[tone]} / 0.85)`;
+  const rivetColor =
     tone === 'accent'
-      ? 'rgb(var(--hud-warn-rgb) / 0.72)'
-      : `rgb(${TONE_VAR[tone]} / 0.8)`;
+      ? 'rgb(var(--hud-warn-rgb) / 0.92)'
+      : `rgb(${TONE_VAR[tone]} / 0.92)`;
 
   return (
     <span aria-hidden="true" className="pointer-events-none absolute inset-0 z-10">
-      <ScrollBracketSvg
-        color={color}
-        tipColor={tipColor}
-        className="absolute top-1.5 left-1.5 h-4 w-4"
+      <HeadbandRivetCorner
+        inkColor={inkColor}
+        rivetColor={rivetColor}
+        className="absolute top-1 left-1 h-4 w-4"
       />
-      <ScrollBracketSvg
-        color={color}
-        tipColor={tipColor}
-        className="absolute top-1.5 right-1.5 h-4 w-4 -scale-x-100"
+      <HeadbandRivetCorner
+        inkColor={inkColor}
+        rivetColor={rivetColor}
+        className="absolute top-1 right-1 h-4 w-4 -scale-x-100"
       />
-      <ScrollBracketSvg
-        color={color}
-        tipColor={tipColor}
-        className="absolute bottom-1.5 left-1.5 h-4 w-4 -scale-y-100"
+      <HeadbandRivetCorner
+        inkColor={inkColor}
+        rivetColor={rivetColor}
+        className="absolute bottom-1 left-1 h-4 w-4 -scale-y-100"
       />
-      <ScrollBracketSvg
-        color={color}
-        tipColor={tipColor}
-        className="absolute right-1.5 bottom-1.5 h-4 w-4 -scale-x-100 -scale-y-100"
+      <HeadbandRivetCorner
+        inkColor={inkColor}
+        rivetColor={rivetColor}
+        className="absolute right-1 bottom-1 h-4 w-4 -scale-x-100 -scale-y-100"
       />
     </span>
   );
@@ -91,6 +92,10 @@ export interface SpotlightCardProps extends HTMLAttributes<HTMLDivElement> {
   children: ReactNode;
   corners?: boolean;
   tone?: SpotlightTone;
+  /** Optional manga kanji watermark rendered in the corner background (e.g. "忍", "封", "術"). */
+  kanji?: string;
+  /** Optional subtle halftone comic dot overlay. */
+  halftone?: boolean;
 }
 
 export function updateSpotlightVars(e: MouseEvent<HTMLElement>) {
@@ -104,6 +109,8 @@ export function SpotlightCard({
   className = '',
   corners = false,
   tone = 'accent',
+  kanji,
+  halftone = false,
   onMouseMove,
   style,
   ...rest
@@ -120,9 +127,23 @@ export function SpotlightCard({
         onMouseMove?.(e);
       }}
       style={mergedStyle}
-      className={`hud-spotlight-card ${className}`}
+      className={`manga-panel hud-spotlight-card relative border-2 border-border shadow-[4px_4px_0_0_var(--hud-shadow)] ${className}`}
       {...rest}
     >
+      {halftone ? (
+        <span
+          aria-hidden="true"
+          className="manga-halftone pointer-events-none absolute inset-0 z-0 opacity-35"
+        />
+      ) : null}
+      {kanji ? (
+        <span
+          aria-hidden="true"
+          className="font-display pointer-events-none absolute right-2.5 bottom-1 z-0 select-none text-5xl font-black leading-none text-fg/[0.05]"
+        >
+          {kanji}
+        </span>
+      ) : null}
       {corners ? <HudCorners tone={tone} /> : null}
       {children}
     </div>

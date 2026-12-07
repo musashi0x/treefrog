@@ -7,121 +7,143 @@
 }
 
 @theme {
-  --color-bg: #0b0a0c;
-  --color-surface: #131115;
-  --color-surface-2: #1c181e;
-  --color-border: #2e2629;
-  --color-fg: #f6f1e9;
-  --color-fg-muted: #b5a99c;
-  --color-fg-subtle: #7e7268;
-  --color-accent: #e6522c;
+  --color-bg: #09080c;
+  --color-surface: #131118;
+  --color-surface-2: #1c1824;
+  --color-border: #352a3b;
+  --color-fg: #faf4e8;
+  --color-fg-muted: #bfb4a8;
+  --color-fg-subtle: #84786e;
+  --color-accent: #ff5a1f;
   --color-accent-fg: #fff9f5;
-  --color-gain: #34d399;
-  --color-warn: #eab308;
+  --color-chakra: #38bdf8;
+  --color-gain: #22d3a6;
+  --color-warn: #f59e0b;
   --color-loss: #f43f5e;
-  --font-display: var(--font-shippori-mincho), var(--font-inter), Georgia, serif;
-  --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-display: var(--font-reggae-one), var(--font-space-grotesk), system-ui, sans-serif;
+  --font-sans: var(--font-space-grotesk), ui-sans-serif, system-ui, -apple-system, sans-serif;
   --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   --radius-panel: 0.75rem;
 }
 
+/* Theme 1: Myōboku Sage (Default) — Sumi-ink obsidian + Naruto flame-orange + Sage chakra-cyan */
 :root,
 [data-theme='myoboku'] {
   color-scheme: dark;
   --topbar-h: 7.5rem;
-  --color-bg: #0b0a0c;
-  --color-surface: #131115;
-  --color-surface-2: #1c181e;
-  --color-border: #2e2629;
-  --color-fg: #f6f1e9;
-  --color-fg-muted: #b5a99c;
-  --color-fg-subtle: #7e7268;
-  --color-accent: #e6522c;
+  --color-bg: #09080c;
+  --color-surface: #131118;
+  --color-surface-2: #1c1824;
+  --color-border: #352a3b;
+  --color-fg: #faf4e8;
+  --color-fg-muted: #bfb4a8;
+  --color-fg-subtle: #84786e;
+  --color-accent: #ff5a1f;
   --color-accent-fg: #fff9f5;
-  --color-gain: #34d399;
-  --color-warn: #eab308;
+  --color-chakra: #38bdf8;
+  --color-gain: #22d3a6;
+  --color-warn: #f59e0b;
   --color-loss: #f43f5e;
-  --hud-accent-rgb: 230 82 44;
-  --hud-gain-rgb: 52 211 153;
-  --hud-warn-rgb: 234 179 8;
+  --hud-accent-rgb: 255 90 31;
+  --hud-chakra-rgb: 56 189 248;
+  --hud-gain-rgb: 34 211 166;
+  --hud-warn-rgb: 245 158 11;
   --hud-loss-rgb: 244 63 94;
-  --hud-gold-rgb: 234 179 8;
-  --hud-specular: rgb(246 241 233 / 0.08);
-  --hud-shadow: rgb(4 2 5 / 0.88);
-  --hud-grid: rgb(46 38 41 / 0.34);
-  --hud-dot: rgb(181 169 156 / 0.16);
-  --hud-backdrop: rgb(11 10 12 / 0.8);
-  --hud-panel-bg: color-mix(in srgb, var(--color-surface) 90%, transparent);
-  --hud-glow-alpha: 0.13;
-  --hud-ambient-alpha: 0.1;
-  --shinobi-lattice-bg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='52' viewBox='0 0 60 52'%3E%3Cg fill='none' stroke='%23b5a99c' stroke-opacity='0.075' stroke-width='0.75'%3E%3Cpath d='M0 26h60M0 0h60M0 52h60M0 0l30 52M30 0l30 52M30 0L0 52M60 0L30 52M15 26L30 0l15 26-15 26zM0 26L15 0l15 26-15 26zM30 26L45 0l15 26-15 26z'/%3E%3C/g%3E%3C/svg%3E");
+  --hud-gold-rgb: 245 158 11;
+  --ink-border: #3f3149;
+  --manga-shadow: #020104;
+  --manga-halftone-dot: rgb(255 90 31 / 0.085);
+  --manga-speedline-color: rgb(255 90 31 / 0.1);
+  --hud-specular: rgb(250 244 232 / 0.09);
+  --hud-shadow: rgb(2 1 4 / 0.92);
+  --hud-grid: rgb(53 42 59 / 0.38);
+  --hud-dot: rgb(191 180 168 / 0.18);
+  --hud-backdrop: rgb(9 8 12 / 0.84);
+  --hud-panel-bg: color-mix(in srgb, var(--color-surface) 92%, transparent);
+  --hud-glow-alpha: 0.16;
+  --hud-ambient-alpha: 0.12;
+  --shinobi-lattice-bg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='52' viewBox='0 0 60 52'%3E%3Cg fill='none' stroke='%23bfb4a8' stroke-opacity='0.075' stroke-width='0.75'%3E%3Cpath d='M0 26h60M0 0h60M0 52h60M0 0l30 52M30 0l30 52M30 0L0 52M60 0L30 52M15 26L30 0l15 26-15 26zM0 26L15 0l15 26-15 26zM30 26L45 0l15 26-15 26z'/%3E%3C/g%3E%3C/svg%3E");
   --shinobi-grain-opacity: 0.036;
   --shinobi-grain-blend: overlay;
   --verdict-rgb: var(--hud-accent-rgb);
 }
 
+/* Theme 2: Crimson Eclipse — Midnight ink + Akatsuki crimson + imperial gold + chakra-violet */
 [data-theme='sage'] {
   color-scheme: dark;
-  --color-bg: #0b0e1c;
-  --color-surface: #11162a;
-  --color-surface-2: #1a213b;
-  --color-border: #293356;
-  --color-fg: #eef2ff;
-  --color-fg-muted: #9ca8c9;
-  --color-fg-subtle: #6a7699;
-  --color-accent: #f97316;
-  --color-accent-fg: #140902;
+  --color-bg: #0c070b;
+  --color-surface: #160e15;
+  --color-surface-2: #221520;
+  --color-border: #422536;
+  --color-fg: #fdf2f4;
+  --color-fg-muted: #c7adb8;
+  --color-fg-subtle: #8c707e;
+  --color-accent: #ef233c;
+  --color-accent-fg: #fff5f6;
+  --color-chakra: #c084fc;
   --color-gain: #34d399;
-  --color-warn: #fbbf24;
+  --color-warn: #f59e0b;
   --color-loss: #fb7185;
-  --hud-accent-rgb: 249 115 22;
+  --hud-accent-rgb: 239 35 60;
+  --hud-chakra-rgb: 192 132 252;
   --hud-gain-rgb: 52 211 153;
-  --hud-warn-rgb: 251 191 36;
+  --hud-warn-rgb: 245 158 11;
   --hud-loss-rgb: 251 113 133;
-  --hud-gold-rgb: 251 191 36;
-  --hud-specular: rgb(238 242 255 / 0.09);
-  --hud-shadow: rgb(4 7 18 / 0.88);
-  --hud-grid: rgb(41 51 86 / 0.36);
-  --hud-dot: rgb(156 168 201 / 0.17);
-  --hud-backdrop: rgb(7 10 22 / 0.82);
-  --hud-panel-bg: color-mix(in srgb, var(--color-surface) 90%, transparent);
-  --hud-glow-alpha: 0.13;
-  --hud-ambient-alpha: 0.1;
-  --shinobi-lattice-bg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='52' viewBox='0 0 60 52'%3E%3Cg fill='none' stroke='%239ca8c9' stroke-opacity='0.08' stroke-width='0.75'%3E%3Cpath d='M0 26h60M0 0h60M0 52h60M0 0l30 52M30 0l30 52M30 0L0 52M60 0L30 52M15 26L30 0l15 26-15 26zM0 26L15 0l15 26-15 26zM30 26L45 0l15 26-15 26z'/%3E%3C/g%3E%3C/svg%3E");
-  --shinobi-grain-opacity: 0.034;
+  --hud-gold-rgb: 245 158 11;
+  --ink-border: #52293f;
+  --manga-shadow: #040103;
+  --manga-halftone-dot: rgb(239 35 60 / 0.095);
+  --manga-speedline-color: rgb(239 35 60 / 0.11);
+  --hud-specular: rgb(253 242 244 / 0.09);
+  --hud-shadow: rgb(4 1 3 / 0.92);
+  --hud-grid: rgb(66 37 54 / 0.42);
+  --hud-dot: rgb(199 173 184 / 0.18);
+  --hud-backdrop: rgb(12 7 11 / 0.85);
+  --hud-panel-bg: color-mix(in srgb, var(--color-surface) 92%, transparent);
+  --hud-glow-alpha: 0.16;
+  --hud-ambient-alpha: 0.12;
+  --shinobi-lattice-bg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='52' viewBox='0 0 60 52'%3E%3Cg fill='none' stroke='%23c7adb8' stroke-opacity='0.08' stroke-width='0.75'%3E%3Cpath d='M0 26h60M0 0h60M0 52h60M0 0l30 52M30 0l30 52M30 0L0 52M60 0L30 52M15 26L30 0l15 26-15 26zM0 26L15 0l15 26-15 26zM30 26L45 0l15 26-15 26z'/%3E%3C/g%3E%3C/svg%3E");
+  --shinobi-grain-opacity: 0.036;
   --shinobi-grain-blend: overlay;
   --verdict-rgb: var(--hud-accent-rgb);
 }
 
+/* Theme 3: Konoha Scroll — Warm anime parchment + heavy sumi-ink borders + vermilion + halftone */
 [data-theme='scroll'] {
   color-scheme: light;
-  --color-bg: #f5efe2;
-  --color-surface: #fcf8f0;
-  --color-surface-2: #ebe2d0;
-  --color-border: #d4c6ae;
-  --color-fg: #1b1613;
-  --color-fg-muted: #574a3f;
-  --color-fg-subtle: #827364;
-  --color-accent: #c93b1d;
+  --color-bg: #f6ebd4;
+  --color-surface: #fdf7e9;
+  --color-surface-2: #ecdec0;
+  --color-border: #18120e;
+  --color-fg: #18120e;
+  --color-fg-muted: #4c3e32;
+  --color-fg-subtle: #786655;
+  --color-accent: #dc3c14;
   --color-accent-fg: #fffaf5;
-  --color-gain: #0f766e;
+  --color-chakra: #0284c7;
+  --color-gain: #0d7a5f;
   --color-warn: #b45309;
   --color-loss: #be123c;
-  --hud-accent-rgb: 201 59 29;
-  --hud-gain-rgb: 15 118 110;
+  --hud-accent-rgb: 220 60 20;
+  --hud-chakra-rgb: 2 132 199;
+  --hud-gain-rgb: 13 122 95;
   --hud-warn-rgb: 180 83 9;
   --hud-loss-rgb: 190 18 60;
   --hud-gold-rgb: 180 83 9;
-  --hud-specular: rgb(255 252 246 / 0.88);
-  --hud-shadow: rgb(27 22 19 / 0.13);
-  --hud-grid: rgb(212 198 174 / 0.5);
-  --hud-dot: rgb(130 115 100 / 0.22);
-  --hud-backdrop: rgb(27 22 19 / 0.42);
-  --hud-panel-bg: color-mix(in srgb, var(--color-surface) 94%, transparent);
-  --hud-glow-alpha: 0.085;
-  --hud-ambient-alpha: 0.075;
-  --shinobi-lattice-bg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='52' viewBox='0 0 60 52'%3E%3Cg fill='none' stroke='%23574a3f' stroke-opacity='0.075' stroke-width='0.75'%3E%3Cpath d='M0 26h60M0 0h60M0 52h60M0 0l30 52M30 0l30 52M30 0L0 52M60 0L30 52M15 26L30 0l15 26-15 26zM0 26L15 0l15 26-15 26zM30 26L45 0l15 26-15 26z'/%3E%3C/g%3E%3C/svg%3E");
-  --shinobi-grain-opacity: 0.048;
+  --ink-border: #18120e;
+  --manga-shadow: #18120e;
+  --manga-halftone-dot: rgb(24 18 14 / 0.065);
+  --manga-speedline-color: rgb(220 60 20 / 0.09);
+  --hud-specular: rgb(255 252 246 / 0.9);
+  --hud-shadow: rgb(24 18 14 / 0.22);
+  --hud-grid: rgb(24 18 14 / 0.14);
+  --hud-dot: rgb(24 18 14 / 0.2);
+  --hud-backdrop: rgb(24 18 14 / 0.48);
+  --hud-panel-bg: color-mix(in srgb, var(--color-surface) 96%, transparent);
+  --hud-glow-alpha: 0.1;
+  --hud-ambient-alpha: 0.085;
+  --shinobi-lattice-bg: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='52' viewBox='0 0 60 52'%3E%3Cg fill='none' stroke='%2318120e' stroke-opacity='0.065' stroke-width='0.75'%3E%3Cpath d='M0 26h60M0 0h60M0 52h60M0 0l30 52M30 0l30 52M30 0L0 52M60 0L30 52M15 26L30 0l15 26-15 26zM0 26L15 0l15 26-15 26zM30 26L45 0l15 26-15 26z'/%3E%3C/g%3E%3C/svg%3E");
+  --shinobi-grain-opacity: 0.05;
   --shinobi-grain-blend: multiply;
   --verdict-rgb: var(--hud-accent-rgb);
 }
@@ -149,12 +171,12 @@ body {
 }
 
 ::selection {
-  background-color: rgb(var(--hud-accent-rgb) / 0.24);
+  background-color: rgb(var(--hud-accent-rgb) / 0.28);
   color: var(--color-fg);
 }
 
 :focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--color-accent) 75%, transparent);
+  outline: 2px solid color-mix(in srgb, var(--color-accent) 82%, transparent);
   outline-offset: 2px;
 }
 
@@ -209,17 +231,430 @@ input[type='number'].num {
   appearance: textfield;
 }
 
+/* ==========================================================================
+   SHARED MANGA / ANIME SHINOBI CSS CONTRACT
+   ========================================================================== */
+
+/* Bold 2px cel-shaded manga panel with hard offset drop-shadow & subtle halftone corner */
+.manga-panel {
+  position: relative;
+  border: 2px solid var(--ink-border);
+  background-color: var(--color-surface);
+  background-image:
+    radial-gradient(var(--manga-halftone-dot) 1.15px, transparent 1.15px),
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--color-surface-2) 45%, var(--color-surface)) 0%,
+      var(--color-surface) 100%
+    );
+  background-size: 9px 9px, 100% 100%;
+  background-position: right top, 0 0;
+  background-repeat: no-repeat, no-repeat;
+  box-shadow:
+    4px 4px 0 0 var(--manga-shadow),
+    inset 0 1px 0 0 var(--hud-specular);
+}
+
+/* Scroll-framed card with bold ink outline, warm/dark contrast top rod edge & offset shadow */
+.shinobi-scroll-card {
+  position: relative;
+  border: 2px solid var(--ink-border);
+  border-top-width: 3px;
+  border-top-color: color-mix(in srgb, var(--color-accent) 72%, var(--ink-border));
+  background-color: var(--color-surface);
+  background-image: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--color-surface-2) 52%, var(--color-surface)) 0%,
+    var(--color-surface) 100%
+  );
+  box-shadow:
+    3px 3px 0 0 var(--manga-shadow),
+    inset 0 1px 0 0 var(--hud-specular);
+}
+
+/* Comic halftone dot pattern overlay (subtle so foreground text contrast stays razor-sharp) */
+.manga-halftone {
+  background-image: radial-gradient(var(--manga-halftone-dot) 1.05px, transparent 1.05px);
+  background-size: 10px 10px;
+}
+
+/* Radial anime action speed-lines backdrop (layered background only — never masks host or children) */
+.manga-speedlines {
+  background-image:
+    radial-gradient(
+      ellipse 70% 62% at 50% 44%,
+      color-mix(in srgb, var(--color-surface) 95%, transparent) 0%,
+      color-mix(in srgb, var(--color-surface) 80%, transparent) 46%,
+      transparent 84%
+    ),
+    repeating-conic-gradient(
+      from 0deg at 50% 44%,
+      var(--manga-speedline-color) 0deg 2deg,
+      transparent 2deg 12deg
+    );
+  background-size: 100% 100%, 100% 100%;
+  background-position: 0 0, 0 0;
+  background-repeat: no-repeat, no-repeat;
+}
+
+/* Vibrant animated chakra flame border beam */
+.chakra-aura-beam {
+  position: relative;
+}
+
+.chakra-aura-beam::before {
+  content: '';
+  pointer-events: none;
+  position: absolute;
+  inset: -1px;
+  z-index: 2;
+  border-radius: inherit;
+  padding: 2px;
+  background: conic-gradient(
+    from var(--beam-angle),
+    transparent 0%,
+    transparent 52%,
+    rgb(var(--hud-chakra-rgb) / 0.92) 70%,
+    rgb(var(--hud-accent-rgb) / 0.96) 84%,
+    rgb(var(--hud-gold-rgb) / 0.95) 94%,
+    transparent 100%
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  animation: hud-beam-spin 3.8s linear infinite;
+}
+
+/* Bold anime primary CTA with 2px ink border, hard offset shadow, diagonal kunai slash hover sheen */
+.kunai-cta-btn {
+  position: relative;
+  overflow: hidden;
+  border: 2px solid var(--ink-border);
+  background-image: linear-gradient(
+    135deg,
+    var(--color-accent) 0%,
+    color-mix(in srgb, var(--color-accent) 78%, var(--color-warn)) 100%
+  );
+  color: var(--color-accent-fg);
+  box-shadow:
+    3px 3px 0 0 var(--manga-shadow),
+    inset 0 1px 0 0 rgb(255 255 255 / 0.36),
+    0 0 22px -6px rgb(var(--hud-accent-rgb) / 0.55);
+  transition:
+    transform 130ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 130ms cubic-bezier(0.22, 1, 0.36, 1),
+    filter 130ms ease;
+}
+
+.kunai-cta-btn:hover:not(:disabled) {
+  transform: translate(-1px, -1px);
+  box-shadow:
+    4px 4px 0 0 var(--manga-shadow),
+    inset 0 1px 0 0 rgb(255 255 255 / 0.42),
+    0 0 28px -4px rgb(var(--hud-accent-rgb) / 0.72);
+}
+
+.kunai-cta-btn:active:not(:disabled) {
+  transform: translate(2px, 2px);
+  box-shadow:
+    1px 1px 0 0 var(--manga-shadow),
+    inset 0 1px 0 0 rgb(255 255 255 / 0.25);
+}
+
+.kunai-cta-btn::after {
+  content: '';
+  pointer-events: none;
+  position: absolute;
+  inset: -45% auto -45% -75%;
+  width: 52%;
+  transform: skewX(-28deg) translateX(-120%);
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgb(255 255 255 / 0.52) 48%,
+    rgb(var(--hud-chakra-rgb) / 0.35) 62%,
+    transparent 100%
+  );
+  transition: transform 520ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.kunai-cta-btn:hover:not(:disabled)::after {
+  transform: skewX(-28deg) translateX(380%);
+}
+
+/* Double-framed vermilion/status hanko kanji stamp */
+.hanko-stamp {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.25rem 0.65rem;
+  border-radius: 0.375rem;
+  border: 2px solid currentColor;
+  background-color: color-mix(in srgb, currentColor 14%, var(--color-surface));
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.06em;
+  box-shadow:
+    inset 0 0 0 2px var(--color-surface),
+    inset 0 0 0 3.5px color-mix(in srgb, currentColor 58%, transparent),
+    2px 2px 0 0 var(--manga-shadow);
+}
+
+@keyframes hanko-stamp-slam-kf {
+  0% {
+    opacity: 0;
+    transform: scale(1.65) rotate(-8deg);
+  }
+  58% {
+    opacity: 1;
+    transform: scale(0.94) rotate(-2deg);
+  }
+  80% {
+    transform: scale(1.03) rotate(-1deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(-1.5deg);
+  }
+}
+
+.hanko-stamp-slam {
+  animation: hanko-stamp-slam-kf 460ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Ofuda / Explosive-tag warning badge styling with danger kanji frame */
+.explosive-tag {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  border: 2px solid var(--color-loss);
+  background-color: color-mix(in srgb, var(--color-loss) 14%, var(--color-surface));
+  color: var(--color-loss);
+  box-shadow:
+    inset 0 0 0 2px var(--color-surface),
+    inset 0 0 0 3px rgb(var(--hud-loss-rgb) / 0.45),
+    3px 3px 0 0 var(--manga-shadow);
+}
+
+/* Spinning shuriken keyframe */
+@keyframes shuriken-spin-kf {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.shuriken-spin {
+  animation: shuriken-spin-kf 1.4s linear infinite;
+}
+
+/* Summoning smoke-puff entrance animation */
+@keyframes summoning-poof-kf {
+  0% {
+    opacity: 0;
+    transform: scale(0.84) translateY(6px);
+    filter: blur(4px);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.02) translateY(-1px);
+    filter: blur(0);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+    filter: blur(0);
+  }
+}
+
+.summoning-poof {
+  animation: summoning-poof-kf 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Metallic shinobi headband plate bar with side rivets */
+.headband-plate {
+  position: relative;
+  border: 2px solid var(--ink-border);
+  background-image: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--color-surface-2) 86%, var(--color-fg) 8%) 0%,
+    var(--color-surface) 52%,
+    color-mix(in srgb, var(--color-surface-2) 92%, var(--manga-shadow)) 100%
+  );
+  box-shadow:
+    0 3px 0 0 var(--manga-shadow),
+    inset 0 1px 0 0 var(--hud-specular),
+    inset 0 -1px 0 0 rgb(var(--hud-accent-rgb) / 0.24);
+}
+
+.headband-plate::before,
+.headband-plate::after {
+  content: '';
+  pointer-events: none;
+  position: absolute;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  transform: translateY(-50%);
+  background: radial-gradient(circle at 35% 35%, var(--color-fg-muted), var(--color-border));
+  border: 1px solid var(--ink-border);
+  opacity: 0.7;
+}
+
+.headband-plate::before {
+  left: 0.5rem;
+}
+
+.headband-plate::after {
+  right: 0.5rem;
+}
+
+/* ==========================================================================
+   SECRET SHINOBI SCROLL MODAL (Centered unfolding hiden-sho walkthrough)
+   ========================================================================== */
+
+/* Wooden / lacquered scroll roller rod (jiku) with cylindrical shading */
+.secret-scroll-roller {
+  position: relative;
+  border: 2px solid var(--ink-border);
+  border-radius: 9999px;
+  background-image: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--color-fg) 22%, var(--color-surface-2)) 0%,
+    color-mix(in srgb, var(--color-surface-2) 88%, var(--color-accent) 12%) 26%,
+    var(--color-surface) 56%,
+    color-mix(in srgb, var(--manga-shadow) 62%, var(--color-surface-2)) 100%
+  );
+  box-shadow:
+    0 5px 0 0 var(--manga-shadow),
+    0 12px 24px -8px var(--hud-shadow),
+    inset 0 2px 1px 0 var(--hud-specular),
+    inset 0 -2px 3px 0 rgb(0 0 0 / 0.35);
+}
+
+/* Ornamental gold/accent roller end-caps (jiku-saki) */
+.secret-scroll-cap {
+  border: 2px solid var(--ink-border);
+  background-image: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--color-warn) 55%, var(--color-fg) 20%) 0%,
+    color-mix(in srgb, var(--color-accent) 78%, var(--color-warn)) 45%,
+    color-mix(in srgb, var(--color-accent) 52%, var(--manga-shadow)) 100%
+  );
+  box-shadow:
+    2px 3px 0 0 var(--manga-shadow),
+    inset 0 1px 0 0 rgb(255 255 255 / 0.42);
+}
+
+/* Scroll parchment body with brocade side trim (hyōgu) & subtle paper warmth */
+.secret-scroll-paper {
+  position: relative;
+  border-left: 2px solid var(--ink-border);
+  border-right: 2px solid var(--ink-border);
+  background-color: var(--color-surface);
+  background-image:
+    linear-gradient(
+      90deg,
+      rgb(var(--hud-accent-rgb) / 0.12) 0,
+      rgb(var(--hud-accent-rgb) / 0.12) 6px,
+      rgb(var(--hud-accent-rgb) / 0.45) 6px,
+      rgb(var(--hud-accent-rgb) / 0.45) 7.5px,
+      transparent 7.5px,
+      transparent calc(100% - 7.5px),
+      rgb(var(--hud-accent-rgb) / 0.45) calc(100% - 7.5px),
+      rgb(var(--hud-accent-rgb) / 0.45) calc(100% - 6px),
+      rgb(var(--hud-accent-rgb) / 0.12) calc(100% - 6px),
+      rgb(var(--hud-accent-rgb) / 0.12) 100%
+    ),
+    radial-gradient(
+      ellipse 90% 42% at 50% 0%,
+      rgb(var(--hud-accent-rgb) / 0.08),
+      transparent 70%
+    ),
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--color-surface-2) 48%, var(--color-surface)) 0%,
+      var(--color-surface) 22%,
+      var(--color-surface) 82%,
+      color-mix(in srgb, var(--color-surface-2) 55%, var(--color-surface)) 100%
+    );
+  box-shadow:
+    6px 0 0 0 var(--manga-shadow),
+    0 24px 56px -14px var(--hud-shadow);
+}
+
+/* Curved shadow cast by the top and bottom cylindrical rollers onto the parchment */
+.secret-scroll-curl-top {
+  background: linear-gradient(
+    180deg,
+    rgb(0 0 0 / 0.34) 0%,
+    rgb(0 0 0 / 0.1) 45%,
+    transparent 100%
+  );
+}
+
+.secret-scroll-curl-bottom {
+  background: linear-gradient(
+    0deg,
+    rgb(0 0 0 / 0.38) 0%,
+    rgb(0 0 0 / 0.12) 48%,
+    transparent 100%
+  );
+}
+
+[data-theme='scroll'] .secret-scroll-roller {
+  background-image: linear-gradient(
+    180deg,
+    #6e4b30 0%,
+    #4c301c 35%,
+    #352012 72%,
+    #211309 100%
+  );
+}
+
+[data-theme='scroll'] .secret-scroll-curl-top {
+  background: linear-gradient(
+    180deg,
+    rgb(24 18 14 / 0.24) 0%,
+    rgb(24 18 14 / 0.07) 45%,
+    transparent 100%
+  );
+}
+
+[data-theme='scroll'] .secret-scroll-curl-bottom {
+  background: linear-gradient(
+    0deg,
+    rgb(24 18 14 / 0.28) 0%,
+    rgb(24 18 14 / 0.08) 48%,
+    transparent 100%
+  );
+}
+
+/* ==========================================================================
+   EXISTING UTILITY & ANIMATION CLASSES (PRESERVED & ANIME-ENHANCED)
+   ========================================================================== */
+
 .treefrog-canopy-bg {
   position: relative;
   background-image:
     radial-gradient(
       ellipse 85% 48% at 50% -12%,
-      rgb(var(--hud-accent-rgb) / calc(var(--hud-ambient-alpha) * 1.45)),
+      rgb(var(--hud-accent-rgb) / calc(var(--hud-ambient-alpha) * 1.6)),
       transparent 70%
     ),
     radial-gradient(
-      ellipse 58% 36% at 92% 0%,
-      rgb(var(--hud-gold-rgb) / 0.1),
+      ellipse 56% 36% at 92% 0%,
+      rgb(var(--hud-chakra-rgb) / 0.12),
       transparent 72%
     ),
     var(--shinobi-lattice-bg);
@@ -232,12 +667,12 @@ input[type='number'].num {
   background-image:
     radial-gradient(
       ellipse 88% 48% at 50% -12%,
-      rgb(var(--verdict-rgb) / calc(var(--hud-glow-alpha) * 1.45)),
+      rgb(var(--verdict-rgb) / calc(var(--hud-glow-alpha) * 1.55)),
       transparent 70%
     ),
     radial-gradient(
       ellipse 56% 36% at 88% 0%,
-      rgb(var(--hud-gold-rgb) / 0.09),
+      rgb(var(--hud-chakra-rgb) / 0.1),
       transparent 72%
     ),
     var(--shinobi-lattice-bg);
@@ -246,7 +681,7 @@ input[type='number'].num {
   transition: background-image 320ms ease;
 }
 
-/* Atmospheric breathing aurora & subtle tactile film grain */
+/* Atmospheric breathing chakra aurora & subtle tactile film grain */
 @keyframes hud-aurora-drift-a {
   0%,
   100% {
@@ -284,7 +719,7 @@ input[type='number'].num {
   border-radius: 9999px;
   background: radial-gradient(
     circle at center,
-    rgb(var(--hud-orb-primary, var(--hud-accent-rgb)) / 0.16) 0%,
+    rgb(var(--hud-orb-primary, var(--hud-accent-rgb)) / 0.18) 0%,
     transparent 68%
   );
   filter: blur(48px);
@@ -300,7 +735,7 @@ input[type='number'].num {
   border-radius: 9999px;
   background: radial-gradient(
     circle at center,
-    rgb(var(--hud-orb-secondary, var(--hud-gold-rgb)) / 0.13) 0%,
+    rgb(var(--hud-orb-secondary, var(--hud-chakra-rgb)) / 0.14) 0%,
     transparent 68%
   );
   filter: blur(52px);
@@ -333,13 +768,14 @@ input[type='number'].num {
   inset: 0;
   z-index: 2;
   border-radius: inherit;
-  padding: 1.25px;
+  padding: 1.5px;
   background: conic-gradient(
     from var(--beam-angle),
     transparent 0%,
-    transparent 70%,
-    rgb(var(--beam-rgb, var(--hud-accent-rgb)) / 0.85) 84%,
-    rgb(var(--hud-gold-rgb) / 0.92) 92%,
+    transparent 64%,
+    rgb(var(--hud-chakra-rgb) / 0.86) 78%,
+    rgb(var(--beam-rgb, var(--hud-accent-rgb)) / 0.92) 88%,
+    rgb(var(--hud-gold-rgb) / 0.95) 94%,
     transparent 100%
   );
   -webkit-mask:
@@ -350,7 +786,7 @@ input[type='number'].num {
     linear-gradient(#000 0 0) content-box,
     linear-gradient(#000 0 0);
   mask-composite: exclude;
-  animation: hud-beam-spin 5.5s linear infinite;
+  animation: hud-beam-spin 4.8s linear infinite;
 }
 
 /* Cursor-tracking luminous spotlight sheen */
@@ -371,7 +807,7 @@ input[type='number'].num {
   opacity: 0;
   background: radial-gradient(
     360px circle at var(--spot-x) var(--spot-y),
-    rgb(var(--spot-rgb, var(--hud-accent-rgb)) / 0.14),
+    rgb(var(--spot-rgb, var(--hud-accent-rgb)) / 0.16),
     transparent 62%
   );
   transition: opacity 220ms ease;
@@ -396,28 +832,30 @@ input[type='number'].num {
   background-image: linear-gradient(
     110deg,
     var(--color-accent) 0%,
-    var(--color-warn) 46%,
-    color-mix(in srgb, var(--color-accent) 68%, var(--color-fg)) 78%,
+    var(--color-warn) 42%,
+    var(--color-chakra) 72%,
     var(--color-accent) 100%
   );
-  background-size: 200% auto;
+  background-size: 220% auto;
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  animation: hud-gradient-shift 7s ease infinite;
+  animation: hud-gradient-shift 6.5s ease infinite;
 }
 
 /* Tactical shimmering primary CTA */
 .hud-cta-btn {
   position: relative;
   overflow: hidden;
+  border: 2px solid var(--ink-border);
   background-image: linear-gradient(
     135deg,
     var(--color-accent) 0%,
     color-mix(in srgb, var(--color-accent) 76%, var(--color-warn)) 100%
   );
   box-shadow:
-    inset 0 1px 0 0 rgb(255 249 245 / 0.34),
+    3px 3px 0 0 var(--manga-shadow),
+    inset 0 1px 0 0 rgb(255 249 245 / 0.36),
     0 0 26px -6px rgb(var(--hud-accent-rgb) / 0.56);
 }
 
@@ -431,7 +869,7 @@ input[type='number'].num {
   background: linear-gradient(
     90deg,
     transparent 0%,
-    rgb(255 255 255 / 0.38) 50%,
+    rgb(255 255 255 / 0.42) 50%,
     transparent 100%
   );
   transition: transform 620ms cubic-bezier(0.22, 1, 0.36, 1);
@@ -472,87 +910,136 @@ input[type='number'].num {
 }
 
 .treefrog-canopy-grid {
-  background-image:
-    radial-gradient(var(--hud-dot) 1px, transparent 1px);
-  background-size: 20px 20px;
+  background-image: radial-gradient(var(--hud-dot) 1.1px, transparent 1.1px);
+  background-size: 18px 18px;
 }
 
 .treefrog-hero-glow {
   background-image: linear-gradient(
     180deg,
-    color-mix(in srgb, var(--color-surface-2) 55%, var(--color-surface)) 0%,
+    color-mix(in srgb, var(--color-surface-2) 58%, var(--color-surface)) 0%,
     var(--color-surface) 100%
   );
+  border: 2px solid var(--ink-border);
   box-shadow:
-    inset 0 1px 0 0 rgb(var(--hud-accent-rgb) / 0.22),
-    inset 0 0 0 1px var(--hud-specular),
-    0 24px 56px -28px var(--hud-shadow);
+    5px 5px 0 0 var(--manga-shadow),
+    inset 0 1px 0 0 rgb(var(--hud-accent-rgb) / 0.25),
+    inset 0 0 0 1px var(--hud-specular);
 }
 
-/* Tactical HUD glass panel with specular top edge & crisp corner ticks */
+.treefrog-hero-glow.manga-speedlines {
+  background-image:
+    radial-gradient(
+      ellipse 70% 62% at 50% 44%,
+      color-mix(in srgb, var(--color-surface) 95%, transparent) 0%,
+      color-mix(in srgb, var(--color-surface) 80%, transparent) 46%,
+      transparent 84%
+    ),
+    repeating-conic-gradient(
+      from 0deg at 50% 44%,
+      var(--manga-speedline-color) 0deg 2deg,
+      transparent 2deg 12deg
+    ),
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--color-surface-2) 58%, var(--color-surface)) 0%,
+      var(--color-surface) 100%
+    );
+  background-size: 100% 100%, 100% 100%, 100% 100%;
+}
+
+/* Tactical HUD panel with cel-shaded ink border & hard offset shadow */
 .hud-panel {
   position: relative;
   background-color: var(--hud-panel-bg);
+  border: 2px solid var(--ink-border);
   backdrop-filter: blur(12px);
   box-shadow:
-    inset 0 1px 0 0 var(--hud-specular),
-    0 14px 36px -24px var(--hud-shadow);
+    4px 4px 0 0 var(--manga-shadow),
+    inset 0 1px 0 0 var(--hud-specular);
 }
 
 .hud-verdict-hero {
   background-image:
     radial-gradient(
       ellipse 70% 55% at 18% 0%,
-      rgb(var(--verdict-rgb) / 0.11),
+      rgb(var(--verdict-rgb) / 0.14),
       transparent 70%
     ),
     linear-gradient(
       180deg,
-      color-mix(in srgb, var(--color-surface-2) 48%, var(--color-surface)) 0%,
+      color-mix(in srgb, var(--color-surface-2) 52%, var(--color-surface)) 0%,
       var(--color-surface) 100%
     );
-  border-color: color-mix(in srgb, rgb(var(--verdict-rgb)) 36%, var(--color-border));
+  border: 2px solid color-mix(in srgb, rgb(var(--verdict-rgb)) 52%, var(--ink-border));
   box-shadow:
-    inset 0 1px 0 0 rgb(var(--verdict-rgb) / 0.34),
-    inset 0 0 0 1px var(--hud-specular),
-    0 24px 58px -28px var(--hud-shadow),
-    0 0 38px -22px rgb(var(--verdict-rgb) / 0.36);
+    5px 5px 0 0 var(--manga-shadow),
+    inset 0 1px 0 0 rgb(var(--verdict-rgb) / 0.36),
+    0 0 38px -20px rgb(var(--verdict-rgb) / 0.42);
 }
 
-/* Hairline top-edge highlight card surfaces */
+.hud-verdict-hero.manga-speedlines {
+  background-image:
+    radial-gradient(
+      ellipse 70% 55% at 18% 0%,
+      rgb(var(--verdict-rgb) / 0.14),
+      transparent 70%
+    ),
+    radial-gradient(
+      ellipse 70% 62% at 50% 44%,
+      color-mix(in srgb, var(--color-surface) 95%, transparent) 0%,
+      color-mix(in srgb, var(--color-surface) 80%, transparent) 46%,
+      transparent 84%
+    ),
+    repeating-conic-gradient(
+      from 0deg at 50% 44%,
+      rgb(var(--verdict-rgb) / 0.11) 0deg 2deg,
+      transparent 2deg 12deg
+    ),
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--color-surface-2) 52%, var(--color-surface)) 0%,
+      var(--color-surface) 100%
+    );
+  background-size: 100% 100%, 100% 100%, 100% 100%, 100% 100%;
+}
+
+/* Cel-shaded card surfaces */
 .canopy-card {
-  background-image: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--color-surface-2) 38%, var(--color-surface)) 0%,
-    var(--color-surface) 100%
-  );
-  box-shadow:
-    inset 0 1px 0 0 var(--hud-specular),
-    0 10px 28px -22px var(--hud-shadow);
-}
-
-.canopy-card-interactive {
+  border: 2px solid var(--ink-border);
   background-image: linear-gradient(
     180deg,
     color-mix(in srgb, var(--color-surface-2) 42%, var(--color-surface)) 0%,
     var(--color-surface) 100%
   );
   box-shadow:
-    inset 0 1px 0 0 var(--hud-specular),
-    0 10px 28px -22px var(--hud-shadow);
+    3px 3px 0 0 var(--manga-shadow),
+    inset 0 1px 0 0 var(--hud-specular);
+}
+
+.canopy-card-interactive {
+  border: 2px solid var(--ink-border);
+  background-image: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--color-surface-2) 45%, var(--color-surface)) 0%,
+    var(--color-surface) 100%
+  );
+  box-shadow:
+    3px 3px 0 0 var(--manga-shadow),
+    inset 0 1px 0 0 var(--hud-specular);
   transition:
-    transform 160ms cubic-bezier(0.22, 1, 0.36, 1),
-    border-color 160ms ease,
-    box-shadow 180ms ease,
-    background-color 160ms ease;
+    transform 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 150ms ease,
+    box-shadow 150ms ease,
+    background-color 150ms ease;
 }
 
 .canopy-card-interactive:hover {
-  transform: translateY(-2px);
+  transform: translate(-2px, -2px);
+  border-color: color-mix(in srgb, var(--color-accent) 65%, var(--ink-border));
   box-shadow:
-    inset 0 1px 0 0 rgb(var(--hud-accent-rgb) / 0.24),
-    0 16px 34px -20px var(--hud-shadow),
-    0 0 0 1px rgb(var(--hud-accent-rgb) / 0.16);
+    5px 5px 0 0 var(--manga-shadow),
+    inset 0 1px 0 0 rgb(var(--hud-accent-rgb) / 0.28);
 }
 
 /* Crisp Japanese hanko-seal verdict badge (double-framed stamp geometry) */
@@ -563,29 +1050,30 @@ input[type='number'].num {
   gap: 0.375rem;
   padding: 0.25rem 0.625rem;
   border-radius: 0.375rem;
-  border: 1.5px solid currentColor;
-  background-color: color-mix(in srgb, currentColor 11%, transparent);
+  border: 2px solid currentColor;
+  background-color: color-mix(in srgb, currentColor 13%, var(--color-surface));
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.06em;
   box-shadow:
     inset 0 0 0 2px var(--color-surface),
-    inset 0 0 0 3px color-mix(in srgb, currentColor 42%, transparent);
+    inset 0 0 0 3px color-mix(in srgb, currentColor 50%, transparent),
+    2px 2px 0 0 var(--manga-shadow);
 }
 
 .shinobi-seal-badge[data-verdict='SAFE'] {
   color: var(--color-gain);
-  background-color: rgb(var(--hud-gain-rgb) / 0.12);
+  background-color: rgb(var(--hud-gain-rgb) / 0.14);
 }
 
 .shinobi-seal-badge[data-verdict='CAUTION'] {
   color: var(--color-warn);
-  background-color: rgb(var(--hud-warn-rgb) / 0.12);
+  background-color: rgb(var(--hud-warn-rgb) / 0.14);
 }
 
 .shinobi-seal-badge[data-verdict='HIGH_RISK'],
 .shinobi-seal-badge[data-verdict='TRAP_UNSELLABLE'] {
   color: var(--color-loss);
-  background-color: rgb(var(--hud-loss-rgb) / 0.12);
+  background-color: rgb(var(--hud-loss-rgb) / 0.14);
 }
 
 /* Smooth shimmer skeleton loader */
@@ -603,12 +1091,12 @@ input[type='number'].num {
   background-image: linear-gradient(
     105deg,
     transparent 25%,
-    color-mix(in srgb, var(--color-fg-muted) 12%, transparent) 45%,
-    rgb(var(--hud-accent-rgb) / 0.12) 52%,
+    rgb(var(--hud-chakra-rgb) / 0.14) 44%,
+    rgb(var(--hud-accent-rgb) / 0.16) 54%,
     transparent 70%
   );
   background-size: 220% 100%;
-  animation: treefrog-shimmer 1.65s ease-in-out infinite;
+  animation: treefrog-shimmer 1.55s ease-in-out infinite;
 }
 
 /* Indeterminate top scanning progress bar */
@@ -628,20 +1116,20 @@ input[type='number'].num {
   background-image: linear-gradient(
     90deg,
     transparent 0%,
-    rgb(var(--hud-gain-rgb) / 0.65) 30%,
-    var(--color-accent) 55%,
-    rgb(var(--hud-gain-rgb) / 0.65) 80%,
+    rgb(var(--hud-chakra-rgb) / 0.85) 28%,
+    var(--color-accent) 54%,
+    rgb(var(--hud-gold-rgb) / 0.85) 78%,
     transparent 100%
   );
   transform-origin: left center;
-  animation: treefrog-scan-bar 1.35s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  animation: treefrog-scan-bar 1.3s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
 
 /* Concentric radar pulse ring for Treefrog Guard scan loader */
 @keyframes treefrog-radar-ring {
   0% {
     transform: scale(0.85);
-    opacity: 0.7;
+    opacity: 0.75;
   }
   100% {
     transform: scale(1.75);
@@ -735,7 +1223,7 @@ input[type='number'].num {
 @keyframes treefrog-radar-wave {
   0% {
     transform: translateY(0) scale(0.96);
-    opacity: 0.85;
+    opacity: 0.9;
   }
   100% {
     transform: translateY(-4.5px) scale(1.12);
@@ -785,7 +1273,7 @@ input[type='number'].num {
   animation: treefrog-radar-wave 1.55s ease-out infinite;
 }
 
-/* Custom canopy range slider utility */
+/* Custom canopy/chakra range slider utility */
 .canopy-range {
   -webkit-appearance: none;
   appearance: none;
@@ -794,7 +1282,7 @@ input[type='number'].num {
 }
 
 .canopy-range::-webkit-slider-runnable-track {
-  height: 0.375rem;
+  height: 0.45rem;
   border-radius: 9999px;
 }
 
@@ -802,32 +1290,34 @@ input[type='number'].num {
   -webkit-appearance: none;
   appearance: none;
   margin-top: -5px;
-  height: 1rem;
-  width: 1rem;
+  height: 1.1rem;
+  width: 1.1rem;
   border-radius: 9999px;
   background-color: var(--color-fg);
-  border: 2px solid var(--color-accent);
-  box-shadow: 0 2px 8px var(--hud-shadow);
+  border: 2.5px solid var(--color-accent);
+  box-shadow: 2px 2px 0 0 var(--manga-shadow);
   transition: transform 120ms ease, box-shadow 120ms ease;
 }
 
 .canopy-range::-webkit-slider-thumb:hover {
-  transform: scale(1.1);
-  box-shadow: 0 0 0 4px rgb(var(--hud-accent-rgb) / 0.2);
+  transform: scale(1.12);
+  box-shadow:
+    2px 2px 0 0 var(--manga-shadow),
+    0 0 0 4px rgb(var(--hud-accent-rgb) / 0.24);
 }
 
 .canopy-range::-moz-range-track {
-  height: 0.375rem;
+  height: 0.45rem;
   border-radius: 9999px;
 }
 
 .canopy-range::-moz-range-thumb {
-  height: 1rem;
-  width: 1rem;
+  height: 1.1rem;
+  width: 1.1rem;
   border-radius: 9999px;
   background-color: var(--color-fg);
-  border: 2px solid var(--color-accent);
-  box-shadow: 0 2px 8px var(--hud-shadow);
+  border: 2.5px solid var(--color-accent);
+  box-shadow: 2px 2px 0 0 var(--manga-shadow);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -853,18 +1343,24 @@ input[type='number'].num {
   .hud-aurora-orb-1,
   .hud-aurora-orb-2,
   .hud-border-beam::before,
+  .chakra-aura-beam::before,
   .hud-gradient-text,
   .hud-sonar-sweep,
-  .hud-blip-pulse {
+  .hud-blip-pulse,
+  .shuriken-spin,
+  .hanko-stamp-slam,
+  .summoning-poof {
     animation: none !important;
   }
 
-  .canopy-card-interactive:hover {
+  .canopy-card-interactive:hover,
+  .kunai-cta-btn:hover,
+  .kunai-cta-btn:active {
     transform: none !important;
   }
 }
 
-/* Align Solana Wallet Adapter trigger, dropdown & modal with Treefrog HUD tokens */
+/* Align Solana Wallet Adapter trigger, dropdown & modal with Treefrog Manga/Shinobi tokens */
 .wallet-adapter-dropdown {
   z-index: 60;
 }
@@ -872,23 +1368,31 @@ input[type='number'].num {
 .wallet-adapter-button-trigger {
   background-color: var(--color-surface-2) !important;
   color: var(--color-fg) !important;
-  border: 1px solid var(--color-border) !important;
+  border: 2px solid var(--ink-border) !important;
+  box-shadow: 2px 2px 0 0 var(--manga-shadow) !important;
   font-family: var(--font-sans) !important;
-  font-weight: 600 !important;
-  border-radius: 0.75rem !important;
+  font-weight: 700 !important;
+  border-radius: 0.625rem !important;
   height: 2.25rem !important;
   padding-inline: 0.875rem !important;
   font-size: 0.8125rem !important;
   line-height: 1 !important;
   white-space: nowrap !important;
-  transition: border-color 150ms ease, color 150ms ease, background-color 150ms ease, box-shadow 150ms ease !important;
+  transition:
+    border-color 150ms ease,
+    color 150ms ease,
+    background-color 150ms ease,
+    box-shadow 150ms ease,
+    transform 150ms ease !important;
 }
 
 .wallet-adapter-button-trigger:hover:not([disabled]) {
   background-color: var(--color-surface-2) !important;
-  border-color: color-mix(in srgb, var(--color-accent) 55%, transparent) !important;
+  border-color: var(--color-accent) !important;
   color: var(--color-accent) !important;
-  box-shadow: 0 0 16px -4px rgb(var(--hud-accent-rgb) / 0.34) !important;
+  box-shadow:
+    3px 3px 0 0 var(--manga-shadow),
+    0 0 16px -4px rgb(var(--hud-accent-rgb) / 0.36) !important;
 }
 
 .wallet-adapter-button-trigger.wallet-adapter-icon-only {
@@ -907,10 +1411,10 @@ input[type='number'].num {
 .wallet-adapter-dropdown-list {
   z-index: 60 !important;
   background-color: var(--color-surface) !important;
-  border: 1px solid var(--color-border) !important;
+  border: 2px solid var(--ink-border) !important;
   border-radius: var(--radius-panel) !important;
   box-shadow:
-    0 18px 40px -16px var(--hud-shadow),
+    4px 4px 0 0 var(--manga-shadow),
     inset 0 1px 0 0 var(--hud-specular) !important;
   color: var(--color-fg) !important;
   font-family: var(--font-sans) !important;
@@ -939,7 +1443,8 @@ input[type='number'].num {
 
 .wallet-adapter-modal-wrapper {
   background-color: var(--color-surface) !important;
-  border: 1px solid var(--color-border) !important;
+  border: 2px solid var(--ink-border) !important;
+  box-shadow: 6px 6px 0 0 var(--manga-shadow) !important;
   border-radius: var(--radius-panel) !important;
   color: var(--color-fg) !important;
   font-family: var(--font-sans) !important;
@@ -947,16 +1452,19 @@ input[type='number'].num {
 
 .wallet-adapter-modal-title {
   color: var(--color-fg) !important;
+  font-family: var(--font-display) !important;
 }
 
 .wallet-adapter-modal-button-close {
   background-color: var(--color-surface-2) !important;
   color: var(--color-fg-muted) !important;
+  border: 1.5px solid var(--ink-border) !important;
 }
 
 .wallet-adapter-modal-list .wallet-adapter-button {
   background-color: var(--color-surface-2) !important;
   color: var(--color-fg) !important;
+  border: 1.5px solid var(--ink-border) !important;
   border-radius: 0.5rem !important;
 }
 

@@ -47,12 +47,20 @@ export function OhlcvSparkline({ candles }: { candles: OhlcvCandle[] }) {
     return (
       <div
         data-testid="drain-ohlcv-empty"
-        className="flex min-h-[164px] flex-col rounded-lg border border-border bg-bg/85 p-3.5"
+        className="manga-panel shinobi-scroll-card flex min-h-[164px] flex-col rounded-xl border-2 border-border bg-bg/90 p-3.5"
       >
         <div className="flex items-center justify-between gap-2 text-[11px]">
           <div className="flex items-center gap-1.5">
-            <span className="font-medium text-fg-muted">24h Pool Price</span>
-            <span className="rounded bg-surface-2 px-1.5 py-0.5 text-[10px] text-fg-subtle">
+            <span
+              aria-hidden="true"
+              className="hanko-stamp inline-flex h-4 w-4 items-center justify-center rounded-sm border border-border font-display text-[9px] font-black text-fg-subtle"
+            >
+              波
+            </span>
+            <span className="font-display font-bold uppercase tracking-wide text-fg-muted">
+              24h Pool Price
+            </span>
+            <span className="rounded border border-border bg-surface-2 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-fg-subtle">
               OHLCV
             </span>
           </div>
@@ -139,12 +147,20 @@ export function OhlcvSparkline({ candles }: { candles: OhlcvCandle[] }) {
   return (
     <div
       data-testid="drain-ohlcv-sparkline"
-      className="flex min-h-[164px] flex-col justify-between rounded-lg border border-border bg-bg/85 p-3.5 shadow-[inset_0_1px_0_0_var(--hud-specular)]"
+      className="manga-panel shinobi-scroll-card flex min-h-[164px] flex-col justify-between rounded-xl border-2 border-border bg-bg/90 p-3.5"
     >
       <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
         <div className="flex items-center gap-1.5">
-          <span className="font-medium text-fg-muted">24h Pool Price</span>
-          <span className="rounded bg-surface-2 px-1.5 py-0.5 text-[10px] text-fg-subtle">
+          <span
+            aria-hidden="true"
+            className="hanko-stamp inline-flex h-4 w-4 items-center justify-center rounded-sm border border-accent/60 bg-accent/10 font-display text-[9px] font-black text-accent"
+          >
+            波
+          </span>
+          <span className="font-display font-bold uppercase tracking-wide text-fg">
+            24h Pool Price
+          </span>
+          <span className="rounded border border-border bg-surface-2 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-fg-subtle">
             OHLCV
           </span>
         </div>
@@ -259,7 +275,17 @@ export function OhlcvSparkline({ candles }: { candles: OhlcvCandle[] }) {
                 d={linePath}
                 fill="none"
                 stroke={strokeColor}
-                strokeWidth="2"
+                strokeWidth="5.5"
+                strokeOpacity="0.22"
+                vectorEffect="non-scaling-stroke"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+              <path
+                d={linePath}
+                fill="none"
+                stroke={strokeColor}
+                strokeWidth="2.4"
                 vectorEffect="non-scaling-stroke"
                 strokeLinecap="round"
                 strokeLinejoin="round"
@@ -269,14 +295,14 @@ export function OhlcvSparkline({ candles }: { candles: OhlcvCandle[] }) {
             {activeIdx !== null ? (
               <span
                 aria-hidden="true"
-                className="pointer-events-none absolute top-0 bottom-0 w-px bg-fg-subtle/50"
+                className="pointer-events-none absolute top-0 bottom-0 w-px bg-accent/70"
                 style={{ left: `${activeCoord.xPct}%` }}
               />
             ) : null}
 
             <span
               aria-hidden="true"
-              className={`pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-bg transition-[width,height] duration-100 ${
+              className={`pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rotate-45 border-2 border-bg transition-[width,height] duration-100 ${
                 activeIdx !== null ? 'h-3 w-3 shadow-sm' : 'h-2.5 w-2.5'
               }`}
               style={{
@@ -335,18 +361,24 @@ export function LiquidityEventTimeline({
     return (
       <div
         data-testid="drain-event-timeline-empty"
-        className="flex min-h-[164px] flex-col rounded-lg border border-border bg-bg/85 p-3.5"
+        className="manga-panel shinobi-scroll-card flex min-h-[164px] flex-col rounded-xl border-2 border-border bg-bg/90 p-3.5"
       >
         <div className="flex items-center justify-between gap-2 text-[11px]">
-          <span className="font-medium text-fg-muted">
+          <span className="inline-flex items-center gap-1.5 font-display font-bold uppercase tracking-wide text-fg">
+            <span
+              aria-hidden="true"
+              className="hanko-stamp inline-flex h-4 w-4 items-center justify-center rounded-sm border border-accent/60 bg-accent/10 text-[9px] font-black text-accent"
+            >
+              流
+            </span>
             Liquidity Events (24h)
           </span>
           {isReserveDropWarning ? (
-            <span className="num rounded-md border border-warn/40 bg-warn/10 px-1.5 py-0.5 text-[10px] font-medium text-warn">
+            <span className="explosive-tag num rounded-md border-2 border-warn bg-warn/15 px-1.5 py-0.5 text-[10px] font-bold text-warn">
               Reserve drop
             </span>
           ) : (
-            <span className="num rounded-md border border-gain/25 bg-gain/10 px-1.5 py-0.5 text-[10px] font-medium text-gain">
+            <span className="num rounded-md border border-gain/40 bg-gain/10 px-1.5 py-0.5 text-[10px] font-bold text-gain">
               0 events
             </span>
           )}
@@ -423,19 +455,25 @@ export function LiquidityEventTimeline({
   return (
     <div
       data-testid="drain-event-timeline"
-      className="flex min-h-[164px] flex-col justify-between rounded-lg border border-border bg-bg/85 p-3.5 shadow-[inset_0_1px_0_0_var(--hud-specular)]"
+      className="manga-panel shinobi-scroll-card flex min-h-[164px] flex-col justify-between rounded-xl border-2 border-border bg-bg/90 p-3.5"
     >
       <div>
         <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-          <span className="min-w-0 font-medium text-fg-muted">
+          <span className="inline-flex min-w-0 items-center gap-1.5 font-display font-bold uppercase tracking-wide text-fg">
+            <span
+              aria-hidden="true"
+              className="hanko-stamp inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-sm border border-accent/60 bg-accent/10 text-[9px] font-black text-accent"
+            >
+              流
+            </span>
             Liquidity Events (24h)
           </span>
           <div className="num flex flex-wrap items-center gap-2 whitespace-nowrap">
             {totalRemoveUsd > 0 ? (
-              <span className="inline-flex items-center gap-1 font-semibold text-loss">
+              <span className="explosive-tag inline-flex items-center gap-1 rounded border border-loss/60 bg-loss/12 px-1.5 py-0.5 font-bold text-loss">
                 <span
                   aria-hidden="true"
-                  className="h-1.5 w-1.5 rounded-full bg-loss"
+                  className="h-1.5 w-1.5 rotate-45 bg-loss"
                 />
                 -{formatUsdCompact(totalRemoveUsd)}
               </span>

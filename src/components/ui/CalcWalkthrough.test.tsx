@@ -4,6 +4,7 @@ import { useStepPlayback } from './useStepPlayback';
 import { StepRail } from './StepRail';
 import { CalcWalkthroughSheet } from './CalcWalkthroughSheet';
 import { buildRoundTripSteps, findFocusStepIndex } from '@/lib/calc-walkthrough';
+import { RISK_WALKTHROUGH_COPY, WALKTHROUGH_COPY } from '@/lib/copy';
 import { DEMO_MINT_ADDRESSES, getDemoTokenGuardReport } from '@/lib/demo-wallets';
 import type { TokenGuardReportResponse } from '@/lib/types';
 
@@ -39,6 +40,15 @@ describe('useStepPlayback', () => {
     const { result } = renderHook(() => useStepPlayback(5, { instant: true }));
     expect(result.current.visibleCount).toBe(5);
     expect(result.current.isComplete).toBe(true);
+  });
+
+  it('waits for initialDelayMs before revealing subsequent steps', async () => {
+    const { result } = renderHook(() =>
+      useStepPlayback(3, { intervalMs: 15, initialDelayMs: 40, instant: false }),
+    );
+    expect(result.current.visibleCount).toBe(1);
+    await waitFor(() => expect(result.current.isComplete).toBe(true));
+    expect(result.current.visibleCount).toBe(3);
   });
 });
 
@@ -136,7 +146,11 @@ describe('CalcWalkthroughSheet', () => {
       />,
     );
     expect(await screen.findByTestId('walkthrough-demo-banner')).toBeTruthy();
-    expect(screen.getByText('How we got this number')).toBeTruthy();
+    expect(screen.getByText(WALKTHROUGH_COPY.SHEET_TITLE)).toBeTruthy();
+    expect(screen.getByTestId('secret-scroll-roller-top')).toBeTruthy();
+    expect(screen.getByTestId('secret-scroll-roller-bottom')).toBeTruthy();
+    expect(screen.getByTestId('secret-scroll-body')).toBeTruthy();
+    expect(screen.getByTestId('secret-scroll-viewport')).toBeTruthy();
   });
 
   it('"Show all" reveals every step during playback', async () => {
@@ -241,7 +255,7 @@ describe('Risk score walkthrough UI', () => {
         focus="risk-score"
       />,
     );
-    expect(await screen.findByText("How we scored this token's risk")).toBeTruthy();
+    expect(await screen.findByText(RISK_WALKTHROUGH_COPY.SHEET_TITLE)).toBeTruthy();
     for (const id of [
       'gt_score',
       'top_holders',

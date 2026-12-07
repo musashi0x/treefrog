@@ -14,24 +14,24 @@ export const DEFAULT_THEME: ThemeId = 'myoboku';
 export const THEMES: readonly ThemeMeta[] = [
   {
     id: 'myoboku',
-    label: 'Myōboku Ink',
-    shortLabel: 'Ink',
+    label: 'Myōboku Sage',
+    shortLabel: 'Sage',
     isDark: true,
-    swatchHex: '#e6522c',
+    swatchHex: '#ff5a1f',
   },
   {
     id: 'sage',
-    label: 'Sage Night',
-    shortLabel: 'Sage',
+    label: 'Crimson Eclipse',
+    shortLabel: 'Crimson',
     isDark: true,
-    swatchHex: '#f97316',
+    swatchHex: '#ef233c',
   },
   {
     id: 'scroll',
-    label: 'Washi Scroll',
+    label: 'Konoha Scroll',
     shortLabel: 'Scroll',
     isDark: false,
-    swatchHex: '#c93b1d',
+    swatchHex: '#dc3c14',
   },
 ] as const;
 

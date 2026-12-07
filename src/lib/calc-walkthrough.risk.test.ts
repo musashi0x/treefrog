@@ -80,7 +80,7 @@ describe('buildRiskScoreSteps', () => {
     });
     const mint = step(buildRiskScoreSteps(report), 'risk-mint_authority');
     expect(mint.result).toBe('15 / 15 pts');
-    expect(mint.why).toContain('print new tokens');
+    expect(mint.why).toContain('print unlimited new tokens');
     expect(mint.rules?.find((r) => r.matched)?.label).toBe('Active');
   });
 
@@ -91,7 +91,7 @@ describe('buildRiskScoreSteps', () => {
     expect(step(steps, 'risk-gt_score').status).toBe('unavailable');
     expect(step(steps, 'risk-top_holders').status).toBe('unavailable');
     expect(step(steps, 'risk-gt_score').result).toBe('Not scored');
-    expect(step(steps, 'risk-score-sum').sentence).toContain('of 7 signals had data');
+    expect(step(steps, 'risk-score-sum').sentence).toContain('of 7 signals returned data');
   });
 
   it('shows the 140 → 100 cap for a fully maxed token', () => {
@@ -205,7 +205,7 @@ describe('buildRiskScoreSteps', () => {
     const act = step(buildRiskScoreSteps(report), 'risk-pool-activity');
     expect(act.status).toBe('context');
     expect(act.formula).toBe('189 sells ÷ (4 buys + 189 sells) = 97.9% sells');
-    expect(act.sentence).toContain('does not change the risk score');
+    expect(act.sentence).toContain('does not change the threat score');
   });
 
   it('maps focus keys to the right steps', () => {

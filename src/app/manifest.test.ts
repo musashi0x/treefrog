@@ -33,8 +33,8 @@ describe('public/manifest.json', () => {
     expect(manifest.description.length).toBeGreaterThan(20);
     expect(manifest.start_url).toBe('/');
     expect(manifest.display).toBe('standalone');
-    expect(manifest.background_color).toBe('#0b0a0c');
-    expect(manifest.theme_color).toBe('#0b0a0c');
+    expect(manifest.background_color).toBe('#09080c');
+    expect(manifest.theme_color).toBe('#09080c');
     expect(Array.isArray(manifest.icons)).toBe(true);
     expect(manifest.icons.length).toBeGreaterThanOrEqual(2);
 

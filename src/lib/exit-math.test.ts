@@ -319,7 +319,7 @@ describe('exit-math Smart Split formulas', () => {
       checkedAt: '2026-12-03T00:00:00.000Z',
     });
 
-    expect(drained.summaryLabel).toBe('Recently Drained');
+    expect(drained.summaryLabel).toBe('Chakra Drained');
 
     const healthy = toPoolDrainSummary({
       poolAddress: 'PoolHealthy11111111111111111111111111111111',

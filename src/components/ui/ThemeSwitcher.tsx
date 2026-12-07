@@ -21,7 +21,7 @@ export function ThemeSwitcher({ className = '' }: { className?: string }) {
       role="group"
       aria-label="Color theme"
       data-testid="theme-switcher"
-      className={`inline-flex h-9 shrink-0 items-center gap-0.5 rounded-xl border border-border/90 bg-surface/90 p-0.5 shadow-[inset_0_1px_0_0_var(--hud-specular)] ${className}`}
+      className={`headband-plate inline-flex h-9 shrink-0 items-center gap-0.5 rounded-lg px-2.5 py-0.5 ${className}`}
     >
       {THEMES.map((item) => {
         const Icon = THEME_ICONS[item.id];
@@ -35,9 +35,9 @@ export function ThemeSwitcher({ className = '' }: { className?: string }) {
             aria-label={`${item.label} theme`}
             title={item.label}
             onClick={() => setTheme(item.id)}
-            className={`relative inline-flex h-7 items-center gap-1.5 rounded-[9px] px-2 text-[11px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 ${
+            className={`relative inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-[11px] font-bold tracking-wide transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70 ${
               isActive
-                ? 'text-accent'
+                ? 'text-accent-fg'
                 : 'text-fg-muted hover:text-fg'
             }`}
           >
@@ -45,14 +45,14 @@ export function ThemeSwitcher({ className = '' }: { className?: string }) {
               isInstant ? (
                 <span
                   aria-hidden="true"
-                  className="absolute inset-0 rounded-[9px] bg-accent/18 shadow-[inset_0_0_0_1px_rgb(var(--hud-accent-rgb)/0.35)]"
+                  className="absolute inset-0 rounded-md border border-[var(--ink-border)] bg-accent shadow-[1.5px_1.5px_0_0_var(--manga-shadow)]"
                 />
               ) : (
                 <motion.span
                   layoutId="theme-switcher-pill"
                   aria-hidden="true"
-                  transition={{ type: 'spring', stiffness: 450, damping: 34 }}
-                  className="absolute inset-0 rounded-[9px] bg-accent/18 shadow-[inset_0_0_0_1px_rgb(var(--hud-accent-rgb)/0.35)]"
+                  transition={{ type: 'spring', stiffness: 460, damping: 32 }}
+                  className="absolute inset-0 rounded-md border border-[var(--ink-border)] bg-accent shadow-[1.5px_1.5px_0_0_var(--manga-shadow)]"
                 />
               )
             ) : null}

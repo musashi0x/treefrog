@@ -23,7 +23,7 @@ export function InfoTip({ term, label, className = '' }: InfoTipProps) {
           type="button"
           aria-label={`About ${termName}`}
           title={`About ${termName}`}
-          className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-fg-subtle transition hover:bg-surface-2 hover:text-accent focus-visible:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 ${className}`}
+          className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md border border-border/80 bg-surface-2/60 text-fg-subtle transition hover:border-accent hover:bg-accent/12 hover:text-accent focus-visible:border-accent focus-visible:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 ${className}`}
         >
           <HelpCircle className="h-3.5 w-3.5" aria-hidden="true" />
         </button>
@@ -32,11 +32,19 @@ export function InfoTip({ term, label, className = '' }: InfoTipProps) {
         <TooltipPrimitive.Content
           sideOffset={6}
           collisionPadding={12}
-          className="z-[70] max-w-[min(20rem,calc(100vw-1.5rem))] rounded-lg border border-border bg-surface-2 px-3 py-2 text-xs leading-relaxed text-fg shadow-xl shadow-black/70"
+          className="shinobi-scroll-card z-[70] max-w-[min(20rem,calc(100vw-1.5rem))] rounded-lg border-2 border-accent/65 bg-surface px-3 py-2.5 text-xs leading-relaxed text-fg shadow-[4px_4px_0_0_var(--hud-shadow)]"
         >
-          <p className="font-semibold text-accent">{termName}</p>
-          <p className="mt-0.5 text-fg-muted">{definition}</p>
-          <TooltipPrimitive.Arrow className="fill-border" />
+          <div className="flex items-center gap-1.5">
+            <span
+              aria-hidden="true"
+              className="hanko-stamp font-display inline-flex h-4 w-4 shrink-0 items-center justify-center rounded border border-accent/60 bg-accent/15 text-[9px] font-black leading-none text-accent"
+            >
+              術
+            </span>
+            <p className="font-display font-black text-accent">{termName}</p>
+          </div>
+          <p className="mt-1 text-fg-muted">{definition}</p>
+          <TooltipPrimitive.Arrow className="fill-accent" />
         </TooltipPrimitive.Content>
       </TooltipPrimitive.Portal>
     </TooltipPrimitive.Root>

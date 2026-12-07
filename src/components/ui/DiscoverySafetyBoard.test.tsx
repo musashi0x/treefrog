@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'bun:test';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { DiscoverySafetyBoard } from './DiscoverySafetyBoard';
+import { TRAP_VERDICT_LABELS } from '@/lib/copy';
 import type {
   DiscoveredSolanaPool,
   QuickVerdictResult,
@@ -90,7 +91,10 @@ describe('DiscoverySafetyBoard', () => {
 
     const safe = screen.getByTestId('safety-group-safe');
     expect(within(safe).getByTestId('safety-row-SAFE1')).toBeTruthy();
-    expect(screen.getByTestId('safety-badge-SAFE1').textContent).toBe('Clear Path');
+    expect(screen.getByTestId('safety-badge-SAFE1').textContent).toContain('C-Rank');
+    expect(screen.getByTestId('safety-badge-SAFE1').textContent).toContain(
+      TRAP_VERDICT_LABELS.SAFE,
+    );
 
     const avoid = screen.getByTestId('safety-group-avoid');
     const avoidRows = Array.from(avoid.querySelectorAll('li'));
@@ -98,8 +102,14 @@ describe('DiscoverySafetyBoard', () => {
       'safety-row-TRAP1',
       'safety-row-RISK1',
     ]);
-    expect(screen.getByTestId('safety-badge-TRAP1').textContent).toBe('Ambush Trap');
-    expect(screen.getByTestId('safety-badge-RISK1').textContent).toBe('High Danger');
+    expect(screen.getByTestId('safety-badge-TRAP1').textContent).toContain('S-Rank');
+    expect(screen.getByTestId('safety-badge-TRAP1').textContent).toContain(
+      TRAP_VERDICT_LABELS.TRAP_UNSELLABLE,
+    );
+    expect(screen.getByTestId('safety-badge-RISK1').textContent).toContain('A-Rank');
+    expect(screen.getByTestId('safety-badge-RISK1').textContent).toContain(
+      TRAP_VERDICT_LABELS.HIGH_RISK,
+    );
 
     expect(
       screen.getByTestId('discovery-pool-SAFE1').getAttribute('href'),

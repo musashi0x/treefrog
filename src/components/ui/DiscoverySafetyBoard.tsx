@@ -13,7 +13,6 @@ import {
   AlertTriangle,
   ChevronRight,
   HelpCircle,
-  Loader2,
   RotateCw,
   ShieldAlert,
   ShieldCheck,
@@ -32,29 +31,74 @@ import type {
 
 export const QUICK_VERDICT_CLIENT_CONCURRENCY = 4;
 
-const STATUS_BADGE: Record<QuickVerdictStatus, { label: string; className: string }> = {
+function ShurikenIcon({ className = 'h-3.5 w-3.5' }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="currentColor"
+      className={className}
+      aria-hidden="true"
+    >
+      <path d="M12 1.5L14.6 9.4L22.5 12L14.6 14.6L12 22.5L9.4 14.6L1.5 12L9.4 9.4L12 1.5ZM12 9.4A2.6 2.6 0 1 0 12 14.6A2.6 2.6 0 1 0 12 9.4Z" />
+    </svg>
+  );
+}
+
+function KunaiIcon({ className = 'h-3.5 w-3.5' }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <path d="M21 3L11.5 7.5L8.5 12.5L11.5 15.5L16.5 12.5L21 3Z" fill="currentColor" fillOpacity="0.22" />
+      <path d="M10 14L6.5 17.5" />
+      <circle cx="5" cy="19" r="2" />
+    </svg>
+  );
+}
+
+const STATUS_BADGE: Record<
+  QuickVerdictStatus,
+  { rank: string; label: string; kanji: string; className: string }
+> = {
   SAFE: {
+    rank: 'C-Rank',
     label: TRAP_VERDICT_LABELS.SAFE,
+    kanji: '安',
     className:
-      'shinobi-seal-badge border-gain/55 bg-gain/12 text-gain ring-1 ring-inset ring-gain/25',
+      'hanko-stamp shinobi-seal-badge border-gain/70 bg-gain/12 text-gain',
   },
   CAUTION: {
+    rank: 'B-Rank',
     label: TRAP_VERDICT_LABELS.CAUTION,
+    kanji: '警',
     className:
-      'shinobi-seal-badge border-warn/55 bg-warn/12 text-warn ring-1 ring-inset ring-warn/25',
+      'hanko-stamp shinobi-seal-badge border-warn/70 bg-warn/12 text-warn',
   },
   HIGH_RISK: {
+    rank: 'A-Rank',
     label: TRAP_VERDICT_LABELS.HIGH_RISK,
+    kanji: '危',
     className:
-      'shinobi-seal-badge border-loss/55 bg-loss/12 text-loss ring-1 ring-inset ring-loss/25',
+      'hanko-stamp shinobi-seal-badge border-loss/70 bg-loss/14 text-loss',
   },
   TRAP_UNSELLABLE: {
+    rank: 'S-Rank',
     label: TRAP_VERDICT_LABELS.TRAP_UNSELLABLE,
+    kanji: '罠',
     className:
-      'shinobi-seal-badge border-loss/65 bg-loss/20 text-loss ring-1 ring-inset ring-loss/35',
+      'hanko-stamp explosive-tag border-loss bg-loss/20 text-loss',
   },
   UNVERIFIED: {
+    rank: 'Unranked',
     label: 'Unverified',
+    kanji: '謎',
     className: 'border-border bg-surface text-fg-subtle',
   },
 };
@@ -215,6 +259,7 @@ export function DiscoverySafetyBoard({
     const badge = verdict ? STATUS_BADGE[verdict.status] : null;
     const key = resultKey(pool.mint, scanSizeUsd);
     const cost = verdict?.roundTripLossPct;
+    const isTrap = verdict?.status === 'TRAP_UNSELLABLE';
     return (
       <li
         key={pool.mint}
@@ -225,42 +270,51 @@ export function DiscoverySafetyBoard({
         <Link
           href={buildHref(pool.mint)}
           data-testid={`discovery-pool-${pool.mint}`}
-          className="canopy-card-interactive group flex min-w-0 flex-1 items-center gap-3 rounded-lg border border-border bg-bg/85 px-3 py-2.5 hover:border-accent/55 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+          className={`shinobi-scroll-card group flex min-w-0 flex-1 items-center gap-3 rounded-lg border-2 px-3 py-2.5 transition-transform duration-150 hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70 ${
+            isTrap
+              ? 'border-loss/65 bg-loss/5 hover:border-loss'
+              : 'border-border bg-bg/90 hover:border-accent'
+          }`}
         >
           {pool.logoUri ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
               src={pool.logoUri}
               alt=""
-              className="h-7 w-7 shrink-0 rounded-full border border-border bg-surface object-cover"
+              className="h-8 w-8 shrink-0 rounded-md border-2 border-border bg-surface object-cover"
             />
           ) : (
             <span
               aria-hidden="true"
-              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-border bg-surface font-display text-[11px] font-bold text-fg-muted"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border-2 border-border bg-surface font-display text-[11px] font-black text-fg-muted"
             >
               {pool.symbol.slice(0, 2).toUpperCase()}
             </span>
           )}
 
           <div className="min-w-0 flex-1">
-            <div className="flex min-w-0 items-center gap-1.5">
-              <span className="min-w-0 truncate font-display text-sm font-bold text-fg group-hover:text-accent">
+            <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+              <span className="min-w-0 truncate font-display text-sm font-black tracking-tight text-fg group-hover:text-accent">
                 {pool.symbol}
               </span>
-              <span className="max-w-[96px] shrink-0 truncate rounded border border-border bg-surface px-1.5 py-0.5 text-[10px] font-medium text-fg-subtle">
+              <span className="max-w-[96px] shrink-0 truncate rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[10px] font-semibold text-fg-subtle">
                 {pool.dex}
               </span>
               {badge ? (
                 <span
                   data-testid={`safety-badge-${pool.mint}`}
-                  className={`shrink-0 whitespace-nowrap rounded-sm border px-1.5 py-0.5 font-display text-[10px] font-bold uppercase tracking-wider ${badge.className}`}
+                  className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-sm border px-1.5 py-0.5 font-display text-[10px] font-extrabold uppercase tracking-wider ${badge.className}`}
                 >
-                  {badge.label}
+                  <span aria-hidden="true" className="opacity-90">
+                    {badge.kanji}
+                  </span>
+                  <span>
+                    {badge.rank} · {badge.label}
+                  </span>
                 </span>
               ) : (
-                <span className="inline-flex shrink-0 items-center gap-1 text-[10px] font-medium text-accent">
-                  <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+                <span className="inline-flex shrink-0 items-center gap-1 font-display text-[10px] font-bold uppercase tracking-wider text-accent">
+                  <ShurikenIcon className="shuriken-spin h-3 w-3" />
                   Scouting…
                 </span>
               )}
@@ -273,18 +327,18 @@ export function DiscoverySafetyBoard({
           <div className="hidden shrink-0 flex-col items-end gap-0.5 text-[11px] sm:flex">
             <span className="text-fg-subtle">
               Round-trip{' '}
-              <strong className="num text-fg">
+              <strong className="num font-bold text-fg">
                 {typeof cost === 'number' ? `${cost.toFixed(1)}%` : '—'}
               </strong>{' '}
               <span className="text-fg-subtle">at {sizeLabel}</span>
             </span>
             <span className="text-fg-subtle">
-              LP <strong className="num text-fg">{formatCompactUsd(pool.reserveInUsd)}</strong>
+              LP <strong className="num font-bold text-fg">{formatCompactUsd(pool.reserveInUsd)}</strong>
               {' · '}Vol{' '}
-              <strong className="num text-fg">{formatCompactUsd(pool.volume24hUsd)}</strong>
+              <strong className="num font-bold text-fg">{formatCompactUsd(pool.volume24hUsd)}</strong>
             </span>
           </div>
-          <ChevronRight className="h-4 w-4 shrink-0 text-fg-subtle group-hover:text-accent" aria-hidden="true" />
+          <KunaiIcon className="h-3.5 w-3.5 shrink-0 text-fg-subtle transition-transform group-hover:translate-x-0.5 group-hover:text-accent" />
         </Link>
 
         {verdict?.status === 'UNVERIFIED' ? (
@@ -294,7 +348,7 @@ export function DiscoverySafetyBoard({
             onClick={() => void retry(pool.mint)}
             disabled={retrying[key]}
             aria-label={`Retry safety scan for ${pool.symbol}`}
-            className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-border bg-bg px-2.5 text-[11px] font-semibold text-fg-muted hover:border-accent/55 hover:text-accent disabled:opacity-60"
+            className="kunai-cta-btn inline-flex shrink-0 items-center gap-1 rounded-lg border-2 border-accent/70 bg-bg px-2.5 text-[11px] font-bold text-accent hover:text-accent-fg disabled:opacity-60"
           >
             <RotateCw
               className={`h-3.5 w-3.5 ${retrying[key] ? 'animate-spin' : ''}`}
@@ -310,27 +364,37 @@ export function DiscoverySafetyBoard({
   const renderGroup = (
     groupKey: SafeListGroupKey,
     title: string,
+    kanji: string,
     icon: ReactNode,
     rows: PoolRow[],
     emptyText: string,
     toneClass: string,
+    headerBorderClass: string,
   ) => (
     <section
       data-testid={`safety-group-${groupKey}`}
       aria-label={title}
-      className="space-y-2"
+      className="manga-panel space-y-2.5 rounded-xl border-2 border-border bg-surface/90 p-3.5"
     >
-      <h3 className={`flex items-center gap-1.5 font-display text-xs font-bold uppercase tracking-wider ${toneClass}`}>
-        {icon}
-        {title}
-        <span className="num rounded border border-border bg-bg px-1.5 py-0.5 text-[10px] font-semibold text-fg-subtle">
+      <div className={`flex items-center justify-between gap-2 border-b-2 pb-2 ${headerBorderClass}`}>
+        <h3 className={`flex items-center gap-2 font-display text-xs font-black uppercase tracking-wider ${toneClass}`}>
+          <span
+            aria-hidden="true"
+            className="hanko-stamp inline-flex h-5 w-5 items-center justify-center rounded-sm border border-current text-[11px] font-black leading-none"
+          >
+            {kanji}
+          </span>
+          {icon}
+          <span>{title}</span>
+        </h3>
+        <span className="num rounded border-2 border-border bg-bg px-1.5 py-0.5 text-[10px] font-bold text-fg">
           {rows.length}
         </span>
-      </h3>
+      </div>
       {rows.length > 0 ? (
-        <ul className="space-y-1.5">{rows.map(renderRow)}</ul>
+        <ul className="space-y-2">{rows.map(renderRow)}</ul>
       ) : (
-        <p className="rounded-lg border border-dashed border-border px-3 py-3 text-[11px] text-fg-subtle">
+        <p className="rounded-lg border-2 border-dashed border-border bg-bg/50 px-3 py-3 text-[11px] text-fg-subtle">
           {emptyText}
         </p>
       )}
@@ -342,66 +406,129 @@ export function DiscoverySafetyBoard({
       data-testid="discovery-safety-board"
       className={`space-y-4 transition-opacity duration-200 ${dimmed ? 'opacity-60' : 'opacity-100'}`}
     >
-      <p className="text-[11px] text-fg-subtle">
-        Each pool is scouted with a live round-trip quote (buy, then sell back) at{' '}
-        <strong className="text-fg">{sizeLabel}</strong>, plus mint/freeze authority
-        and LP drain flags. Open a token for the full Myōboku audit scroll.
-      </p>
+      {/* Shinobi Mission Board Header */}
+      <div className="manga-panel manga-halftone relative overflow-hidden rounded-xl border-2 border-border bg-surface p-3.5 sm:p-4">
+        <div className="relative z-10 flex flex-wrap items-start justify-between gap-3">
+          <div className="flex items-start gap-2.5">
+            <span
+              aria-hidden="true"
+              className="hanko-stamp flex h-9 w-9 shrink-0 items-center justify-center rounded-md border-2 border-accent bg-accent/15 font-display text-base font-black text-accent"
+            >
+              任
+            </span>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="font-display text-sm font-black uppercase tracking-wider text-fg">
+                  Shinobi Mission Board
+                </h2>
+                <span className="headband-plate inline-flex items-center gap-1 rounded px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-fg">
+                  <ShurikenIcon className="h-2.5 w-2.5 text-accent" />
+                  {sizeLabel} Jutsu Probe
+                </span>
+              </div>
+              <p className="mt-1 text-[11px] leading-relaxed text-fg-muted">
+                Every Solana pool is field-scouted with a live round-trip jutsu quote (buy, then sell back) at{' '}
+                <strong className="num font-bold text-fg">{sizeLabel}</strong>, plus mint/freeze seal checks
+                and LP drain traps. Select any bounty scroll for the full Myōboku audit.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider">
+            <span className="rounded border border-gain/50 bg-gain/10 px-1.5 py-0.5 text-gain">
+              C-Rank Safe
+            </span>
+            <span className="rounded border border-warn/50 bg-warn/10 px-1.5 py-0.5 text-warn">
+              B-Rank Caution
+            </span>
+            <span className="rounded border border-loss/50 bg-loss/10 px-1.5 py-0.5 text-loss">
+              A/S-Rank Ambush
+            </span>
+          </div>
+        </div>
+      </div>
 
       {scanning.length > 0 ? (
-        <section data-testid="safety-group-scanning" aria-label="Scanning" className="space-y-2">
-          <h3 className="flex items-center gap-1.5 font-display text-xs font-bold uppercase tracking-wider text-accent">
-            <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-            Scouting {scanning.length} pool{scanning.length === 1 ? '' : 's'}…
+        <section
+          data-testid="safety-group-scanning"
+          aria-label="Scanning"
+          className="manga-panel space-y-2 rounded-xl border-2 border-accent/55 bg-surface/90 p-3.5"
+        >
+          <h3 className="flex items-center gap-2 font-display text-xs font-black uppercase tracking-wider text-accent">
+            <ShurikenIcon className="shuriken-spin h-4 w-4" />
+            Scouting {scanning.length} bounty scroll{scanning.length === 1 ? '' : 's'}…
           </h3>
-          <ul className="space-y-1.5">{scanning.map(renderRow)}</ul>
+          <ul className="space-y-2">{scanning.map(renderRow)}</ul>
         </section>
       ) : null}
 
       <div className="grid gap-4 lg:grid-cols-2">
         {renderGroup(
           'safe',
-          'Clear Paths',
+          'C-Rank · Clear Paths',
+          '安',
           <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />,
           groups.safe,
-          scanning.length > 0 ? 'Waiting for scouts…' : `No pools pass the safety check at ${sizeLabel}.`,
+          scanning.length > 0
+            ? 'Summoning scout intel…'
+            : `No bounty scrolls cleared C-Rank safety at ${sizeLabel}.`,
           'text-gain',
+          'border-gain/35',
         )}
         {renderGroup(
           'avoid',
-          'Avoid / Ambush Traps',
+          'A / S-Rank · Avoid / Ambush Traps',
+          '危',
           <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />,
           groups.avoid,
-          scanning.length > 0 ? 'Waiting for scouts…' : 'No high-danger or ambush trap pools detected.',
+          scanning.length > 0
+            ? 'Summoning scout intel…'
+            : 'No A-Rank danger or S-Rank ambush traps detected.',
           'text-loss',
+          'border-loss/40',
         )}
       </div>
 
       {groups.caution.length > 0 ? (
-        <details data-testid="safety-group-caution" className="group/caution space-y-2">
-          <summary className="flex cursor-pointer list-none items-center gap-1.5 font-display text-xs font-bold uppercase tracking-wider text-warn">
-            <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
-            Tread Lightly
-            <span className="num rounded border border-border bg-bg px-1.5 py-0.5 text-[10px] font-semibold text-fg-subtle">
-              {groups.caution.length}
+        <details
+          data-testid="safety-group-caution"
+          className="manga-panel group/caution space-y-2 rounded-xl border-2 border-warn/45 bg-surface/90 p-3.5"
+        >
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-2 font-display text-xs font-black uppercase tracking-wider text-warn">
+            <span className="flex items-center gap-2">
+              <span
+                aria-hidden="true"
+                className="hanko-stamp inline-flex h-5 w-5 items-center justify-center rounded-sm border border-warn text-[11px] font-black leading-none"
+              >
+                警
+              </span>
+              <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
+              B-Rank · Tread Lightly
             </span>
-            <ChevronRight
-              className="h-3.5 w-3.5 transition-transform group-open/caution:rotate-90"
-              aria-hidden="true"
-            />
+            <span className="flex items-center gap-1.5">
+              <span className="num rounded border-2 border-border bg-bg px-1.5 py-0.5 text-[10px] font-bold text-fg">
+                {groups.caution.length}
+              </span>
+              <ChevronRight
+                className="h-3.5 w-3.5 transition-transform group-open/caution:rotate-90"
+                aria-hidden="true"
+              />
+            </span>
           </summary>
-          <ul className="mt-2 space-y-1.5">{groups.caution.map(renderRow)}</ul>
+          <ul className="mt-2.5 space-y-2">{groups.caution.map(renderRow)}</ul>
         </details>
       ) : null}
 
       {groups.unverified.length > 0
         ? renderGroup(
             'unverified',
-            'Unverified',
+            'Unranked · Unverified Scrolls',
+            '謎',
             <HelpCircle className="h-3.5 w-3.5" aria-hidden="true" />,
             groups.unverified,
             '',
             'text-fg-subtle',
+            'border-border',
           )
         : null}
     </div>

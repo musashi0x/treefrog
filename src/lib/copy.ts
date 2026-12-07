@@ -2,48 +2,48 @@ import type { TrapVerdict } from './types';
 
 export const BRAND_NAME = 'Treefrog Guard' as const;
 export const BRAND_TAGLINE =
-  'Shinobi Pre-Trade Liquidity & Max Safe Buy Scroll for Solana' as const;
+  'Mount Myōboku Pre-Trade Liquidity & Safe Strike Scroll for Solana' as const;
 
 export const GUARD_TERMS = {
-  ROUND_TRIP_COST: 'Round-Trip Cost',
-  ENTRY_IMPACT: 'Entry Impact',
-  EXIT_IMPACT: 'Exit Impact',
-  MAX_SAFE_BUY: 'Max Safe Buy',
-  TRAP_VERDICT: 'Trap Verdict',
-  LP_DRAIN_STRESS_TEST: 'LP Drain Stress Test',
-  COMBINED_BAG_IMPACT: 'Combined-Bag Impact',
-  RECENTLY_DRAINED: 'Recently Drained',
-  UNSELLABLE_TRAP: 'Unsellable Trap',
+  ROUND_TRIP_COST: 'Jutsu Round-Trip Cost',
+  ENTRY_IMPACT: 'Entry Chakra Impact',
+  EXIT_IMPACT: 'Exit Chakra Impact',
+  MAX_SAFE_BUY: 'Safe Strike Cap',
+  TRAP_VERDICT: 'Shinobi Threat Seal',
+  LP_DRAIN_STRESS_TEST: 'Chakra Drain Stress Test',
+  COMBINED_BAG_IMPACT: 'Combined-Bag Chakra',
+  RECENTLY_DRAINED: 'Chakra Drained',
+  UNSELLABLE_TRAP: 'Genjutsu Trap',
 } as const;
 
 export type GuardTermKey = keyof typeof GUARD_TERMS;
 
 export const GUARD_TERM_DEFINITIONS: Record<GuardTermKey, string> = {
   ROUND_TRIP_COST:
-    'Total USD and percentage lost if you buy this size right now and immediately sell the resulting tokens back into USDC/SOL via Jupiter Swap V2.',
+    'Total USD and percentage lost if you strike at this buy size right now and immediately sell the resulting tokens back into USDC/SOL via Jupiter Swap V2.',
   ENTRY_IMPACT:
-    'Estimated execution price impact and route slippage incurred on the buy leg when entering the position.',
+    'Estimated execution price impact and route slippage absorbed on the buy leg when entering the position.',
   EXIT_IMPACT:
-    'Estimated execution price impact incurred on the chained sell-back leg if you exited immediately after buying.',
+    'Estimated execution price impact absorbed on the chained sell-back leg if you retreated immediately after buying.',
   MAX_SAFE_BUY:
-    'Largest USD buy size the pool can absorb while keeping total Round-Trip Cost within a 2%, 5%, or 10% loss tolerance.',
+    'Largest USD buy size (Safe Strike Cap) the pool can absorb while keeping total Jutsu Round-Trip Cost within a 2%, 5%, or 10% loss tolerance.',
   TRAP_VERDICT:
-    'Shinobi pre-trade safety seal (Clear Path, Tread Lightly, High Danger, or Ambush Trap) combining chained round-trip friction, Pool Drain Scroll, and token authorities.',
+    'Shinobi Threat Seal (Clear Path · 忍, Tread Lightly · 警, High Danger · 危, or Genjutsu Trap · 封) combining chained round-trip friction, Chakra Drain Scroll, and token authorities.',
   LP_DRAIN_STRESS_TEST:
-    'Interactive AMM reserve-drop simulation projecting your exit proceeds and slippage if 25%, 50%, 75% (or up to 90%) of pool liquidity disappears while you hold.',
+    'Interactive AMM reserve-drop simulation projecting your exit proceeds and slippage if 25%, 50%, 75% (or up to 90%) of pool liquidity vanishes while you hold.',
   COMBINED_BAG_IMPACT:
-    'Exit footprint of your connected wallet’s existing balance plus the simulated new buy, showing your Max Safe Additional Buy.',
+    'Exit footprint of your connected wallet’s existing balance plus the simulated new strike, showing your remaining Safe Additional Strike.',
   RECENTLY_DRAINED:
-    'Large liquidity removals or a sharp pool reserve drop scouted recently via CoinGecko Onchain, elevating ambush trap risk.',
+    'Large liquidity removals or a sharp pool reserve drop scouted recently via CoinGecko Onchain, elevating Genjutsu Trap risk.',
   UNSELLABLE_TRAP:
-    'A buy route exists but selling back returns no viable route or exceeds 95% impact — an ambush trap that locks capital on entry.',
+    'A buy route exists but selling back returns no viable route or exceeds 95% impact — a Genjutsu Trap that seals capital on entry.',
 };
 
 export const TRAP_VERDICT_LABELS: Record<TrapVerdict, string> = {
-  SAFE: 'Clear Path',
-  CAUTION: 'Tread Lightly',
-  HIGH_RISK: 'High Danger',
-  TRAP_UNSELLABLE: 'Ambush Trap',
+  SAFE: 'Clear Path · 忍',
+  CAUTION: 'Tread Lightly · 警',
+  HIGH_RISK: 'High Danger · 危',
+  TRAP_UNSELLABLE: 'Genjutsu Trap · 封',
 };
 
 /**
@@ -51,8 +51,8 @@ export const TRAP_VERDICT_LABELS: Record<TrapVerdict, string> = {
  */
 export const TERMS = {
   ...GUARD_TERMS,
-  TRAPPED: 'Trapped / No Route',
-  PRICE_IMPACT: 'Price Impact',
+  TRAPPED: 'Sealed / No Exit Route',
+  PRICE_IMPACT: 'Chakra Price Impact',
 } as const;
 
 export type TermKey = keyof typeof TERMS;
@@ -60,95 +60,95 @@ export type TermKey = keyof typeof TERMS;
 export const TERM_DEFINITIONS: Record<TermKey, string> = {
   ...GUARD_TERM_DEFINITIONS,
   TRAPPED:
-    'No viable swap route exists or selling causes >95% price impact, making the position effectively unexitable.',
+    'No viable swap route exists or selling causes >95% price impact, sealing the position inside a Genjutsu Trap with no clean exit.',
   PRICE_IMPACT:
-    'Estimated percentage drop in execution price caused by trading your position size into available pool liquidity.',
+    'Estimated percentage drop in execution price caused by striking your position size into available pool liquidity.',
 };
 
 /**
- * Step-by-step calculation walkthrough copy ("How we got this number").
+ * Step-by-step calculation walkthrough copy ("How the jutsu calculated this").
  * All values passed in are already formatted strings.
  */
 export const WALKTHROUGH_COPY = {
-  SHEET_TITLE: 'How we got this number',
+  SHEET_TITLE: 'Unseal the Jutsu Math',
   ROUND_TRIP_SUBTITLE:
-    'We scout the pool by simulating a buy and immediate sell-back using live Jupiter quotes. Every number on this scroll comes from that round trip.',
-  MAX_SAFE_BUY_TITLE: 'How we got the Max Safe Buy',
+    'We weave a chained buy and immediate sell-back using live Jupiter quotes. Every number on this scroll comes straight from that round trip.',
+  MAX_SAFE_BUY_TITLE: 'How we forged the Safe Strike Cap',
   MAX_SAFE_BUY_SUBTITLE:
-    'We scout several buy sizes as full round trips, then chart the largest size whose round-trip loss stays within each tolerance.',
-  SEE_HOW: 'See how',
+    'We scout multiple buy sizes as full round trips, then chart the largest strike whose Jutsu Round-Trip Cost stays within each tolerance.',
+  SEE_HOW: 'Unseal math',
   HOW: 'How?',
-  SHOW_ALL: 'Show all',
-  REPLAY: 'Replay',
-  CLICKED_TAG: 'This is the number you clicked',
-  DEMO_BANNER: 'Demo data — not a live quote',
+  SHOW_ALL: 'Unseal all',
+  REPLAY: 'Replay jutsu',
+  CLICKED_TAG: 'This is the seal you tapped',
+  DEMO_BANNER: 'Training scroll data — not a live quote',
   NOT_RECORDED: 'not recorded',
-  SCANNED_AT: (when: string) => `Quotes taken ${when}`,
+  SCANNED_AT: (when: string) => `Quotes scouted ${when}`,
   SLIPPAGE_AUTO: "Jupiter's automatic slippage",
   SLIPPAGE_BPS: (bps: number) => `${(bps / 100).toFixed(2)}% max slippage`,
-  ROUTE_LABEL: 'Route',
+  ROUTE_LABEL: 'Jutsu Route',
   SOURCE_LABELS: {
-    input: 'Your input',
+    input: 'Your strike',
     jupiter: 'Jupiter quote',
     coingecko: 'CoinGecko',
     calculated: 'Calculated',
   },
   STEP_SPEND: {
-    title: 'You spend',
+    title: 'Strike capital',
     sentence: (usd: string, asset: string, symbol: string) =>
       `We simulate spending ${usd} of ${asset} to buy ${symbol}.`,
     solFormula: (usd: string, solPrice: string, sol: string) =>
       `${usd} ÷ ${solPrice} per SOL = ${sol} SOL`,
   },
   STEP_BUY: {
-    title: 'Buy quote',
+    title: 'Entry buy quote',
     sentence: (tokens: string, symbol: string, usd: string, impact: string) =>
-      `Jupiter says your ${usd} buys ${tokens} ${symbol}. Your own buy pushes the price up by ${impact} (entry impact).`,
+      `Jupiter says your ${usd} buys ${tokens} ${symbol}. Your own buy pushes the price up by ${impact} (Entry Chakra Impact).`,
     failed: (symbol: string, asset: string) =>
-      `Jupiter found no route to buy ${symbol} with ${asset}, so the whole position is counted as a 100% loss.`,
+      `Jupiter found no route to buy ${symbol} with ${asset}, so the entire strike is counted as a 100% loss.`,
     failedResult: 'No route',
   },
   STEP_SELL: {
-    title: 'Sell-back quote',
+    title: 'Retreat sell-back quote',
     sentence: (tokens: string, symbol: string, out: string, impact: string) =>
-      `We then ask Jupiter to sell those ${tokens} ${symbol} straight back. You would receive ${out}. Your sell pushes the price down by ${impact} (exit impact).`,
+      `We then ask Jupiter to sell those ${tokens} ${symbol} straight back. You would recover ${out}. Your sell pushes the price down by ${impact} (Exit Chakra Impact).`,
     failedNoRoute: (tokens: string, symbol: string) =>
-      `We asked Jupiter to sell ${tokens} ${symbol} back, but no sell route was found. The token can't be exited, so it's counted as a 100% loss.`,
+      `We asked Jupiter to sell ${tokens} ${symbol} back, but no sell route was found. The token can't be exited, so it's sealed as a 100% loss.`,
     failedHighImpact: (impact: string) =>
-      `The sell-back quote has ${impact} exit impact (above the 95% trap limit). Selling would return almost nothing, so it's counted as a 100% loss.`,
+      `The sell-back quote has ${impact} exit impact (above the 95% Genjutsu Trap limit). Selling would return almost nothing, so it's counted as a 100% loss.`,
     failedResult: '100% loss',
   },
   STEP_VERDICT_TRAP: {
-    title: 'Ambush Trap seal',
+    title: 'Genjutsu Trap seal',
     sentence: (reason: string) =>
-      `${reason} Because of this, the Guard seals the position as an Ambush Trap and counts it as a 100% loss.`,
+      `${reason} Because of this, the Guard stamps the position as a Genjutsu Trap and counts it as a 100% loss.`,
   },
   STEP_SOL: {
     title: 'Convert SOL to USD',
     sentence: (sol: string, solPrice: string) =>
-      `The sell-back paid out ${sol} SOL. We convert it with the SOL price of ${solPrice} from CoinGecko.`,
+      `The sell-back returned ${sol} SOL. We convert it with the SOL price of ${solPrice} from CoinGecko.`,
     formula: (sol: string, solPrice: string, usd: string) =>
       `${sol} SOL × ${solPrice} = ${usd}`,
   },
   STEP_LOSS_USD: {
-    title: 'Dollar loss',
-    sentence: 'The difference between what you put in and what you get back is lost to price impact and fees.',
+    title: 'Dollar chakra drain',
+    sentence: 'The difference between what you put in and what you recover is lost to price impact and swap fees.',
     formula: (spent: string, back: string, loss: string) =>
       `${spent} − ${back} = ${loss}`,
   },
   STEP_LOSS_PCT: {
-    title: 'Round-Trip Cost',
-    sentence: 'Divide the dollar loss by what you spent to get the Round-Trip Cost.',
+    title: 'Jutsu Round-Trip Cost',
+    sentence: 'Divide the dollar loss by what you spent to get the Jutsu Round-Trip Cost.',
     formula: (loss: string, spent: string, pct: string) =>
       `${loss} ÷ ${spent} × 100 = ${pct}`,
   },
   STEP_SAMPLES: {
-    title: 'Quote several buy sizes',
+    title: 'Scout multiple strike sizes',
     sentence: (count: number) =>
       `We ran ${count} full buy→sell round trips on Jupiter at different sizes and recorded the round-trip loss of each.`,
   },
   STEP_TOLERANCE: {
-    title: (label: string) => `${label} threshold`,
+    title: (label: string) => `${label} tolerance seal`,
     interpolated: (
       tol: string,
       lowUsd: string,
@@ -156,7 +156,7 @@ export const WALKTHROUGH_COPY = {
       highUsd: string,
       highPct: string,
     ) =>
-      `A ${tol} loss falls between ${lowUsd} (${lowPct} loss) and ${highUsd} (${highPct} loss), so we draw a straight line between those two sizes.`,
+      `A ${tol} loss falls between ${lowUsd} (${lowPct} loss) and ${highUsd} (${highPct} loss), so we interpolate linearly between those two sizes.`,
     interpolatedFormula: (
       lowUsd: string,
       tol: string,
@@ -167,62 +167,62 @@ export const WALKTHROUGH_COPY = {
     ) =>
       `${lowUsd} + (${tol} − ${lowPct}) ÷ (${highPct} − ${lowPct}) × (${highUsd} − ${lowUsd}) = ${result}`,
     firstExceeds: (tol: string, usd: string, pct: string) =>
-      `Even the smallest size we tested (${usd}) loses ${pct}, which is more than ${tol}. No buy size is safe at this tolerance.`,
+      `Even the smallest strike we tested (${usd}) loses ${pct}, which exceeds ${tol}. No buy size is safe at this tolerance.`,
     trappedNext: (usd: string, nextUsd: string) =>
-      `${usd} stays within tolerance, but at ${nextUsd} the token becomes unsellable, so we stop at ${usd}.`,
+      `${usd} stays within tolerance, but at ${nextUsd} the token becomes a Genjutsu Trap (unsellable), so we cap at ${usd}.`,
     exceedsSampledMax: (tol: string, usd: string, pct: string) =>
-      `Every size we tested stays under ${tol}. Even the largest, ${usd}, only loses ${pct}, so the real limit is at least ${usd}.`,
+      `Every size we tested stays under ${tol}. Even the largest, ${usd}, only loses ${pct}, so the real Safe Strike Cap is at least ${usd}.`,
     noRoute: 'No tested size had a working sell route, so no buy size is safe.',
   },
 } as const;
 
-/** Risk score walkthrough copy ("How we scored this token's risk"). */
+/** Risk score walkthrough copy ("How we forged this Shinobi Threat Seal"). */
 export const RISK_WALKTHROUGH_COPY = {
-  SHEET_TITLE: "How we scored this token's risk",
+  SHEET_TITLE: 'How we forged this Threat Seal',
   SHEET_SUBTITLE:
-    'We scout 7 security and ambush signals. Each one adds risk points based on a fixed rule. The points are added up, capped at 100, and mapped to a risk level.',
+    'We scout 7 security and ambush signals. Each one adds threat points based on a fixed rule. Points are summed, capped at 100, and mapped to a Shinobi Mission Rank.',
   CHECKED_AT: (when: string) => `Signals scouted ${when}`,
-  SOURCES: 'CoinGecko token info · Drain Scroll · Jupiter',
+  SOURCES: 'CoinGecko token info · Chakra Drain Scroll · Jupiter',
   UNAVAILABLE_RESULT: 'Not scored',
   UNAVAILABLE_SENTENCE: (source: string) =>
-    `${source} did not return this data for this token, so this signal adds 0 points and is left out of the score.`,
+    `${source} did not return this data for this token, so this signal adds 0 points and is left out of the threat score.`,
   NOT_SCORED_BADGE: 'Not scored',
   POINTS_RESULT: (points: number, max: number) => `${points} / ${max} pts`,
-  RULE_TABLE_LABEL: 'Scoring rule',
+  RULE_TABLE_LABEL: 'Sealing rule',
   SIGNALS: {
     gt_score: {
       title: 'CoinGecko GT Score',
       value: (gt: string) => `CoinGecko rates this token ${gt} / 100.`,
-      why: "GT Score is CoinGecko's trust rating, based on pool liquidity, holder spread, trading activity and how complete the token's info is. A low score means the token looks unproven or unsafe.",
+      why: "GT Score is CoinGecko's trust rating, based on pool liquidity, holder spread, trading activity, and token metadata completeness. A low score signals an unproven or risky token.",
     },
     top_holders: {
-      title: 'Top 10 Holders',
+      title: 'Top 10 Whale Concentration',
       value: (pct: string) => `The 10 largest wallets hold ${pct} of the supply.`,
-      why: 'When a few wallets own most of the supply, they can dump at any time and crash the price before you can get out.',
+      why: 'When a handful of wallets control most of the supply, they can ambush the pool and dump before you can exit.',
     },
     mint_authority: {
-      title: 'Mint Authority',
+      title: 'Mint Authority Seal',
       value: (active: boolean) =>
         active
-          ? 'Mint authority is still active.'
-          : 'Mint authority has been renounced.',
-      why: 'An active mint authority lets the creator print new tokens whenever they want, diluting holders or dumping the new supply on the market.',
+          ? 'Mint authority is still active (unsealed).'
+          : 'Mint authority has been renounced (sealed).',
+      why: 'An active mint authority lets the creator print unlimited new tokens, diluting holders or dumping fresh supply into the pool.',
     },
     freeze_authority: {
-      title: 'Freeze Authority',
+      title: 'Freeze Authority Seal',
       value: (active: boolean) =>
         active
-          ? 'Freeze authority is still active.'
-          : 'Freeze authority has been renounced.',
-      why: "An active freeze authority lets the creator freeze your token account, so you can't sell or transfer — a classic honeypot setup.",
+          ? 'Freeze authority is still active (unsealed).'
+          : 'Freeze authority has been renounced (sealed).',
+      why: "An active freeze authority lets the creator lock your token account so you can't sell or transfer — a classic Genjutsu honeypot.",
     },
     pool_drain: {
-      title: 'Pool Drain Scroll',
-      why: "Liquidity providers pulling money out of the pool (a 'rug pull') leaves less money for you to sell into.",
+      title: 'Chakra Drain Scroll',
+      why: "Liquidity providers pulling capital out of the pool (a 'rug pull') drains exit liquidity and traps remaining holders.",
       eventsValue: (net: string) => `${net} of liquidity was pulled from the main pool in the last 24h (net).`,
       deltaValue: (drop: string) => `The pool's reserve fell ${drop} versus its recent baseline.`,
       heuristicValue: (reserve: string) =>
-        `Drain Scroll couldn't measure LP withdrawals directly for this pool. Current reserve: ${reserve}.`,
+        `Chakra Drain Scroll couldn't measure LP withdrawals directly for this pool. Current reserve: ${reserve}.`,
       eventsLine: (removed: string, added: string, net: string) =>
         `LP removed ${removed} − LP added ${added} = ${net} net removed`,
       deltaLine: (baseline: string, reserve: string, drop: string) =>
@@ -230,7 +230,7 @@ export const RISK_WALKTHROUGH_COPY = {
     },
     price_collapse: {
       title: 'Price Collapse (24h)',
-      why: 'A huge price drop within a day is a common sign of a rug pull or a coordinated dump in progress.',
+      why: 'A steep price crash within 24 hours is a strong warning sign of a rug pull or coordinated whale ambush in progress.',
       value: (drop: string) => `The price fell ${drop} in the last 24h.`,
       noDropValue: 'No severe price drop in the last 24h.',
       candleLine: (first: string, last: string, drop: string) =>
@@ -240,25 +240,25 @@ export const RISK_WALKTHROUGH_COPY = {
       usedSingleLine: (drop: string) => `Drop used: ${drop}`,
     },
     liquidity_depth: {
-      title: 'Exit Liquidity',
-      why: "Even without other red flags, a thin pool means your sell pushes the price down hard — or can't be filled at all.",
+      title: 'Exit Liquidity Depth',
+      why: "Even without other red flags, a shallow pool means your sell pushes the price down hard — or can't be filled at all.",
       trappedValue: 'Jupiter found no viable route to sell this token back.',
       thinValue: (reserve: string) => `The main pool only holds ${reserve}.`,
       impactValue: (impact: string) => `Selling your position back would move the price ${impact}.`,
-      deepValue: 'The pool is deep enough to exit with low price impact.',
+      deepValue: 'The pool is deep enough to retreat with low price impact.',
     },
   },
   STEP_SUM: {
-    title: 'Add up the points',
+    title: 'Sum the threat seals',
     sentence: (count: number) =>
-      `We add the points from the ${count} signal${count === 1 ? '' : 's'} that had data.`,
+      `We add the threat points from the ${count} signal${count === 1 ? '' : 's'} that returned data.`,
     partial: (count: number) =>
-      ` Only ${count} of 7 signals had data, so the score only reflects those.`,
+      ` Only ${count} of 7 signals returned data, so the score reflects only those.`,
   },
   STEP_CAP: {
-    title: 'Cap & risk level',
+    title: 'Cap & Shinobi Threat Rank',
     sentence:
-      'The total is capped at 100. Unsellable (trapped) tokens never score below 65. The final score is then mapped to a risk level.',
+      'The total is capped at 100. Genjutsu Trap (unsellable) tokens never score below 65. The final score maps to your Shinobi Threat Seal.',
     capLine: (raw: number, score: number) => `min(100, ${raw}) = ${score}`,
     floorLine: (raw: number, score: number) =>
       `Token is trapped (no exit) → max(65, ${raw}) = ${score}`,
@@ -266,13 +266,13 @@ export const RISK_WALKTHROUGH_COPY = {
       `${score} ${band} → ${label}`,
   },
   STEP_ACTIVITY: {
-    title: '24h pool activity',
+    title: '24h battlefield flow',
     formula: (sells: number, buys: number, pct: string) =>
       `${sells} sells ÷ (${buys} buys + ${sells} sells) = ${pct} sells`,
     heavySell:
-      'Almost all recent trades are sells — holders are rushing for the exit, which often comes before or during a rug.',
-    heavyBuy: 'Most recent trades are buys, so buying pressure dominates right now.',
+      'Almost all recent trades are sells — holders are retreating en masse, which often precedes or accompanies a rug.',
+    heavyBuy: 'Most recent trades are buys, so buying chakra dominates right now.',
     balanced: 'Buys and sells are fairly balanced right now.',
-    notScored: 'This is context only and does not change the risk score.',
+    notScored: 'This is battlefield context only and does not change the threat score.',
   },
 } as const;

@@ -207,11 +207,17 @@ export function ExitImpactCurveChart({
   return (
     <div
       data-testid="exit-impact-curve"
-      className="mb-4 rounded-xl border border-border bg-bg p-3.5"
+      className="manga-panel shinobi-scroll-card mb-4 rounded-xl border-2 border-border bg-bg p-3.5"
     >
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="font-display font-semibold text-fg">
+          <span
+            aria-hidden="true"
+            className="hanko-stamp inline-flex h-5 w-5 items-center justify-center rounded-sm border border-accent bg-accent/12 font-display text-[10px] font-black text-accent"
+          >
+            衝
+          </span>
+          <span className="font-display font-black uppercase tracking-wide text-fg">
             Exit-Size Price Impact Curve
           </span>
           <span className="text-[11px] text-fg-subtle">
@@ -223,10 +229,12 @@ export function ExitImpactCurveChart({
         {displayNode ? (
           <span
             data-testid="exit-curve-readout"
-            className={`num inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-medium ${
-              hoveredNode
-                ? 'border-accent/50 bg-accent/15 text-accent'
-                : 'border-border bg-surface text-accent'
+            className={`num inline-flex items-center gap-1 rounded-md border-2 px-2 py-0.5 text-[11px] font-bold ${
+              !displayNode.routeAvailable || displayNode.clampedImpact >= 0.2
+                ? 'explosive-tag border-loss bg-loss/15 text-loss'
+                : hoveredNode
+                  ? 'border-accent bg-accent/15 text-accent'
+                  : 'border-border bg-surface text-accent'
             }`}
           >
             {displayNode.sellPct}% chunk
@@ -274,14 +282,22 @@ export function ExitImpactCurveChart({
           </linearGradient>
         </defs>
 
-        {/* Baseline 0% & 100% */}
+        {/* Bold ink axes (Y + baseline 0%) */}
+        <line
+          x1={padLeft}
+          y1={padTop}
+          x2={padLeft}
+          y2={padTop + plotH}
+          stroke="var(--color-border)"
+          strokeWidth="1.6"
+        />
         <line
           x1={padLeft}
           y1={padTop + plotH}
           x2={w - padRight}
           y2={padTop + plotH}
           stroke="var(--color-border)"
-          strokeWidth="1"
+          strokeWidth="1.6"
         />
         {/* 25% and 50% dashed thresholds */}
         <line
@@ -290,17 +306,18 @@ export function ExitImpactCurveChart({
           x2={w - padRight}
           y2={yGrid25}
           stroke="var(--color-border)"
-          strokeDasharray="3 3"
-          strokeWidth="1"
+          strokeDasharray="4 3"
+          strokeWidth="1.2"
         />
         <line
           x1={padLeft}
           y1={yGrid50}
           x2={w - padRight}
           y2={yGrid50}
-          stroke="var(--color-border)"
-          strokeDasharray="3 3"
-          strokeWidth="1"
+          stroke="var(--color-loss)"
+          strokeOpacity="0.4"
+          strokeDasharray="4 3"
+          strokeWidth="1.2"
         />
 
         {/* Y labels (100%, 50%, 25%, 0% — non-overlapping) */}
@@ -345,13 +362,22 @@ export function ExitImpactCurveChart({
           0%
         </text>
 
-        {/* Curve area and severity-gradient stroke */}
+        {/* Curve area, chakra aura glow, and bold cel-shaded stroke */}
         <path d={areaPath} fill={`url(#${areaGradId})`} />
         <path
           d={linePath}
           fill="none"
           stroke={`url(#${strokeGradId})`}
-          strokeWidth="2.2"
+          strokeWidth="6.5"
+          strokeOpacity="0.22"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <path
+          d={linePath}
+          fill="none"
+          stroke={`url(#${strokeGradId})`}
+          strokeWidth="2.6"
           strokeLinecap="round"
           strokeLinejoin="round"
         />
@@ -426,21 +452,26 @@ export function ExitImpactCurveChart({
                 fill="none"
                 pointerEvents="all"
               />
+              {/* Kunai diamond outer frame + chakra core circle */}
               {isActive || isHovered ? (
-                <circle
-                  cx={pt.x}
-                  cy={pt.y}
-                  r={isActive ? '7' : '6'}
+                <polygon
+                  points={`${pt.x},${pt.y - 8} ${pt.x + 8},${pt.y} ${pt.x},${pt.y + 8} ${pt.x - 8},${pt.y}`}
                   fill="none"
                   stroke={isActive ? 'var(--color-accent)' : nodeColor}
-                  strokeOpacity={isActive ? '0.9' : '0.65'}
-                  strokeWidth="1.5"
+                  strokeOpacity={isActive ? '0.95' : '0.7'}
+                  strokeWidth="1.6"
                 />
               ) : null}
+              <polygon
+                points={`${pt.x},${pt.y - 5} ${pt.x + 5},${pt.y} ${pt.x},${pt.y + 5} ${pt.x - 5},${pt.y}`}
+                fill="var(--color-bg)"
+                stroke={isActive ? 'var(--color-accent)' : nodeColor}
+                strokeWidth="1.6"
+              />
               <circle
                 cx={pt.x}
                 cy={pt.y}
-                r={isActive || isHovered ? '3.8' : '3'}
+                r={isActive || isHovered ? '2.4' : '1.9'}
                 fill={isActive ? 'var(--color-accent)' : nodeColor}
               />
               <text
@@ -671,29 +702,37 @@ export function RoundTripCurveChart({
   return (
     <div
       data-testid="round-trip-curve-chart"
-      className="hud-panel canopy-card flex h-full flex-col justify-between rounded-xl border border-border p-4 sm:p-5"
+      className="manga-panel shinobi-scroll-card manga-halftone flex h-full flex-col justify-between rounded-xl border-2 border-border bg-surface p-4 sm:p-5"
     >
       <div className="mb-2 flex flex-wrap items-start justify-between gap-2 text-xs">
-        <div className="min-w-0">
-          <h3 className="font-display text-sm font-bold text-fg">
-            Round-Trip Cost Curve (Buy → Sell)
-          </h3>
-          <p className="mt-0.5 text-[11px] text-fg-muted">
-            {onSelectBuyUsd
-              ? 'Click any node to test buy size'
-              : 'Chained Jupiter Swap V2 quotes'}
-          </p>
+        <div className="flex min-w-0 items-start gap-2">
+          <span
+            aria-hidden="true"
+            className="hanko-stamp mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-sm border border-accent bg-accent/12 font-display text-xs font-black text-accent"
+          >
+            術
+          </span>
+          <div className="min-w-0">
+            <h3 className="font-display text-sm font-black uppercase tracking-wide text-fg">
+              Jutsu Round-Trip Cost Curve (Buy → Sell)
+            </h3>
+            <p className="mt-0.5 text-[11px] text-fg-muted">
+              {onSelectBuyUsd
+                ? 'Select any kunai marker to probe buy size'
+                : 'Chained Jupiter Swap V2 chakra quotes'}
+            </p>
+          </div>
         </div>
 
         {displayNode ? (
           <span
             data-testid="round-trip-curve-readout"
-            className={`num inline-flex max-w-full flex-wrap items-center gap-x-1.5 gap-y-0.5 rounded-md border px-2 py-0.5 font-mono text-[11px] font-semibold ${
+            className={`num inline-flex max-w-full flex-wrap items-center gap-x-1.5 gap-y-0.5 rounded-md border-2 px-2 py-0.5 font-mono text-[11px] font-bold ${
               displayNode.trapped || displayNode.roundTripLossPct >= 15
-                ? 'border-loss/45 bg-loss/12 text-loss'
+                ? 'explosive-tag border-loss bg-loss/15 text-loss'
                 : displayNode.roundTripLossPct >= 5
-                  ? 'border-warn/45 bg-warn/12 text-warn'
-                  : 'border-gain/45 bg-gain/12 text-gain'
+                  ? 'border-warn/65 bg-warn/12 text-warn'
+                  : 'border-gain/65 bg-gain/12 text-gain'
             }`}
           >
             <span>{formatCompactUsd(displayNode.buyUsd)} buy:</span>
@@ -802,13 +841,22 @@ export function RoundTripCurveChart({
           </g>
         ) : null}
 
-        {/* Area and curve */}
+        {/* Area, chakra glow trail, and crisp curve */}
         <path d={areaPath} fill={`url(#${areaGradId})`} />
         <path
           d={linePath}
           fill="none"
           stroke={`url(#${strokeGradId})`}
-          strokeWidth="2.3"
+          strokeWidth="6.5"
+          strokeOpacity="0.22"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <path
+          d={linePath}
+          fill="none"
+          stroke={`url(#${strokeGradId})`}
+          strokeWidth="2.6"
           strokeLinecap="round"
           strokeLinejoin="round"
         />
@@ -884,20 +932,24 @@ export function RoundTripCurveChart({
                 pointerEvents="all"
               />
               {isActive || isHovered ? (
-                <circle
-                  cx={pt.x}
-                  cy={pt.y}
-                  r={isActive ? '7' : '6'}
+                <polygon
+                  points={`${pt.x},${pt.y - 8.5} ${pt.x + 8.5},${pt.y} ${pt.x},${pt.y + 8.5} ${pt.x - 8.5},${pt.y}`}
                   fill="none"
                   stroke={isActive ? 'var(--color-accent)' : nodeColor}
-                  strokeOpacity={isActive ? '0.9' : '0.65'}
-                  strokeWidth="1.5"
+                  strokeOpacity={isActive ? '0.95' : '0.7'}
+                  strokeWidth="1.6"
                 />
               ) : null}
+              <polygon
+                points={`${pt.x},${pt.y - 5.2} ${pt.x + 5.2},${pt.y} ${pt.x},${pt.y + 5.2} ${pt.x - 5.2},${pt.y}`}
+                fill="var(--color-bg)"
+                stroke={isActive ? 'var(--color-accent)' : nodeColor}
+                strokeWidth="1.6"
+              />
               <circle
                 cx={pt.x}
                 cy={pt.y}
-                r={isActive || isHovered ? '4' : '3.2'}
+                r={isActive || isHovered ? '2.5' : '2'}
                 fill={isActive ? 'var(--color-accent)' : nodeColor}
               />
               {showXLabel ? (

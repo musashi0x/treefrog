@@ -1,22 +1,22 @@
 import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
-import { Inter, JetBrains_Mono, Shippori_Mincho } from 'next/font/google';
+import { JetBrains_Mono, Reggae_One, Space_Grotesk } from 'next/font/google';
 import { AppProviders } from '@/components/AppProviders';
 import { WalletProviders } from '@/components/WalletProviders';
 import { DEFAULT_APP_URL } from '@/lib/env';
 import { DEFAULT_THEME, THEME_INIT_SCRIPT } from '@/lib/theme';
 import './globals.css';
 
-const shipporiMincho = Shippori_Mincho({
+const reggaeOne = Reggae_One({
   subsets: ['latin'],
-  weight: ['500', '600', '700', '800'],
-  variable: '--font-shippori-mincho',
+  weight: '400',
+  variable: '--font-reggae-one',
   display: 'swap',
 });
 
-const inter = Inter({
+const spaceGrotesk = Space_Grotesk({
   subsets: ['latin'],
-  variable: '--font-inter',
+  variable: '--font-space-grotesk',
   display: 'swap',
 });
 
@@ -38,14 +38,14 @@ function resolveMetadataBase(): URL {
   return new URL(DEFAULT_APP_URL);
 }
 
-const APP_TITLE = 'Treefrog Guard — Shinobi Pre-Trade Liquidity & Max Safe Buy Guard for Solana';
+const APP_TITLE = 'Treefrog Guard — Shinobi Pre-Trade Liquidity & Safe Strike Cap Scroll for Solana';
 const APP_DESCRIPTION =
-  'Read the liquidity scroll before you strike. Simulate chained Buy → Sell round-trip cost, calculate Max Safe Buy, stress-test LP drains, and execute Safe-Sized Buys non-custodially on Solana.';
+  'Unseal the liquidity scroll before you strike. Simulate chained Buy → Sell Jutsu Round-Trip Cost, calculate your Safe Strike Cap, run Chakra Drain Stress Tests, and block Genjutsu Traps non-custodially on Solana.';
 
 export const viewport: Viewport = {
   themeColor: [
-    { media: '(prefers-color-scheme: dark)', color: '#0b0a0c' },
-    { media: '(prefers-color-scheme: light)', color: '#f5efe2' },
+    { media: '(prefers-color-scheme: dark)', color: '#09080c' },
+    { media: '(prefers-color-scheme: light)', color: '#f6ebd4' },
   ],
   colorScheme: 'dark light',
 };
@@ -99,7 +99,7 @@ export default function RootLayout({
       lang="en"
       data-theme={DEFAULT_THEME}
       suppressHydrationWarning
-      className={`dark ${shipporiMincho.variable} ${inter.variable} ${jetbrainsMono.variable}`}
+      className={`dark ${reggaeOne.variable} ${spaceGrotesk.variable} ${jetbrainsMono.variable}`}
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />

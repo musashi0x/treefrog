@@ -1,8 +1,8 @@
 'use client';
 
 import { useId } from 'react';
-import { motion } from 'motion/react';
-import { ArrowRight } from 'lucide-react';
+import { motion, useReducedMotion } from 'motion/react';
+import { ArrowRight, Flame } from 'lucide-react';
 import { TRAP_VERDICT_LABELS } from '@/lib/copy';
 import type { TrapVerdict } from '@/lib/types';
 
@@ -37,14 +37,30 @@ function describeArc(
 }
 
 function getToneMeta(verdict: TrapVerdict, isTrapped: boolean) {
-  if (isTrapped || verdict === 'TRAP_UNSELLABLE' || verdict === 'HIGH_RISK') {
+  if (isTrapped || verdict === 'TRAP_UNSELLABLE') {
     return {
       stroke: 'var(--color-loss)',
       rgbVar: 'var(--hud-loss-rgb)',
       textClass: 'text-loss',
-      pillClass: 'border-loss/45 bg-loss/14 text-loss',
-      sealClass:
-        'shinobi-seal-badge border-loss/60 bg-loss/16 text-loss ring-1 ring-inset ring-loss/30',
+      pillClass: 'border-loss bg-loss/16 text-loss',
+      sealClass: 'border-loss bg-loss/18 text-loss',
+      rank: 'S-RANK',
+      kanji: '封',
+      isExplosive: true,
+      explosiveLabel: '起爆札 · TRAP SEAL',
+    };
+  }
+  if (verdict === 'HIGH_RISK') {
+    return {
+      stroke: 'var(--color-loss)',
+      rgbVar: 'var(--hud-loss-rgb)',
+      textClass: 'text-loss',
+      pillClass: 'border-loss bg-loss/16 text-loss',
+      sealClass: 'border-loss bg-loss/18 text-loss',
+      rank: 'A-RANK',
+      kanji: '危',
+      isExplosive: true,
+      explosiveLabel: '起爆札 · HIGH DANGER',
     };
   }
   if (verdict === 'CAUTION') {
@@ -52,18 +68,24 @@ function getToneMeta(verdict: TrapVerdict, isTrapped: boolean) {
       stroke: 'var(--color-warn)',
       rgbVar: 'var(--hud-warn-rgb)',
       textClass: 'text-warn',
-      pillClass: 'border-warn/45 bg-warn/14 text-warn',
-      sealClass:
-        'shinobi-seal-badge border-warn/60 bg-warn/16 text-warn ring-1 ring-inset ring-warn/30',
+      pillClass: 'border-warn bg-warn/16 text-warn',
+      sealClass: 'border-warn bg-warn/18 text-warn',
+      rank: 'B-RANK',
+      kanji: '戒',
+      isExplosive: false,
+      explosiveLabel: '',
     };
   }
   return {
     stroke: 'var(--color-gain)',
     rgbVar: 'var(--hud-gain-rgb)',
     textClass: 'text-gain',
-    pillClass: 'border-gain/45 bg-gain/14 text-gain',
-    sealClass:
-      'shinobi-seal-badge border-gain/60 bg-gain/16 text-gain ring-1 ring-inset ring-gain/30',
+    pillClass: 'border-gain bg-gain/16 text-gain',
+    sealClass: 'border-gain bg-gain/18 text-gain',
+    rank: 'C-RANK',
+    kanji: '忍',
+    isExplosive: false,
+    explosiveLabel: '',
   };
 }
 
@@ -71,8 +93,10 @@ const START_ANGLE = -120;
 const END_ANGLE = 120;
 const TOTAL_SWEEP = END_ANGLE - START_ANGLE; // 240°
 const CX = 90;
-const CY = 86;
+const CY = 88;
 const RADIUS = 64;
+const SEGMENT_COUNT = 10;
+const SEGMENT_GAP = 4;
 
 export function RiskGauge({
   roundTripLossPct,
@@ -83,6 +107,10 @@ export function RiskGauge({
   instant = false,
 }: RiskGaugeProps) {
   const glowId = useId();
+  const prefersReducedMotion = useReducedMotion();
+  const skipMotion =
+    instant || Boolean(prefersReducedMotion) || process.env.NODE_ENV === 'test';
+
   const clampedScore = isTrapped
     ? 100
     : Math.min(100, Math.max(0, Math.round(riskScore)));
@@ -95,12 +123,18 @@ export function RiskGauge({
   const tipAngle = START_ANGLE + TOTAL_SWEEP * fillFraction;
   const tipPoint = polarToCartesian(CX, CY, RADIUS, tipAngle);
 
-  const ticks = Array.from({ length: 13 }, (_, idx) => {
-    const angle = START_ANGLE + (idx / 12) * TOTAL_SWEEP;
-    const isMajor = idx % 3 === 0;
-    const inner = polarToCartesian(CX, CY, RADIUS - (isMajor ? 10 : 7), angle);
-    const outer = polarToCartesian(CX, CY, RADIUS - 3, angle);
-    return { inner, outer, isMajor, idx };
+  const segmentSweep =
+    (TOTAL_SWEEP - SEGMENT_GAP * (SEGMENT_COUNT - 1)) / SEGMENT_COUNT;
+  const segments = Array.from({ length: SEGMENT_COUNT }, (_, idx) => {
+    const segStart = START_ANGLE + idx * (segmentSweep + SEGMENT_GAP);
+    const segEnd = segStart + segmentSweep;
+    const threshold = ((idx + 1) / SEGMENT_COUNT) * 100;
+    const isLit = clampedScore >= threshold - 5 || (idx === 0 && clampedScore > 0);
+    return {
+      idx,
+      path: describeArc(CX, CY, RADIUS, segStart, segEnd),
+      isLit,
+    };
   });
 
   const verdictLabel = TRAP_VERDICT_LABELS[verdict];
@@ -109,29 +143,62 @@ export function RiskGauge({
   return (
     <div
       data-testid="hud-risk-gauge"
-      className="relative flex flex-col items-center justify-between overflow-hidden rounded-xl border border-border/90 bg-bg/85 px-4 pt-3 pb-3.5 shadow-[inset_0_1px_0_0_var(--hud-specular)]"
+      className="manga-panel relative flex flex-col items-center justify-between overflow-hidden rounded-xl border-2 border-border bg-surface px-4 pt-3 pb-3.5 shadow-[4px_4px_0_0_var(--hud-shadow)]"
     >
-      {/* Verdict-reactive core ambient aura */}
+      {/* Manga halftone & chakra ambient aura */}
+      <div
+        aria-hidden="true"
+        className="manga-halftone pointer-events-none absolute inset-0 opacity-25"
+      />
       <div
         aria-hidden="true"
         style={{
-          background: `radial-gradient(circle at 50% 54%, rgb(${tone.rgbVar} / 0.16) 0%, transparent 66%)`,
+          background: `radial-gradient(circle at 50% 54%, rgb(${tone.rgbVar} / 0.18) 0%, transparent 66%)`,
         }}
         className="pointer-events-none absolute inset-0"
       />
 
-      <div className="relative z-10 flex w-full items-center justify-between gap-2 text-[10px] font-semibold uppercase tracking-wider text-fg-subtle">
-        <span className="font-display tracking-wider">Shinobi Risk Index</span>
-        <span className="num font-mono text-fg-muted">0–100</span>
+      {/* Top Header: Title + Mission Rank + Kanji Hanko Stamp */}
+      <div className="relative z-10 flex w-full items-center justify-between gap-2 text-[10px] font-bold uppercase tracking-wider">
+        <span className="font-display tracking-wider text-fg-muted">
+          Chakra Threat Seal
+        </span>
+        <div className="flex items-center gap-1.5">
+          <span
+            data-testid="hud-risk-gauge-rank"
+            className={`rounded border-2 px-1.5 py-0.5 font-mono text-[10px] font-black leading-none ${tone.pillClass}`}
+          >
+            {tone.rank}
+          </span>
+          <span
+            data-testid="hud-risk-gauge-kanji"
+            aria-hidden="true"
+            className={`hanko-stamp font-display inline-flex h-5 w-5 items-center justify-center rounded border-2 text-[11px] font-black leading-none ${tone.sealClass}`}
+          >
+            {tone.kanji}
+          </span>
+        </div>
       </div>
 
+      {/* Explosive Tag Warning Flare on High Danger / Trap */}
+      {tone.isExplosive ? (
+        <div
+          data-testid="hud-risk-gauge-explosive-tag"
+          className="explosive-tag relative z-10 mt-2 inline-flex items-center gap-1 rounded border-2 border-loss bg-loss/15 px-2.5 py-0.5 font-mono text-[10px] font-black uppercase tracking-wider text-loss"
+        >
+          <Flame className="h-3 w-3 shrink-0" aria-hidden="true" />
+          <span>{tone.explosiveLabel}</span>
+        </div>
+      ) : null}
+
+      {/* Cel-Shaded Segmented Arc SVG */}
       <div className="relative z-10 mt-1 flex items-center justify-center">
         <svg
           width={180}
-          height={150}
-          viewBox="0 0 180 156"
+          height={152}
+          viewBox="0 0 180 158"
           role="img"
-          aria-label={`Guard risk score ${clampedScore} out of 100 (${verdictLabel}), round-trip cost ${roundTripText}`}
+          aria-label={`Chakra threat score ${clampedScore} out of 100 (${tone.rank} ${verdictLabel}), round-trip cost ${roundTripText}`}
           className="overflow-visible"
         >
           <defs>
@@ -139,111 +206,111 @@ export function RiskGauge({
               <feDropShadow
                 dx="0"
                 dy="0"
-                stdDeviation="4"
+                stdDeviation="3.5"
                 floodColor={tone.stroke}
-                floodOpacity="0.6"
+                floodOpacity="0.65"
               />
             </filter>
           </defs>
 
-          {/* Outer hairline ring */}
+          {/* Outer sealing-jutsu dashed ring */}
           <path
-            d={describeArc(CX, CY, RADIUS + 8, START_ANGLE, END_ANGLE)}
+            d={describeArc(CX, CY, RADIUS + 10, START_ANGLE, END_ANGLE)}
             fill="none"
             stroke="var(--color-border)"
-            strokeWidth="1"
-            strokeDasharray="2 4"
-            opacity="0.7"
+            strokeWidth="1.5"
+            strokeDasharray="4 4"
+            opacity="0.85"
           />
 
-          {/* Perimeter tick marks */}
-          {ticks.map((t) => (
-            <line
-              key={t.idx}
-              x1={t.inner.x}
-              y1={t.inner.y}
-              x2={t.outer.x}
-              y2={t.outer.y}
-              stroke={t.isMajor ? 'var(--color-fg-subtle)' : 'var(--color-border)'}
-              strokeWidth={t.isMajor ? 1.5 : 1}
-              strokeLinecap="round"
-              opacity={t.isMajor ? 0.75 : 0.6}
-            />
+          {/* Bold cel-shaded ink outline behind segmented track */}
+          {segments.map((seg) => (
+            <g key={seg.idx}>
+              <path
+                d={seg.path}
+                fill="none"
+                stroke="var(--color-bg)"
+                strokeWidth="14"
+                strokeLinecap="butt"
+              />
+              <path
+                d={seg.path}
+                fill="none"
+                stroke={seg.isLit ? tone.stroke : 'var(--color-surface-2)'}
+                strokeOpacity={seg.isLit ? 0.25 : 1}
+                strokeWidth="10"
+                strokeLinecap="butt"
+              />
+            </g>
           ))}
 
-          {/* Base track arc */}
-          <path
-            d={trackPath}
-            fill="none"
-            stroke="var(--color-surface-2)"
-            strokeWidth="10"
-            strokeLinecap="round"
-          />
-
-          {/* Active verdict-colored arc */}
+          {/* Animated Chakra Fill Arc */}
           <motion.path
             d={trackPath}
             fill="none"
             stroke={tone.stroke}
-            strokeWidth="10"
+            strokeWidth="8"
             strokeLinecap="round"
             strokeDasharray={arcLength}
             filter={`url(#${glowId})`}
             initial={
-              instant
+              skipMotion
                 ? { strokeDashoffset: dashOffset }
                 : { strokeDashoffset: arcLength }
             }
             animate={{ strokeDashoffset: dashOffset }}
             transition={{
-              duration: instant ? 0 : 0.7,
+              duration: skipMotion ? 0 : 0.65,
               ease: [0.22, 1, 0.36, 1],
             }}
           />
 
-          {/* Luminous tip beacon at current value */}
+          {/* Kunai Diamond Tip Marker at current score */}
           <motion.g
-            initial={instant ? { opacity: 1 } : { opacity: 0 }}
+            initial={skipMotion ? { opacity: 1 } : { opacity: 0 }}
             animate={{ opacity: 1 }}
-            transition={{ duration: instant ? 0 : 0.35, delay: instant ? 0 : 0.45 }}
+            transition={{
+              duration: skipMotion ? 0 : 0.3,
+              delay: skipMotion ? 0 : 0.4,
+            }}
           >
             <circle
               cx={tipPoint.x}
               cy={tipPoint.y}
-              r="7.5"
+              r="8"
               fill={tone.stroke}
-              fillOpacity="0.25"
+              fillOpacity="0.24"
             />
-            <circle
-              cx={tipPoint.x}
-              cy={tipPoint.y}
-              r="3.2"
+            <polygon
+              points={`${tipPoint.x},${tipPoint.y - 5.5} ${tipPoint.x + 5.5},${tipPoint.y} ${tipPoint.x},${tipPoint.y + 5.5} ${tipPoint.x - 5.5},${tipPoint.y}`}
               fill="var(--color-fg)"
               stroke={tone.stroke}
-              strokeWidth="1.5"
+              strokeWidth="2"
             />
           </motion.g>
         </svg>
 
-        {/* Center numeric readout */}
+        {/* Center Numeric Readout */}
         <div className="pointer-events-none absolute inset-x-0 top-[42px] flex flex-col items-center text-center">
           <div className="flex items-baseline gap-0.5">
             <span
               data-testid="hud-risk-gauge-score"
-              className={`num font-display text-3xl font-bold tracking-normal ${tone.textClass}`}
+              className={`num font-display text-3xl font-black tracking-normal ${tone.textClass}`}
             >
               {clampedScore}
             </span>
-            <span className="num font-mono text-xs text-fg-subtle">/100</span>
+            <span className="num font-mono text-xs font-bold text-fg-subtle">
+              /100
+            </span>
           </div>
           <span
-            className={`num mt-1 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold ${tone.pillClass}`}
+            className={`num mt-1 inline-flex items-center gap-1 rounded-md border-2 px-2 py-0.5 font-mono text-[10px] font-bold ${tone.pillClass}`}
           >
             RT {roundTripText}
           </span>
           <span
             data-testid="hud-risk-gauge-verdict"
-            className={`mt-1.5 inline-flex items-center rounded-sm border px-2 py-0.5 font-display text-[9px] font-bold uppercase tracking-wider ${tone.sealClass}`}
+            className={`hanko-stamp mt-1.5 inline-flex items-center rounded-sm border-2 px-2 py-0.5 font-display text-[10px] font-black uppercase tracking-wider ${tone.sealClass}`}
           >
             {verdictLabel}
           </span>
@@ -255,9 +322,9 @@ export function RiskGauge({
           type="button"
           data-testid="hud-risk-gauge-trigger"
           onClick={onInspectRisk}
-          className="mt-1 inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold text-accent transition hover:bg-accent/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+          className="relative z-10 mt-1.5 inline-flex items-center gap-1 rounded-md border-2 border-accent/60 bg-accent/10 px-2.5 py-1 text-[11px] font-bold text-accent shadow-[2px_2px_0_0_var(--hud-shadow)] transition hover:bg-accent/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
         >
-          <span>Unroll Risk Breakdown</span>
+          <span>Unseal Risk Breakdown</span>
           <ArrowRight className="h-3 w-3" aria-hidden="true" />
         </button>
       ) : null}

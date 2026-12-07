@@ -127,7 +127,7 @@ function ConstantProductCurveSvg({
         x2={padL}
         y2={padT + plotH}
         stroke="var(--color-border)"
-        strokeWidth="1"
+        strokeWidth="1.6"
       />
       <line
         x1={padL}
@@ -135,7 +135,7 @@ function ConstantProductCurveSvg({
         x2={padL + plotW}
         y2={padT + plotH}
         stroke="var(--color-border)"
-        strokeWidth="1"
+        strokeWidth="1.6"
       />
       <line
         x1={padL}
@@ -161,14 +161,30 @@ function ConstantProductCurveSvg({
         d={`M ${beforeX} ${beforeY} Q ${(beforeX + afterX) * 0.45} ${(beforeY + afterY) * 0.65} ${afterX.toFixed(1)} ${afterY.toFixed(1)}`}
         fill="none"
         stroke={toneStroke}
-        strokeWidth="2.4"
+        strokeWidth="6"
+        strokeOpacity="0.22"
+        strokeLinecap="round"
+        initial={instant ? { pathLength: 1 } : { pathLength: 0 }}
+        animate={{ pathLength: 1 }}
+        transition={{ duration: instant ? 0 : 0.65, ease: [0.22, 1, 0.36, 1] }}
+      />
+      <motion.path
+        d={`M ${beforeX} ${beforeY} Q ${(beforeX + afterX) * 0.45} ${(beforeY + afterY) * 0.65} ${afterX.toFixed(1)} ${afterY.toFixed(1)}`}
+        fill="none"
+        stroke={toneStroke}
+        strokeWidth="2.6"
         strokeLinecap="round"
         initial={instant ? { pathLength: 1 } : { pathLength: 0 }}
         animate={{ pathLength: 1 }}
         transition={{ duration: instant ? 0 : 0.65, ease: [0.22, 1, 0.36, 1] }}
       />
 
-      <circle cx={beforeX} cy={beforeY} r="4.5" fill="var(--color-gain)" />
+      <polygon
+        points={`${beforeX},${beforeY - 5} ${beforeX + 5},${beforeY} ${beforeX},${beforeY + 5} ${beforeX - 5},${beforeY}`}
+        fill="var(--color-gain)"
+        stroke="var(--color-bg)"
+        strokeWidth="1.2"
+      />
       <text
         x={beforeX + 7}
         y={beforeY + 3}
@@ -281,21 +297,25 @@ export function DumpPressureWalkthrough({
   const tabs = [
     {
       num: '01',
+      kanji: '壱',
       title: 'Cohort Sells',
       metric: `${scenario.walletCount}w · ${formatCompactUsd(scenario.dumpValueAtSpotUsd)}`,
     },
     {
       num: '02',
+      kanji: '弐',
       title: 'Pool Drains',
       metric: `${formatCompactUsd(scenario.effectiveDepthUsd)} → ${formatCompactUsd(scenario.postDumpDepthUsd)}`,
     },
     {
       num: '03',
+      kanji: '参',
       title: 'AMM Re-Prices',
       metric: `${(scenario.postDumpPriceFactor * 100).toFixed(1)}% spot`,
     },
     {
       num: '04',
+      kanji: '肆',
       title: 'Your Exit',
       metric: `−${scenario.exitValueDropPct.toFixed(1)}%`,
     },
@@ -503,16 +523,22 @@ export function DumpPressureWalkthrough({
   return (
     <div
       data-testid="dump-pressure-inline-walkthrough"
-      className="mt-3 rounded-xl border border-border/90 bg-bg/85 p-3.5 shadow-[inset_0_1px_0_0_var(--hud-specular)]"
+      className="manga-panel shinobi-scroll-card mt-3 rounded-xl border-2 border-border bg-bg/90 p-3.5"
     >
       {/* Header & Controls */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <Sparkles className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
-          <span className="font-display text-xs font-bold tracking-tight text-fg">
-            Step-by-Step Calculation Walkthrough
+          <span
+            aria-hidden="true"
+            className="hanko-stamp inline-flex h-5 w-5 items-center justify-center rounded-sm border border-accent bg-accent/12 font-display text-[10px] font-black text-accent"
+          >
+            術
           </span>
-          <span className="rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[10px] font-semibold text-fg-muted">
+          <Sparkles className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
+          <span className="font-display text-xs font-black uppercase tracking-wide text-fg">
+            Shinobi Technique Scroll · Proof
+          </span>
+          <span className="headband-plate rounded border border-border bg-surface px-1.5 py-0.5 font-mono text-[10px] font-bold text-fg-muted">
             {scenario.label}
           </span>
         </div>
@@ -589,17 +615,25 @@ export function DumpPressureWalkthrough({
               aria-selected={active}
               data-testid={`dump-walkthrough-tab-${idx}`}
               onClick={() => selectStep(idx)}
-              className={`flex flex-col items-start rounded-lg border px-2.5 py-1.5 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 ${
+              className={`flex flex-col items-start rounded-lg border-2 px-2.5 py-1.5 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 ${
                 active
-                  ? 'border-accent/70 bg-accent/12 text-fg shadow-[inset_0_1px_0_0_rgb(var(--hud-accent-rgb)/0.22)]'
+                  ? 'border-accent bg-accent/15 text-fg'
                   : passed
-                    ? 'border-gain/35 bg-gain/6 text-fg-muted hover:border-accent/45 hover:text-fg'
-                    : 'border-border bg-surface/80 text-fg-muted hover:border-fg-subtle hover:text-fg'
+                    ? 'border-gain/50 bg-gain/8 text-fg-muted hover:border-accent/60 hover:text-fg'
+                    : 'border-border bg-surface/90 text-fg-muted hover:border-fg-subtle hover:text-fg'
               }`}
             >
-              <div className="flex w-full items-center justify-between gap-1 text-[10px] font-semibold">
+              <div className="flex w-full items-center justify-between gap-1 text-[10px] font-bold">
                 <span className={active ? 'text-accent' : 'text-fg-subtle'}>
                   {tab.num} · {tab.title}
+                </span>
+                <span
+                  aria-hidden="true"
+                  className={`font-display text-[10px] font-black ${
+                    active ? 'text-accent' : 'text-fg-subtle/70'
+                  }`}
+                >
+                  {tab.kanji}
                 </span>
               </div>
               <span className="num mt-0.5 truncate font-mono text-[10px] font-bold text-fg">
@@ -615,7 +649,7 @@ export function DumpPressureWalkthrough({
         ref={stageRef}
         data-testid="dump-walkthrough-stage"
         data-step={stepIndex}
-        className="mt-2.5 rounded-lg border border-border/80 bg-surface/90 p-3"
+        className="shinobi-scroll-card mt-2.5 rounded-xl border-2 border-border bg-surface/95 p-3"
       >
         {isInstant ? (
           stageContent

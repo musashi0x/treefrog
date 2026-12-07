@@ -21,6 +21,7 @@ import {
   TransactionInstruction,
   VersionedTransaction,
 } from '@solana/web3.js';
+import { GUARD_TERMS } from '@/lib/copy';
 import {
   DEMO_MINT_ADDRESSES,
   getDemoTokenGuardReport,
@@ -179,7 +180,7 @@ describe('SmartSplitDrawer (Safe-Sized Buy & Smart Split Entry)', () => {
 
     fireEvent.click(
       within(confirmation).getByRole('button', {
-        name: 'Confirm & Sign in Wallet',
+        name: 'Summon Shadow Clone Strike',
       }),
     );
 
@@ -243,33 +244,33 @@ describe('SmartSplitDrawer (Safe-Sized Buy & Smart Split Entry)', () => {
     // Select 4x split explicitly
     fireEvent.click(screen.getByTestId('split-option-4x'));
 
-    // Tranche 1
+    // Shadow Clone 1
     fireEvent.click(
-      screen.getByRole('button', { name: 'Review & Sign Tranche 1' }),
+      screen.getByRole('button', { name: 'Prepare Shadow Clone #1 Strike' }),
     );
     fireEvent.click(
-      screen.getByRole('button', { name: 'Confirm & Sign in Wallet' }),
+      screen.getByRole('button', { name: 'Summon Shadow Clone Strike' }),
     );
 
     await waitFor(() => {
       expect(
-        screen.getByText(/1 of 4 tranches signed & submitted/),
+        screen.getByText(/1 of 4 Shadow Clones deployed/),
       ).toBeTruthy();
     });
 
-    // Tranche 2 -> rejected
+    // Shadow Clone 2 -> rejected
     fireEvent.click(
-      screen.getByRole('button', { name: 'Review & Sign Tranche 2' }),
+      screen.getByRole('button', { name: 'Prepare Shadow Clone #2 Strike' }),
     );
     fireEvent.click(
-      screen.getByRole('button', { name: 'Confirm & Sign in Wallet' }),
+      screen.getByRole('button', { name: 'Summon Shadow Clone Strike' }),
     );
 
     await waitFor(() => {
       expect(screen.getByTestId('rejection-notice')).toBeTruthy();
     });
     expect(
-      screen.getByText(/1 of 4 tranches signed & submitted/),
+      screen.getByText(/1 of 4 Shadow Clones deployed/),
     ).toBeTruthy();
   });
 
@@ -291,7 +292,7 @@ describe('SmartSplitDrawer (Safe-Sized Buy & Smart Split Entry)', () => {
     );
 
     const banner = screen.getByTestId('trap-blocked-banner');
-    expect(banner.textContent).toContain('Unsellable Trap');
+    expect(banner.textContent).toContain(GUARD_TERMS.UNSELLABLE_TRAP);
     expect(
       (screen.getByTestId('buy-blocked-button') as HTMLButtonElement).disabled,
     ).toBe(true);

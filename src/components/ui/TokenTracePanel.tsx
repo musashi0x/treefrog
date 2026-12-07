@@ -212,19 +212,25 @@ export function TokenTracePanel({
           ? { duration: 0 }
           : { duration: 0.2, ease: [0.22, 1, 0.36, 1] }
       }
-      className="relative overflow-hidden rounded-xl border border-accent/35 bg-bg p-4 text-xs shadow-[inset_0_1px_0_0_rgba(101,232,88,0.16),0_18px_44px_-22px_rgba(0,0,0,0.9)] sm:p-5"
+      className="manga-panel shinobi-scroll-card relative overflow-hidden rounded-xl border-2 border-accent/65 bg-bg p-4 text-xs sm:p-5"
     >
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-accent/60 to-transparent"
+        className="pointer-events-none absolute inset-x-0 top-0 h-0.5 bg-gradient-to-r from-transparent via-accent to-transparent"
       />
       {/* Header + Tabs */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3.5">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b-2 border-border pb-3.5">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="font-display text-sm font-bold text-fg">
-            Visual Calculation Trace — {token.symbol}
+          <span
+            aria-hidden="true"
+            className="hanko-stamp inline-flex h-6 w-6 items-center justify-center rounded-sm border border-accent bg-accent/15 font-display text-xs font-black text-accent"
+          >
+            術
           </span>
-          <span className="rounded-md border border-border bg-surface-2/80 px-2 py-0.5 text-[10px] font-medium text-fg-muted">
+          <span className="font-display text-sm font-black uppercase tracking-wide text-fg">
+            Jutsu Route Trace — {token.symbol}
+          </span>
+          <span className="headband-plate rounded border border-border bg-surface-2/90 px-2 py-0.5 font-mono text-[10px] font-bold text-fg-muted">
             {formatPriceSourceLabel(token.priceSource)}
           </span>
         </div>
@@ -306,31 +312,33 @@ export function TokenTracePanel({
         >
           <div className="grid gap-2.5 md:grid-cols-3">
             {/* Step 1: Spot Value */}
-            <div className="rounded-lg border border-border bg-surface p-3 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.03)]">
+            <div className="shinobi-scroll-card rounded-lg border-2 border-border bg-surface p-3">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[10px] font-semibold uppercase tracking-wider text-fg-subtle">
+                <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-fg-subtle">
+                  <span aria-hidden="true" className="hanko-stamp rounded-sm border border-border px-1 text-[9px] font-black text-accent">壱</span>
                   1. Displayed Spot Value
                 </span>
-                <span className="rounded bg-surface-2 px-1.5 py-0.5 text-[10px] text-fg-muted">
+                <span className="rounded border border-border bg-surface-2 px-1.5 py-0.5 text-[10px] font-semibold text-fg-muted">
                   {formatPriceSourceLabel(token.priceSource)}
                 </span>
               </div>
               <p className="num mt-1.5 text-base font-bold text-fg">
                 {formatUsdValue(token.paperValueUsd)}
               </p>
-              <p className="num mt-1 rounded border border-border/70 bg-bg px-2 py-1 text-[11px] text-fg-muted">
+              <p className="num mt-1 rounded border border-border/80 bg-bg px-2 py-1 text-[11px] text-fg-muted">
                 {formatTokenBalance(token.uiBalance)} {token.symbol} ×{' '}
                 {formatSpotPrice(token.spotPriceUsd)}
               </p>
             </div>
 
             {/* Step 2: Real Exit */}
-            <div className="rounded-lg border border-border bg-surface p-3 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.03)]">
+            <div className="shinobi-scroll-card rounded-lg border-2 border-border bg-surface p-3">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[10px] font-semibold uppercase tracking-wider text-fg-subtle">
+                <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-fg-subtle">
+                  <span aria-hidden="true" className="hanko-stamp rounded-sm border border-border px-1 text-[9px] font-black text-accent">弐</span>
                   2. Executable Exit Quote
                 </span>
-                <span className="rounded bg-surface-2 px-1.5 py-0.5 text-[10px] text-accent">
+                <span className="rounded border border-accent/40 bg-accent/10 px-1.5 py-0.5 text-[10px] font-semibold text-accent">
                   Jupiter Swap V2
                 </span>
               </div>
@@ -341,7 +349,7 @@ export function TokenTracePanel({
               >
                 {isTrapped ? '$0' : formatUsdValue(token.realExitValueUsd)}
               </p>
-              <p className="num mt-1 rounded border border-border/70 bg-bg px-2 py-1 text-[11px] text-fg-muted">
+              <p className="num mt-1 rounded border border-border/80 bg-bg px-2 py-1 text-[11px] text-fg-muted">
                 100% sell impact:{' '}
                 {isTrapped
                   ? 'No viable route (>95%)'
@@ -350,12 +358,13 @@ export function TokenTracePanel({
             </div>
 
             {/* Step 3: Slippage Impact Reason */}
-            <div className="rounded-lg border border-border bg-surface p-3 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.03)]">
+            <div className="shinobi-scroll-card rounded-lg border-2 border-border bg-surface p-3">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[10px] font-semibold uppercase tracking-wider text-fg-subtle">
+                <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-fg-subtle">
+                  <span aria-hidden="true" className="hanko-stamp rounded-sm border border-border px-1 text-[9px] font-black text-loss">参</span>
                   3. Slippage Impact
                 </span>
-                <span className="num text-[10px] font-semibold text-loss">
+                <span className="num text-[10px] font-bold text-loss">
                   {token.haircutPct > 0 ? `-${token.haircutPct.toFixed(1)}%` : '0%'}
                 </span>
               </div>
@@ -376,11 +385,23 @@ export function TokenTracePanel({
 
           {token.exitRisk ? (
             <div
-              className="rounded-lg border border-border bg-surface p-3"
+              className="manga-panel rounded-xl border-2 border-border bg-surface p-3"
               data-testid="exit-risk-breakdown"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
+                  <span
+                    aria-hidden="true"
+                    className={`hanko-stamp inline-flex h-5 w-5 items-center justify-center rounded-sm border font-display text-[10px] font-black ${
+                      token.exitRisk.level === 'LOW'
+                        ? 'border-gain bg-gain/12 text-gain'
+                        : token.exitRisk.level === 'MEDIUM'
+                          ? 'border-warn bg-warn/12 text-warn'
+                          : 'border-loss bg-loss/12 text-loss'
+                    }`}
+                  >
+                    {token.exitRisk.level === 'LOW' ? '安' : '危'}
+                  </span>
                   {token.exitRisk.level === 'LOW' ? (
                     <ShieldCheck className="h-4 w-4 text-gain" aria-hidden="true" />
                   ) : (
@@ -391,7 +412,7 @@ export function TokenTracePanel({
                       aria-hidden="true"
                     />
                   )}
-                  <span className="text-xs font-semibold text-fg">
+                  <span className="font-display text-xs font-bold text-fg">
                     Exit Risk Score: {token.exitRisk.score}/100 ({token.exitRisk.label})
                   </span>
                 </div>
@@ -473,12 +494,12 @@ export function TokenTracePanel({
             <>
               {/* Row 1: Pool Identity & Health Status Strip */}
               <div
-                className={`flex flex-wrap items-center justify-between gap-2.5 rounded-lg border px-3.5 py-2.5 ${
+                className={`flex flex-wrap items-center justify-between gap-2.5 rounded-xl border-2 px-3.5 py-2.5 ${
                   isPoolDrained
-                    ? 'border-loss/35 bg-loss/5'
+                    ? 'explosive-tag border-loss bg-loss/8'
                     : poolSeverity === 'WARNING'
-                      ? 'border-warn/30 bg-warn/5'
-                      : 'border-border bg-surface/80'
+                      ? 'border-warn/60 bg-warn/8'
+                      : 'border-border bg-surface/90'
                 }`}
               >
                 <div className="flex flex-wrap items-center gap-2.5">
@@ -568,7 +589,7 @@ export function TokenTracePanel({
 
               {/* Row 2: 4-Column KPI Grid */}
               <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
-                <div className="rounded-lg border border-border bg-surface px-3.5 py-3">
+                <div className="shinobi-scroll-card rounded-lg border-2 border-border bg-surface px-3.5 py-3">
                   <span className="text-[10px] font-semibold uppercase tracking-wider text-fg-subtle">
                     Pool Reserve
                   </span>

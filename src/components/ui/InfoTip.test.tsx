@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { TERM_DEFINITIONS } from '@/lib/copy';
+import { TERM_DEFINITIONS, TERMS } from '@/lib/copy';
 import { InfoTip } from './InfoTip';
 
 describe('InfoTip', () => {
@@ -8,7 +8,7 @@ describe('InfoTip', () => {
     render(<InfoTip term="ROUND_TRIP_COST" />);
 
     const trigger = screen.getByRole('button', {
-      name: 'About Round-Trip Cost',
+      name: `About ${TERMS.ROUND_TRIP_COST}`,
     });
     fireEvent.focus(trigger);
 

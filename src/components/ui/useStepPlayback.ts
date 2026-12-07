@@ -5,6 +5,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 export interface StepPlaybackOptions {
   /** Delay between revealing each step (ms). */
   intervalMs?: number;
+  /** Optional initial wait (ms) before the first automatic advance (e.g. while a scroll unrolls). */
+  initialDelayMs?: number;
   /** Reveal all steps immediately (reduced motion / tests). */
   instant?: boolean;
   /** Changing this value restarts playback from the first step. */
@@ -33,12 +35,18 @@ interface ProgressState {
  */
 export function useStepPlayback(
   count: number,
-  { intervalMs = 600, instant = false, resetKey }: StepPlaybackOptions = {},
+  {
+    intervalMs = 600,
+    initialDelayMs = 0,
+    instant = false,
+    resetKey,
+  }: StepPlaybackOptions = {},
 ): StepPlaybackState {
   const total = Math.max(0, count);
   const [runId, setRunId] = useState(0);
-  const sig = `${total}|${intervalMs}|${String(resetKey)}|${runId}`;
+  const sig = `${total}|${intervalMs}|${initialDelayMs}|${String(resetKey)}|${runId}`;
   const [progress, setProgress] = useState<ProgressState>({ sig: '', count: 0 });
+  const delayRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   // Progress from a previous run is ignored, so a new run starts at step 1.
@@ -51,28 +59,56 @@ export function useStepPlayback(
 
   useEffect(() => {
     if (instant || total <= 1) return undefined;
-    const timer = setInterval(() => {
-      setProgress((prev) => {
-        const current = prev.sig === sig ? prev.count : 1;
-        return { sig, count: Math.min(total, current + 1) };
-      });
-    }, intervalMs);
-    timerRef.current = timer;
-    return () => {
-      clearInterval(timer);
-      if (timerRef.current === timer) timerRef.current = null;
+
+    const startInterval = () => {
+      const timer = setInterval(() => {
+        setProgress((prev) => {
+          const current = prev.sig === sig ? prev.count : 1;
+          return { sig, count: Math.min(total, current + 1) };
+        });
+      }, intervalMs);
+      timerRef.current = timer;
     };
-  }, [sig, total, intervalMs, instant]);
+
+    if (initialDelayMs > 0) {
+      const delay = setTimeout(() => {
+        delayRef.current = null;
+        startInterval();
+      }, initialDelayMs);
+      delayRef.current = delay;
+    } else {
+      startInterval();
+    }
+
+    return () => {
+      if (delayRef.current) {
+        clearTimeout(delayRef.current);
+        delayRef.current = null;
+      }
+      if (timerRef.current) {
+        clearInterval(timerRef.current);
+        timerRef.current = null;
+      }
+    };
+  }, [sig, total, intervalMs, initialDelayMs, instant]);
 
   // Stop ticking once everything is visible.
   useEffect(() => {
-    if (isComplete && timerRef.current) {
-      clearInterval(timerRef.current);
-      timerRef.current = null;
+    if (isComplete) {
+      if (delayRef.current) {
+        clearTimeout(delayRef.current);
+        delayRef.current = null;
+      }
+      if (timerRef.current) {
+        clearInterval(timerRef.current);
+        timerRef.current = null;
+      }
     }
   }, [isComplete]);
 
   const showAll = useCallback(() => {
+    if (delayRef.current) clearTimeout(delayRef.current);
+    delayRef.current = null;
     if (timerRef.current) clearInterval(timerRef.current);
     timerRef.current = null;
     setProgress({ sig, count: total });

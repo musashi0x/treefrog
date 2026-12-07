@@ -24,32 +24,37 @@ function getGradeStyles(grade: PortfolioGrade): {
   badge: string;
   ring: string;
   label: string;
+  kanji: string;
 } {
   switch (grade) {
     case 'A':
       return {
-        badge: 'border-gain/50 bg-gain/15 text-gain',
+        badge: 'hanko-stamp-slam border-gain bg-gain/15 text-gain',
         ring: 'text-gain',
         label: 'text-gain',
+        kanji: '極',
       };
     case 'B':
       return {
-        badge: 'border-accent/50 bg-accent/15 text-accent',
+        badge: 'hanko-stamp-slam border-accent bg-accent/15 text-accent',
         ring: 'text-accent',
         label: 'text-accent',
+        kanji: '良',
       };
     case 'C':
       return {
-        badge: 'border-warn/50 bg-warn/15 text-warn',
+        badge: 'hanko-stamp-slam border-warn bg-warn/15 text-warn',
         ring: 'text-warn',
         label: 'text-warn',
+        kanji: '警',
       };
     case 'D':
     case 'F':
       return {
-        badge: 'border-loss/50 bg-loss/15 text-loss',
+        badge: 'hanko-stamp-slam explosive-tag border-loss bg-loss/15 text-loss',
         ring: 'text-loss',
         label: 'text-loss',
+        kanji: '危',
       };
   }
 }
@@ -94,28 +99,34 @@ export function PortfolioValueFlow({
   return (
     <div
       data-testid="portfolio-value-flow"
-      className="mt-3 space-y-3 rounded-lg border border-border bg-bg p-4"
+      className="manga-panel manga-halftone mt-3 space-y-3 rounded-xl border-2 border-border bg-bg p-4"
     >
       {/* Grade + Plain-English Takeaway */}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-start gap-3">
           <div
             data-testid="portfolio-health-grade"
-            className={`flex h-11 w-11 shrink-0 flex-col items-center justify-center rounded-lg border font-display ${gradeStyle.badge}`}
+            className={`flex h-12 w-12 shrink-0 flex-col items-center justify-center rounded-lg border-2 font-display ${gradeStyle.badge}`}
           >
-            <span className="text-lg font-bold leading-none">
+            <span className="text-lg font-black leading-none">
               {insightsData.grade}
             </span>
-            <span className="num mt-0.5 text-[9px] font-medium opacity-85">
+            <span className="num mt-0.5 text-[9px] font-bold opacity-90">
               {insightsData.score}/100
             </span>
           </div>
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="font-display text-xs font-semibold uppercase tracking-wider text-fg-muted">
-                What This Means
+              <span
+                aria-hidden="true"
+                className="hanko-stamp inline-flex h-4 w-4 items-center justify-center rounded-sm border border-accent/60 bg-accent/10 font-display text-[9px] font-black text-accent"
+              >
+                {gradeStyle.kanji}
               </span>
-              <span className={`text-xs font-semibold ${gradeStyle.label}`}>
+              <span className="font-display text-xs font-black uppercase tracking-wider text-fg-muted">
+                Chakra Flow Verdict
+              </span>
+              <span className={`text-xs font-bold ${gradeStyle.label}`}>
                 {insightsData.gradeLabel}
               </span>
             </div>
@@ -144,7 +155,7 @@ export function PortfolioValueFlow({
                 ? { duration: 0 }
                 : { duration: 0.3, delay: 0, ease: [0.22, 1, 0.36, 1] }
             }
-            className="rounded-md border border-border bg-surface px-3 py-2.5 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.03)]"
+            className="shinobi-scroll-card rounded-lg border-2 border-border bg-surface px-3 py-2.5"
           >
             <p className="text-[10px] font-semibold uppercase tracking-wider text-fg-subtle">
               Displayed Total
@@ -186,7 +197,7 @@ export function PortfolioValueFlow({
                 ? { duration: 0 }
                 : { duration: 0.3, delay: 0.06, ease: [0.22, 1, 0.36, 1] }
             }
-            className="rounded-md border border-border bg-surface px-3 py-2.5 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.03)]"
+            className="shinobi-scroll-card rounded-lg border-2 border-border bg-surface px-3 py-2.5"
           >
             <p className="text-[10px] font-semibold uppercase tracking-wider text-loss">
               Trapped Loss
@@ -232,7 +243,7 @@ export function PortfolioValueFlow({
                 ? { duration: 0 }
                 : { duration: 0.3, delay: 0.12, ease: [0.22, 1, 0.36, 1] }
             }
-            className="rounded-md border border-border bg-surface px-3 py-2.5 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.03)]"
+            className="shinobi-scroll-card rounded-lg border-2 border-border bg-surface px-3 py-2.5"
           >
             <p className="text-[10px] font-semibold uppercase tracking-wider text-warn">
               Slippage Loss
@@ -276,7 +287,7 @@ export function PortfolioValueFlow({
                 ? { duration: 0 }
                 : { duration: 0.3, delay: 0.18, ease: [0.22, 1, 0.36, 1] }
             }
-            className="rounded-md border border-gain/40 bg-gain/5 px-3 py-2.5 shadow-[inset_0_1px_0_0_rgba(45,212,191,0.12)]"
+            className="shinobi-scroll-card rounded-lg border-2 border-gain/65 bg-gain/8 px-3 py-2.5"
           >
             <p className="text-[10px] font-semibold uppercase tracking-wider text-gain">
               Cash Out
@@ -313,17 +324,17 @@ export function PortfolioValueFlow({
           {insightsData.insights.map((item) => {
             const borderTone =
               item.severity === 'critical'
-                ? 'border-loss/35 bg-loss/5'
+                ? 'explosive-tag border-loss/65 bg-loss/8'
                 : item.severity === 'warn'
-                  ? 'border-warn/35 bg-warn/5'
+                  ? 'border-warn/60 bg-warn/8'
                   : item.severity === 'good'
-                    ? 'border-gain/35 bg-gain/5'
+                    ? 'border-gain/55 bg-gain/8'
                     : 'border-border bg-surface';
 
             return (
               <div
                 key={item.id}
-                className={`flex flex-col justify-between gap-2 rounded-md border px-3 py-2.5 text-xs ${borderTone}`}
+                className={`shinobi-scroll-card flex flex-col justify-between gap-2 rounded-lg border-2 px-3 py-2.5 text-xs ${borderTone}`}
               >
                 <div>
                   <div className="flex items-center gap-1.5 font-semibold text-fg">
@@ -351,7 +362,7 @@ export function PortfolioValueFlow({
                   <button
                     type="button"
                     onClick={() => onFocusToken(item.tokenMint!, item.actionType!)}
-                    className="inline-flex w-fit items-center gap-1 rounded border border-border bg-surface px-2 py-1 text-[11px] font-semibold text-accent transition hover:border-accent/60 hover:bg-accent/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+                    className="kunai-cta-btn inline-flex w-fit items-center gap-1 rounded border-2 border-accent/70 bg-surface px-2.5 py-1 text-[11px] font-bold text-accent transition hover:bg-accent/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
                   >
                     {item.actionType === 'smart-split' ? (
                       <Scissors className="h-3 w-3" aria-hidden="true" />

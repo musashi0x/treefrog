@@ -79,15 +79,21 @@ export function WhatIfExitSlider({
   return (
     <div
       data-testid="what-if-simulator"
-      className="rounded-lg border border-border bg-surface p-3.5 text-xs"
+      className="manga-panel shinobi-scroll-card rounded-xl border-2 border-border bg-surface p-3.5 text-xs"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-1.5 font-display font-semibold text-fg">
+        <div className="flex items-center gap-2 font-display font-black uppercase tracking-wide text-fg">
+          <span
+            aria-hidden="true"
+            className="hanko-stamp inline-flex h-5 w-5 items-center justify-center rounded-sm border border-accent bg-accent/12 text-[10px] font-black text-accent"
+          >
+            術
+          </span>
           <SlidersHorizontal className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
-          <span>Interactive &ldquo;What-If&rdquo; Sell Size Simulator</span>
+          <span>Shadow Split &ldquo;What-If&rdquo; Exit Simulator</span>
         </div>
         <span
-          className={`num rounded border px-2 py-0.5 text-[11px] font-semibold ${pillActiveClass}`}
+          className={`num rounded border-2 px-2 py-0.5 text-[11px] font-bold ${pillActiveClass}`}
         >
           Selling {sim.sellPct}% of bag
         </span>
@@ -137,14 +143,14 @@ export function WhatIfExitSlider({
             className="peer absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0"
           />
 
-          {/* Visual thumb aligned with fillPct without overhanging track edges */}
+          {/* Visual chakra kunai-diamond thumb aligned with fillPct */}
           <span
             aria-hidden="true"
-            className="pointer-events-none absolute top-1/2 z-0 h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 bg-bg shadow-md transition-transform peer-hover:scale-110 peer-focus-visible:ring-2 peer-focus-visible:ring-accent/70"
+            className="pointer-events-none absolute top-1/2 z-0 h-4 w-4 -translate-x-1/2 -translate-y-1/2 rotate-45 border-2 bg-bg shadow-md transition-transform peer-hover:scale-110 peer-focus-visible:ring-2 peer-focus-visible:ring-accent/70"
             style={{
               left: `calc(8px + (100% - 16px) * ${fillPct / 100})`,
               borderColor: severityColorVar,
-              boxShadow: `0 0 10px color-mix(in srgb, ${severityColorVar} 45%, transparent)`,
+              boxShadow: `0 0 12px color-mix(in srgb, ${severityColorVar} 60%, transparent)`,
             }}
           />
         </div>
@@ -301,11 +307,17 @@ export function LpDrainStressTester({
     return (
       <div
         data-testid="lp-drain-stress-unavailable"
-        className="hud-panel canopy-card flex h-full flex-col justify-between rounded-xl border border-border p-4 text-xs sm:p-5"
+        className="manga-panel shinobi-scroll-card flex h-full flex-col justify-between rounded-xl border-2 border-border bg-surface p-4 text-xs sm:p-5"
       >
-        <div className="flex items-center gap-2 font-display font-semibold text-fg">
+        <div className="flex items-center gap-2 font-display font-black uppercase tracking-wide text-fg">
+          <span
+            aria-hidden="true"
+            className="hanko-stamp inline-flex h-5 w-5 items-center justify-center rounded-sm border border-border text-[10px] font-black text-fg-subtle"
+          >
+            封
+          </span>
           <Droplets className="h-4 w-4 text-fg-subtle" aria-hidden="true" />
-          <span>LP Drain Stress Test</span>
+          <span>Chakra Drain Stress Test</span>
         </div>
         <div className="mt-2 space-y-1 rounded-lg border border-border bg-bg px-3 py-2.5 text-fg-muted">
           <p className="font-medium text-fg">
@@ -339,29 +351,35 @@ export function LpDrainStressTester({
 
   const severityBadgeClass =
     severity === 'loss'
-      ? 'border-loss/50 bg-loss/15 text-loss'
+      ? 'hanko-stamp explosive-tag border-loss bg-loss/15 text-loss'
       : severity === 'warn'
-        ? 'border-warn/50 bg-warn/15 text-warn'
-        : 'border-gain/50 bg-gain/15 text-gain';
+        ? 'hanko-stamp border-warn/70 bg-warn/15 text-warn'
+        : 'hanko-stamp border-gain/70 bg-gain/15 text-gain';
 
   const fillPct = Math.min(100, Math.max(0, (drainPct / 90) * 100));
 
   return (
     <div
       data-testid="lp-drain-stress-tester"
-      className="hud-panel canopy-card flex h-full flex-col justify-between rounded-xl border border-border p-4 text-xs sm:p-5"
+      className="manga-panel shinobi-scroll-card manga-halftone flex h-full flex-col justify-between rounded-xl border-2 border-border bg-surface p-4 text-xs sm:p-5"
     >
       <div>
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2">
+            <span
+              aria-hidden="true"
+              className="hanko-stamp inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-sm border border-warn bg-warn/15 font-display text-xs font-black text-warn"
+            >
+              封
+            </span>
             <Droplets className="h-4 w-4 shrink-0 text-warn" aria-hidden="true" />
-            <h3 className="font-display text-sm font-bold text-fg">
-              Interactive LP Drain Stress Test
+            <h3 className="font-display text-sm font-black uppercase tracking-wide text-fg">
+              Chakra Drain Stress Test
             </h3>
           </div>
           <span
             data-testid="lp-drain-verdict-badge"
-            className={`num inline-flex shrink-0 items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold ${severityBadgeClass}`}
+            className={`num inline-flex shrink-0 items-center gap-1 rounded-md border-2 px-2 py-0.5 text-[11px] font-bold ${severityBadgeClass}`}
           >
             {scenario.becomesTrapped ? (
               <ShieldAlert className="h-3 w-3" aria-hidden="true" />
@@ -424,11 +442,11 @@ export function LpDrainStressTester({
 
             <span
               aria-hidden="true"
-              className="pointer-events-none absolute top-1/2 z-0 h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 bg-bg shadow-md transition-transform peer-hover:scale-110 peer-focus-visible:ring-2 peer-focus-visible:ring-accent/70"
+              className="pointer-events-none absolute top-1/2 z-0 h-4 w-4 -translate-x-1/2 -translate-y-1/2 rotate-45 border-2 bg-bg shadow-md transition-transform peer-hover:scale-110 peer-focus-visible:ring-2 peer-focus-visible:ring-accent/70"
               style={{
                 left: `calc(8px + (100% - 16px) * ${fillPct / 100})`,
                 borderColor: severityColorVar,
-                boxShadow: `0 0 10px color-mix(in srgb, ${severityColorVar} 45%, transparent)`,
+                boxShadow: `0 0 12px color-mix(in srgb, ${severityColorVar} 60%, transparent)`,
               }}
             />
           </div>
@@ -547,10 +565,10 @@ export function LpDrainStressTester({
           <div
             data-testid="lp-drain-stress-alert"
             role="status"
-            className={`mt-3 flex items-start gap-2 rounded-lg border px-3 py-2 text-xs ${
+            className={`mt-3 flex items-start gap-2 rounded-lg border-2 px-3 py-2 text-xs font-medium ${
               scenario.becomesTrapped
-                ? 'border-loss/50 bg-loss/10 text-loss'
-                : 'border-warn/50 bg-warn/10 text-warn'
+                ? 'explosive-tag border-loss bg-loss/12 text-loss'
+                : 'border-warn bg-warn/12 text-warn'
             }`}
           >
             <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { ThemeProvider } from '@/components/ThemeProvider';
 import { ThemeSwitcher } from '@/components/ui/ThemeSwitcher';
-import { THEME_INIT_SCRIPT, THEME_STORAGE_KEY } from '@/lib/theme';
+import { THEME_INIT_SCRIPT, THEME_STORAGE_KEY, THEMES } from '@/lib/theme';
 
 describe('ThemeSwitcher & ThemeProvider', () => {
   beforeEach(() => {
@@ -17,7 +17,7 @@ describe('ThemeSwitcher & ThemeProvider', () => {
     document.documentElement.classList.add('dark');
   });
 
-  it('defaults to myoboku and switches between myoboku, sage, and scroll', () => {
+  it('defaults to myoboku and switches between myoboku, sage, and scroll with shinobi labels', () => {
     render(
       <ThemeProvider>
         <ThemeSwitcher />
@@ -27,6 +27,11 @@ describe('ThemeSwitcher & ThemeProvider', () => {
     const myobokuBtn = screen.getByTestId('theme-option-myoboku');
     const sageBtn = screen.getByTestId('theme-option-sage');
     const scrollBtn = screen.getByTestId('theme-option-scroll');
+
+    expect(myobokuBtn.getAttribute('aria-label')).toBe('Myōboku Sage theme');
+    expect(sageBtn.getAttribute('aria-label')).toBe('Crimson Eclipse theme');
+    expect(scrollBtn.getAttribute('aria-label')).toBe('Konoha Scroll theme');
+    expect(THEMES.map((t) => t.shortLabel)).toEqual(['Sage', 'Crimson', 'Scroll']);
 
     expect(myobokuBtn.getAttribute('aria-pressed')).toBe('true');
     expect(document.documentElement.dataset.theme).toBe('myoboku');

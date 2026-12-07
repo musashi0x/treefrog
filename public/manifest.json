@@ -1,13 +1,13 @@
 {
-  "name": "Treefrog Guard — Shinobi Pre-Trade Liquidity Scroll for Solana",
+  "name": "Treefrog Guard — Shinobi Pre-Trade Liquidity & Safe Strike Scroll for Solana",
   "short_name": "Treefrog",
-  "description": "Scout before you leap on Solana. Simulate true Buy → Sell round-trip cost, calculate your Max Safe Buy size, stress-test LP drains, and block ambush traps.",
+  "description": "Unseal the liquidity scroll before you strike on Solana. Simulate Jutsu Round-Trip Cost, calculate your Safe Strike Cap, run Chakra Drain Stress Tests, and block Genjutsu Traps.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait-primary",
-  "background_color": "#0b0a0c",
-  "theme_color": "#0b0a0c",
+  "background_color": "#09080c",
+  "theme_color": "#09080c",
   "categories": ["finance", "utilities"],
   "icons": [
     {

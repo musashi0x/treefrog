@@ -8,6 +8,7 @@ import {
   getDemoDumpPressure,
   getDemoTokenGuardReport,
 } from '@/lib/demo-wallets';
+import { GUARD_TERMS, WALKTHROUGH_COPY } from '@/lib/copy';
 import type { DumpPressureResponse, TokenGuardReportResponse } from '@/lib/types';
 import { Toaster } from '@/components/ui/Toaster';
 
@@ -140,7 +141,7 @@ describe('TokenReportClient calculation walkthrough', () => {
     fireEvent.click(trigger);
 
     const sheet = await screen.findByTestId('calc-walkthrough-sheet');
-    expect(within(sheet).getByText('How we got this number')).toBeTruthy();
+    expect(within(sheet).getByText(WALKTHROUGH_COPY.SHEET_TITLE)).toBeTruthy();
     await waitFor(() =>
       expect(
         within(sheet).getByTestId('walkthrough-step-loss-pct').getAttribute('data-focus'),
@@ -162,7 +163,9 @@ describe('TokenReportClient calculation walkthrough', () => {
   it('InfoTip inside a tile does not open the sheet, and Target Buy Size has no trigger', async () => {
     renderReport(DEMO_MINT_ADDRESSES.LIQFROG);
     await screen.findByTestId('walkthrough-trigger-round-trip-cost');
-    const infoTips = screen.getAllByRole('button', { name: /About Round-Trip Cost/ });
+    const infoTips = screen.getAllByRole('button', {
+      name: new RegExp(`About ${GUARD_TERMS.ROUND_TRIP_COST}`),
+    });
     fireEvent.click(infoTips[0]);
     expect(screen.queryByTestId('calc-walkthrough-sheet')).toBeNull();
     expect(screen.queryByTestId('walkthrough-trigger-target-buy-size')).toBeNull();
@@ -247,7 +250,7 @@ describe('TokenReportClient calculation walkthrough', () => {
 
     const sheet = await screen.findByTestId('calc-walkthrough-sheet');
     expect(sheet.getAttribute('data-variant')).toBe('dump-pressure');
-    expect(within(sheet).getByText('Holder Dump Pressure (Top 5)')).toBeTruthy();
+    expect(within(sheet).getByText('Whale Ambush Pressure (Top 5)')).toBeTruthy();
     await waitFor(() => {
       expect(within(sheet).getByTestId('walkthrough-step-dump-cohort')).toBeTruthy();
       expect(within(sheet).getByTestId('walkthrough-step-dump-escalation')).toBeTruthy();

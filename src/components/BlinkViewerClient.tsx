@@ -25,6 +25,7 @@ import {
   Link2,
   Loader2,
   RefreshCw,
+  ScrollText,
   ShieldAlert,
   Sparkles,
   Wallet,
@@ -128,13 +129,15 @@ export function BlinkViewerClient({
           cache: 'no-store',
           signal: controller.signal,
         });
-        const data = (await res.json()) as ActionGetResponse | ActionErrorResponse;
+        const data = (await res.json()) as
+          | ActionGetResponse
+          | ActionErrorResponse;
         if (cancelled) return;
         if (!res.ok) {
           const message =
             'message' in data && typeof data.message === 'string'
               ? data.message
-              : `Unable to load Safe Entry Blink (${res.status}).`;
+              : `Unable to load Shinobi Summoning Scroll (${res.status}).`;
           setLoadError(message);
           setAction(null);
           return;
@@ -146,7 +149,7 @@ export function BlinkViewerClient({
         setLoadError(
           err instanceof Error
             ? err.message
-            : 'Network error loading Safe Entry Blink.',
+            : 'Network error loading Shinobi Summoning Scroll.',
         );
         setAction(null);
       } finally {
@@ -184,12 +187,12 @@ export function BlinkViewerClient({
         variant: 'success',
         title:
           target === 'uri'
-            ? 'Solana Action URI copied'
-            : 'Blink viewer link copied',
+            ? 'Summoning Action URI copied'
+            : 'Summoning Scroll link copied',
         description:
           target === 'uri'
             ? 'Paste into any Solana Actions-compatible wallet or client.'
-            : 'Shareable Safe Entry Blink URL copied to clipboard.',
+            : 'Shareable Shinobi Summoning Scroll URL copied to clipboard.',
       });
     } catch {
       toast({
@@ -260,7 +263,8 @@ export function BlinkViewerClient({
         }),
       });
 
-      const payload = (await res.json()) as ActionPostResponse & ActionErrorResponse;
+      const payload = (await res.json()) as ActionPostResponse &
+        ActionErrorResponse;
       if (!res.ok) {
         const msg =
           typeof payload.message === 'string' && payload.message
@@ -269,7 +273,7 @@ export function BlinkViewerClient({
         setExecError(msg);
         toast({
           variant: 'error',
-          title: 'Blink action blocked',
+          title: 'Summoning action sealed',
           description: msg,
         });
         return;
@@ -278,7 +282,7 @@ export function BlinkViewerClient({
       if (payload.links?.next?.type === 'inline' && payload.links.next.action) {
         setAction(payload.links.next.action);
         setExecSuccess({
-          message: payload.message ?? 'Loaded next Blink action.',
+          message: payload.message ?? 'Loaded next Summoning Scroll action.',
         });
         return;
       }
@@ -292,7 +296,7 @@ export function BlinkViewerClient({
         setExecSuccess({ message, signature });
         toast({
           variant: 'success',
-          title: 'Blink transaction submitted',
+          title: 'Summoning Scroll transaction submitted',
           description: message,
           link: {
             label: 'View on Solscan',
@@ -315,7 +319,7 @@ export function BlinkViewerClient({
       setExecError(msg);
       toast({
         variant: 'error',
-        title: isRejected ? 'Signature rejected' : 'Blink execution failed',
+        title: isRejected ? 'Signature rejected' : 'Summoning execution failed',
         description: msg,
       });
     } finally {
@@ -344,25 +348,26 @@ export function BlinkViewerClient({
   const isDisabledCard = Boolean(action?.disabled);
 
   return (
-    <div className="flex min-h-screen w-full flex-col overflow-x-clip bg-bg text-fg">
-      {/* Top Bar */}
-      <header className="sticky top-0 z-40 w-full border-b border-border/80 bg-bg/85 backdrop-blur-xl">
+    <div className="treefrog-canopy-bg flex min-h-screen w-full flex-col overflow-x-clip bg-bg text-fg">
+      {/* Metallic Headband Top Bar */}
+      <header className="headband-plate sticky top-0 z-40 w-full border-b-2 border-border bg-bg/92 backdrop-blur-xl">
         <div className="mx-auto flex w-full max-w-4xl items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
           <div className="flex min-w-0 items-center gap-2.5">
             <Link
               href={reportPath}
               aria-label={mint ? 'Back to Guard Report' : 'Back to Discovery'}
-              className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-border/80 bg-surface/80 px-3 text-xs font-medium text-fg-muted transition hover:border-accent/45 hover:bg-surface-2 hover:text-fg"
+              className="inline-flex h-9 items-center gap-1.5 rounded-xl border-2 border-border bg-surface px-3 text-xs font-bold text-fg-muted transition hover:border-accent hover:bg-surface-2 hover:text-fg"
             >
               <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{mint ? 'Back to Audit' : 'Discovery'}</span>
+              <span>{mint ? 'Back to Scroll' : 'Mission Board'}</span>
             </Link>
-            <Link
-              href="/"
-              className="hidden items-center gap-2 sm:flex"
-            >
-              <div className="flex h-8 w-8 items-center justify-center rounded-xl border border-accent/35 bg-accent/10">
-                <TreefrogLogo className="h-5 w-5" animate="none" />
+            <Link href="/" className="hidden items-center gap-2 sm:flex">
+              <div className="manga-panel flex h-8 w-8 items-center justify-center rounded-xl border-2 border-accent/60 bg-accent/15">
+                <TreefrogLogo
+                  variant="gamakichi"
+                  className="h-5 w-5"
+                  animate="none"
+                />
               </div>
               <span className="font-display text-sm font-bold tracking-normal text-fg">
                 {BRAND_NAME}
@@ -393,7 +398,7 @@ export function BlinkViewerClient({
                   type="button"
                   disabled
                   aria-label="Connect Wallet"
-                  className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-border bg-surface-2 text-fg-muted opacity-90"
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-xl border-2 border-border bg-surface-2 text-fg-muted opacity-90"
                 >
                   <Wallet className="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -405,16 +410,18 @@ export function BlinkViewerClient({
 
       <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col justify-center gap-4 px-4 py-8 sm:px-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="inline-flex items-center gap-1.5 rounded-full border border-accent/35 bg-accent/10 px-3 py-1 text-[11px] font-semibold text-accent">
-            <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Safe Entry Blink · Myōboku Action v{ACTION_SPEC_VERSION}</span>
+          <div className="hanko-stamp inline-flex items-center gap-1.5 rounded-md border-2 border-accent/70 bg-accent/15 px-3 py-1 font-display text-[11px] font-bold uppercase tracking-wider text-accent">
+            <ScrollText className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>
+              Shinobi Summoning Scroll · 召 · v{ACTION_SPEC_VERSION}
+            </span>
           </div>
           <button
             type="button"
             disabled={isLoading}
             onClick={triggerRefresh}
             aria-label="Refresh Blink card"
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 text-xs font-medium text-fg-muted transition hover:border-accent/55 hover:text-accent disabled:opacity-50"
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border-2 border-border bg-surface px-2.5 text-xs font-bold text-fg-muted transition hover:border-accent hover:text-accent disabled:opacity-50"
           >
             <RefreshCw
               className={`h-3.5 w-3.5 ${isLoading ? 'animate-spin' : ''}`}
@@ -424,11 +431,13 @@ export function BlinkViewerClient({
           </button>
         </div>
 
-        {/* Interactive Blink Card */}
+        {/* Shareable Shinobi Summoning Scroll Card */}
         <section
           aria-label="Solana Action Blink Card"
           data-testid="safe-entry-blink-card"
-          className="hud-panel overflow-hidden rounded-2xl border border-border bg-surface shadow-xl"
+          className={`manga-panel shinobi-scroll-card manga-halftone relative overflow-hidden rounded-2xl border-2 border-border bg-surface ${
+            isDisabledCard ? 'manga-speedlines' : ''
+          }`}
         >
           {isLoading ? (
             <div className="flex flex-col items-center justify-center gap-3 px-6 py-16 text-center">
@@ -436,8 +445,8 @@ export function BlinkViewerClient({
                 className="h-7 w-7 animate-spin text-accent"
                 aria-hidden="true"
               />
-              <p className="text-sm font-medium text-fg">
-                Summoning Safe Entry Blink…
+              <p className="font-display text-sm font-bold text-fg">
+                Unsealing Shinobi Summoning Scroll…
               </p>
               <p className="font-mono text-xs text-fg-subtle">{actionPath}</p>
             </div>
@@ -449,38 +458,56 @@ export function BlinkViewerClient({
             >
               <AlertCircle className="h-7 w-7 text-loss" aria-hidden="true" />
               <h1 className="font-display text-base font-bold text-fg">
-                Unable to load Safe Entry Blink
+                Unable to unseal Summoning Scroll
               </h1>
               <p className="max-w-md text-xs text-fg-muted">
-                {loadError ?? 'The Solana Action endpoint returned an empty response.'}
+                {loadError ??
+                  'The Solana Action endpoint returned an empty response.'}
               </p>
               <button
                 type="button"
                 onClick={triggerRefresh}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-4 py-2 text-xs font-bold text-accent-fg"
+                className="kunai-cta-btn inline-flex items-center gap-1.5 rounded-lg bg-accent px-4 py-2 font-display text-xs font-bold text-accent-fg"
               >
                 <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-                Retry
+                Retry Summon
               </button>
             </div>
           ) : (
             <>
-              {/* Blink Hero Image */}
-              <div className="relative aspect-[1200/630] w-full overflow-hidden border-b border-border bg-bg">
+              {/* Summoning Scroll Hero Image with Hanko Seal Badge */}
+              <div className="relative aspect-[1200/630] w-full overflow-hidden border-b-2 border-border bg-bg">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={action.icon}
                   alt={action.title}
                   className="h-full w-full object-cover"
                 />
+                <span
+                  aria-hidden="true"
+                  className={`hanko-stamp absolute top-3 right-3 rounded border-2 px-2 py-0.5 font-display text-[10px] font-bold uppercase tracking-wider backdrop-blur-sm ${
+                    isDisabledCard
+                      ? 'explosive-tag border-loss/80 bg-loss/25 text-loss'
+                      : 'border-accent/80 bg-bg/85 text-accent'
+                  }`}
+                >
+                  {isDisabledCard ? '封 · SEALED' : '召 · SUMMON'}
+                </span>
               </div>
 
-              <div className="flex flex-col gap-4 p-5 sm:p-6">
+              <div className="relative z-10 flex flex-col gap-4 p-5 sm:p-6">
                 <div className="flex flex-col gap-1.5">
-                  <div className="flex items-center gap-2 text-[11px] font-mono text-fg-subtle">
-                    <span>{origin ? new URL(origin).host : 'treefrog.app'}</span>
+                  <div className="flex items-center gap-2 font-mono text-[11px] font-semibold text-fg-subtle">
+                    <span>
+                      {origin ? new URL(origin).host : 'treefrog.app'}
+                    </span>
                     <span>·</span>
                     <span>Solana Mainnet</span>
+                    <span>·</span>
+                    <span className="inline-flex items-center gap-1 text-accent">
+                      <Sparkles className="h-3 w-3" aria-hidden="true" />
+                      Blink Action
+                    </span>
                   </div>
                   <h1
                     data-testid="blink-card-title"
@@ -493,31 +520,33 @@ export function BlinkViewerClient({
                   </p>
                 </div>
 
-                {/* Disabled / Trap Warning */}
+                {/* Disabled / Genjutsu Trap Warning */}
                 {isDisabledCard || action.error?.message ? (
                   <div
                     role="alert"
                     data-testid="blink-disabled-alert"
-                    className="flex items-start gap-2.5 rounded-xl border border-loss/50 bg-loss/10 px-4 py-3 text-xs text-loss"
+                    className="explosive-tag flex items-start gap-2.5 rounded-xl border-2 border-loss/75 bg-loss/14 px-4 py-3 text-xs text-loss"
                   >
                     <ShieldAlert
                       className="mt-0.5 h-4 w-4 shrink-0"
                       aria-hidden="true"
                     />
                     <div className="flex flex-col items-start gap-1">
-                      <span className="shinobi-seal-badge inline-flex items-center rounded-sm border border-loss/65 bg-loss/20 px-2 py-0.5 font-display text-[10px] font-bold uppercase tracking-wider text-loss ring-1 ring-inset ring-loss/35">
+                      <span className="hanko-stamp shinobi-seal-badge inline-flex items-center rounded-sm border border-loss/75 bg-loss/20 px-2 py-0.5 font-display text-[10px] font-bold uppercase tracking-wider text-loss">
                         {action.label}
                       </span>
                       {action.error?.message ? (
-                        <span className="text-loss/90">{action.error.message}</span>
+                        <span className="text-loss/95">
+                          {action.error.message}
+                        </span>
                       ) : null}
                     </div>
                   </div>
                 ) : null}
 
-                {/* Quick Action Buttons */}
+                {/* Quick Kunai Action Buttons */}
                 {!isDisabledCard && quickActions.length > 0 ? (
-                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                     {quickActions.map((linked, index) => {
                       const isBusy = activeActionHref === linked.href;
                       return (
@@ -527,10 +556,10 @@ export function BlinkViewerClient({
                           disabled={Boolean(activeActionHref)}
                           onClick={() => void executeLinkedAction(linked)}
                           data-testid={`blink-action-btn-${index}`}
-                          className={`inline-flex min-h-10 items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold transition disabled:opacity-60 ${
+                          className={`inline-flex min-h-10 items-center justify-center gap-2 rounded-xl px-4 py-2.5 font-display text-xs font-bold tracking-wide transition disabled:opacity-60 ${
                             index === 0
-                              ? 'bg-accent text-accent-fg shadow-sm shadow-accent/25 hover:bg-accent/90'
-                              : 'border border-border bg-surface-2 text-fg hover:border-accent/55 hover:text-accent'
+                              ? 'kunai-cta-btn hud-cta-btn bg-accent text-accent-fg hover:brightness-110'
+                              : 'border-2 border-border bg-surface-2 text-fg hover:border-accent hover:text-accent'
                           }`}
                         >
                           {isBusy ? (
@@ -562,9 +591,15 @@ export function BlinkViewerClient({
                             return (
                               <input
                                 key={key}
-                                type={param.type === 'number' ? 'number' : 'text'}
+                                type={
+                                  param.type === 'number' ? 'number' : 'text'
+                                }
                                 min={param.type === 'number' ? 10 : undefined}
-                                max={param.type === 'number' ? 1_000_000 : undefined}
+                                max={
+                                  param.type === 'number'
+                                    ? 1_000_000
+                                    : undefined
+                                }
                                 required={param.required}
                                 value={paramInputs[key] ?? ''}
                                 onChange={(e) =>
@@ -575,14 +610,14 @@ export function BlinkViewerClient({
                                 }
                                 placeholder={param.label ?? param.name}
                                 aria-label={param.label ?? param.name}
-                                className="h-10 min-w-0 flex-1 rounded-xl border border-border bg-bg px-3 font-mono text-xs text-fg placeholder-fg-subtle focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25"
+                                className="h-10 min-w-0 flex-1 rounded-xl border-2 border-border bg-bg px-3 font-mono text-xs text-fg placeholder-fg-subtle focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/25"
                               />
                             );
                           })}
                           <button
                             type="submit"
                             disabled={Boolean(activeActionHref)}
-                            className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-accent/45 bg-accent/15 px-4 text-xs font-bold text-accent transition hover:bg-accent/25 disabled:opacity-60"
+                            className="kunai-cta-btn inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl border-2 border-accent/65 bg-accent/18 px-4 font-display text-xs font-bold text-accent transition hover:bg-accent/28 disabled:opacity-60"
                           >
                             {isBusy ? (
                               <Loader2
@@ -603,7 +638,7 @@ export function BlinkViewerClient({
                   <div
                     role="alert"
                     data-testid="blink-exec-error"
-                    className="flex items-start gap-2 rounded-xl border border-warn/45 bg-warn/10 px-3.5 py-2.5 text-xs text-warn"
+                    className="explosive-tag flex items-start gap-2 rounded-xl border-2 border-warn/65 bg-warn/12 px-3.5 py-2.5 text-xs font-medium text-warn"
                   >
                     <AlertTriangle
                       className="mt-0.5 h-4 w-4 shrink-0"
@@ -618,7 +653,7 @@ export function BlinkViewerClient({
                   <div
                     role="status"
                     data-testid="blink-exec-success"
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-gain/45 bg-gain/10 px-3.5 py-2.5 text-xs text-gain"
+                    className="summoning-poof flex flex-wrap items-center justify-between gap-2 rounded-xl border-2 border-gain/65 bg-gain/12 px-3.5 py-2.5 text-xs font-semibold text-gain"
                   >
                     <div className="flex items-center gap-2">
                       <CheckCircle2
@@ -632,23 +667,26 @@ export function BlinkViewerClient({
                         href={`https://solscan.io/tx/${execSuccess.signature}`}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 font-semibold underline underline-offset-2"
+                        className="inline-flex items-center gap-1 font-bold underline underline-offset-2"
                       >
                         <span>Solscan</span>
-                        <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                        <ArrowUpRight
+                          className="h-3.5 w-3.5"
+                          aria-hidden="true"
+                        />
                       </a>
                     ) : null}
                   </div>
                 ) : null}
 
                 {/* Share & Action URI Bar */}
-                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t-2 border-border/70 pt-3">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <button
                       type="button"
                       onClick={() => void handleCopy('uri', solanaActionUri)}
                       data-testid="copy-solana-action-uri"
-                      className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-bg px-2.5 text-[11px] font-medium text-fg-muted transition hover:border-accent/55 hover:text-accent"
+                      className="inline-flex h-8 items-center gap-1.5 rounded-lg border-2 border-border bg-bg px-2.5 text-[11px] font-bold text-fg-muted transition hover:border-accent hover:text-accent"
                     >
                       {copiedTarget === 'uri' ? (
                         <Check
@@ -661,7 +699,7 @@ export function BlinkViewerClient({
                       <span>
                         {copiedTarget === 'uri'
                           ? 'Copied URI'
-                          : 'Copy Blink URI'}
+                          : 'Copy Summoning URI'}
                       </span>
                     </button>
 
@@ -669,7 +707,7 @@ export function BlinkViewerClient({
                       type="button"
                       onClick={() => void handleCopy('page', blinkPageUrl)}
                       data-testid="copy-blink-page-link"
-                      className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-bg px-2.5 text-[11px] font-medium text-fg-muted transition hover:border-accent/55 hover:text-accent"
+                      className="inline-flex h-8 items-center gap-1.5 rounded-lg border-2 border-border bg-bg px-2.5 text-[11px] font-bold text-fg-muted transition hover:border-accent hover:text-accent"
                     >
                       {copiedTarget === 'page' ? (
                         <Check
@@ -682,7 +720,7 @@ export function BlinkViewerClient({
                       <span>
                         {copiedTarget === 'page'
                           ? 'Copied Link'
-                          : 'Copy Share Link'}
+                          : 'Copy Scroll Link'}
                       </span>
                     </button>
                   </div>
@@ -691,7 +729,7 @@ export function BlinkViewerClient({
                     href={actionPath}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex h-8 items-center gap-1 rounded-lg px-2 font-mono text-[11px] text-fg-subtle transition hover:text-accent"
+                    className="inline-flex h-8 items-center gap-1 rounded-lg px-2 font-mono text-[11px] font-semibold text-fg-subtle transition hover:text-accent"
                   >
                     <Code2 className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Action JSON</span>

@@ -26,7 +26,7 @@ function ToastTrigger({ onRetry }: { onRetry: () => void }) {
 }
 
 describe('Toaster', () => {
-  it('renders an error toast with a Retry action and invokes callback on click', async () => {
+  it('renders an error toast with kanji seal stamp and Retry action that invokes callback on click', async () => {
     const onRetry = mock(() => {});
 
     render(
@@ -39,6 +39,7 @@ describe('Toaster', () => {
 
     const toastRoot = await screen.findByTestId('toast-error');
     expect(toastRoot).toBeTruthy();
+    expect(screen.getByTestId('toast-kanji-error').textContent).toBe('危');
     expect(screen.getByText('Portfolio scan failed')).toBeTruthy();
     expect(
       screen.getByText('Upstream API rate limit exceeded.'),

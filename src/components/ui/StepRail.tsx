@@ -1,0 +1,170 @@
+'use client';
+
+import { useEffect, useRef } from 'react';
+import { motion, useReducedMotion } from 'motion/react';
+import { AlertTriangle, ArrowRight, CornerDownRight } from 'lucide-react';
+import { WALKTHROUGH_COPY } from '@/lib/copy';
+import type { WalkthroughSource, WalkthroughStep } from '@/lib/calc-walkthrough';
+
+const SOURCE_STYLES: Record<WalkthroughSource, string> = {
+  input: 'border-border bg-bg text-fg-muted',
+  jupiter: 'border-accent/45 bg-accent/10 text-accent',
+  coingecko: 'border-warn/45 bg-warn/10 text-warn',
+  calculated: 'border-fg-subtle/40 bg-surface-2 text-fg',
+};
+
+export interface StepRailProps {
+  steps: WalkthroughStep[];
+  visibleCount: number;
+  /** Index of the step that produced the clicked number (highlighted). */
+  focusIndex?: number;
+  isComplete: boolean;
+}
+
+export function StepRail({
+  steps,
+  visibleCount,
+  focusIndex,
+  isComplete,
+}: StepRailProps) {
+  const prefersReducedMotion = useReducedMotion();
+  const instant =
+    Boolean(prefersReducedMotion) || process.env.NODE_ENV === 'test';
+  const focusRef = useRef<HTMLLIElement | null>(null);
+
+  useEffect(() => {
+    if (isComplete && focusRef.current?.scrollIntoView) {
+      focusRef.current.scrollIntoView({
+        block: 'nearest',
+        behavior: instant ? 'auto' : 'smooth',
+      });
+    }
+  }, [isComplete, instant]);
+
+  const visible = steps.slice(0, visibleCount);
+
+  return (
+    <ol data-testid="step-rail" className="relative space-y-3">
+      {visible.map((step, idx) => {
+        const isLast = idx === steps.length - 1;
+        const isFocus = focusIndex === idx;
+        const failed = step.status === 'failed';
+        return (
+          <motion.li
+            key={step.id}
+            ref={isFocus ? focusRef : undefined}
+            data-testid={`walkthrough-step-${step.id}`}
+            data-status={step.status}
+            data-focus={isFocus ? 'true' : undefined}
+            initial={instant ? false : { opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: instant ? 0 : 0.28, ease: [0.22, 1, 0.36, 1] }}
+            className="relative flex scroll-mt-48 gap-3"
+          >
+            {/* Rail: number bubble + connector */}
+            <div className="flex flex-col items-center">
+              <span
+                aria-hidden="true"
+                className={`num flex h-7 w-7 shrink-0 items-center justify-center rounded-full border font-mono text-xs font-bold ${
+                  failed
+                    ? 'border-loss/60 bg-loss/15 text-loss'
+                    : isFocus
+                      ? 'border-accent bg-accent text-accent-fg'
+                      : 'border-accent/50 bg-accent/10 text-accent'
+                }`}
+              >
+                {failed ? <AlertTriangle className="h-3.5 w-3.5" /> : idx + 1}
+              </span>
+              {!isLast ? (
+                <span
+                  aria-hidden="true"
+                  className={`mt-1 w-px flex-1 ${
+                    idx < visibleCount - 1 ? 'bg-accent/50' : 'bg-border'
+                  }`}
+                />
+              ) : null}
+            </div>
+
+            {/* Step card */}
+            <div
+              className={`mb-1 min-w-0 flex-1 rounded-xl border p-3 text-xs ${
+                failed
+                  ? 'border-loss/50 bg-loss/8'
+                  : isFocus
+                    ? 'border-accent/70 bg-accent/8 ring-2 ring-accent/30'
+                    : 'border-border bg-bg'
+              }`}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="sr-only">Step {idx + 1}:</span>
+                  <h4 className="font-display text-sm font-bold text-fg">
+                    {step.title}
+                  </h4>
+                  <span
+                    data-testid="step-source"
+                    className={`rounded border px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${SOURCE_STYLES[step.source]}`}
+                  >
+                    {WALKTHROUGH_COPY.SOURCE_LABELS[step.source]}
+                  </span>
+                </div>
+                {step.result ? (
+                  <strong
+                    data-testid="step-result"
+                    className={`num font-mono text-sm ${failed ? 'text-loss' : 'text-fg'}`}
+                  >
+                    {step.result}
+                  </strong>
+                ) : null}
+              </div>
+
+              <p className="mt-1.5 leading-relaxed text-fg-muted">{step.sentence}</p>
+
+              {step.formula ? (
+                <p
+                  data-testid="step-formula"
+                  className="num mt-2 overflow-x-auto whitespace-nowrap rounded-md border border-border bg-surface px-2.5 py-1.5 font-mono text-[11px] text-fg"
+                >
+                  {step.formula}
+                </p>
+              ) : null}
+
+              {step.hops && step.hops.length > 0 ? (
+                <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[10px] text-fg-muted">
+                  <span className="font-semibold uppercase tracking-wider text-fg-subtle">
+                    {WALKTHROUGH_COPY.ROUTE_LABEL}
+                  </span>
+                  {step.hops.map((hop, hopIdx) => (
+                    <span
+                      key={`${hop.ammKey ?? hop.dexLabel}-${hopIdx}`}
+                      className="inline-flex items-center gap-1 rounded border border-border bg-surface px-1.5 py-0.5 font-mono"
+                    >
+                      <span>{hop.inputSymbol ?? hop.inputMint.slice(0, 4)}</span>
+                      <ArrowRight className="h-2.5 w-2.5" aria-hidden="true" />
+                      <span>{hop.outputSymbol ?? hop.outputMint.slice(0, 4)}</span>
+                      <span className="text-fg-subtle">
+                        · {hop.dexLabel}
+                        {hop.percent < 100 ? ` ${hop.percent}%` : ''}
+                      </span>
+                    </span>
+                  ))}
+                </div>
+              ) : null}
+
+              {isFocus ? (
+                <p
+                  data-testid="step-clicked-tag"
+                  className="mt-2 inline-flex items-center gap-1 text-[11px] font-semibold text-accent"
+                >
+                  <CornerDownRight className="h-3 w-3" aria-hidden="true" />
+                  {WALKTHROUGH_COPY.CLICKED_TAG}
+                </p>
+              ) : null}
+
+            </div>
+          </motion.li>
+        );
+      })}
+    </ol>
+  );
+}

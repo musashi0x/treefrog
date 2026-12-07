@@ -550,6 +550,21 @@ export interface TokenGuardReportRequest {
   forceRefresh?: boolean;
 }
 
+/**
+ * Optional raw inputs behind the headline round-trip numbers, so the UI can
+ * show a step-by-step calculation walkthrough. All fields are additive.
+ */
+export interface GuardCalcTrace {
+  /** SOL/USD price used to convert SOL legs to USD (when quote asset is SOL). */
+  solPriceUsd?: number;
+  /** Raw sell-back output amount (USDC 6dp or SOL lamports) for the selected quote. */
+  sellOutRaw?: string;
+  /** ISO timestamp when the round-trip quotes were taken. */
+  quotedAt: string;
+  /** Explicit slippage in bps, if set. Undefined = Jupiter's automatic slippage. */
+  slippageBps?: number;
+}
+
 export interface TokenGuardReportResponse {
   mint: string;
   buyUsd: number;
@@ -572,4 +587,5 @@ export interface TokenGuardReportResponse {
   combinedBag?: CombinedBagImpact;
   ohlcv24h?: OhlcvCandle[];
   demoScenarioId?: GuardDemoScenarioId;
+  calcTrace?: GuardCalcTrace;
 }

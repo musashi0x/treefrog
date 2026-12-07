@@ -2,6 +2,7 @@
 
 import {
   type FormEvent,
+  type ReactNode,
   useCallback,
   useEffect,
   useRef,
@@ -18,6 +19,7 @@ import {
   AlertTriangle,
   ArrowLeft,
   ArrowRight,
+  Calculator,
   Check,
   Clock,
   FlaskConical,
@@ -35,6 +37,10 @@ import {
   Zap,
 } from 'lucide-react';
 import { Address } from '@/components/ui/Address';
+import {
+  CalcWalkthroughSheet,
+  type CalcWalkthroughVariant,
+} from '@/components/ui/CalcWalkthroughSheet';
 import { CountUp } from '@/components/ui/CountUp';
 import {
   LiquidityEventTimeline,
@@ -57,7 +63,12 @@ import {
   BRAND_NAME,
   GUARD_TERMS,
   TRAP_VERDICT_LABELS,
+  WALKTHROUGH_COPY,
 } from '@/lib/copy';
+import type {
+  RoundTripFocusKey,
+  WalkthroughFocusKey,
+} from '@/lib/calc-walkthrough';
 import { buildBlinkDialUrl } from '@/lib/solana-actions';
 import {
   formatCompactUsd,
@@ -79,6 +90,48 @@ import {
 } from '@/lib/wallet-url';
 
 const emptySubscribe = () => () => {};
+
+const WALKTHROUGH_TILE_CLASS =
+  'group relative flex min-w-0 cursor-pointer flex-col justify-between rounded-xl border border-border bg-bg p-3.5 transition hover:border-accent/50 hover:bg-accent/5 focus-within:border-accent/50';
+
+/**
+ * Stretched invisible button covering the whole KPI tile, so the tile opens the
+ * walkthrough while the InfoTip (raised above it) stays independently usable.
+ */
+function WalkthroughTileTrigger({
+  focusKey,
+  label,
+  onOpen,
+}: {
+  focusKey: RoundTripFocusKey;
+  label: string;
+  onOpen: (focus: RoundTripFocusKey) => void;
+}) {
+  return (
+    <button
+      type="button"
+      data-testid={`walkthrough-trigger-${focusKey}`}
+      aria-label={`${WALKTHROUGH_COPY.SEE_HOW}: how we got ${label}`}
+      onClick={() => onOpen(focusKey)}
+      className="absolute inset-0 z-0 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+    />
+  );
+}
+
+function TileHeaderActions({ children }: { children: ReactNode }) {
+  return (
+    <span className="flex items-center gap-1">
+      <span
+        aria-hidden="true"
+        className="pointer-events-none inline-flex items-center gap-0.5 text-[10px] font-semibold text-accent opacity-0 transition group-hover:opacity-100 group-focus-within:opacity-100"
+      >
+        {WALKTHROUGH_COPY.SEE_HOW}
+        <ArrowRight className="h-2.5 w-2.5" />
+      </span>
+      <span className="relative z-10">{children}</span>
+    </span>
+  );
+}
 
 function getVerdictBannerStyle(verdict: TrapVerdict): {
   border: string;
@@ -148,6 +201,14 @@ export function TokenReportClient({
   const [error, setError] = useState<string | null>(null);
   const [copiedLink, setCopiedLink] = useState<boolean>(false);
   const [drawerMode, setDrawerMode] = useState<DrawerMode | null>(null);
+  const [walkthrough, setWalkthrough] = useState<{
+    variant: CalcWalkthroughVariant;
+    focus?: WalkthroughFocusKey;
+  } | null>(null);
+  const openRoundTripWalkthrough = useCallback(
+    (focus: RoundTripFocusKey) => setWalkthrough({ variant: 'round-trip', focus }),
+    [],
+  );
 
   const activeWalletAddress =
     connected && publicKey ? publicKey.toBase58() : undefined;
@@ -727,12 +788,19 @@ export function TokenReportClient({
                   </span>
                 </div>
 
-                <div className="flex min-w-0 flex-col justify-between rounded-xl border border-border bg-bg p-3.5">
+                <div className={WALKTHROUGH_TILE_CLASS}>
+                  <WalkthroughTileTrigger
+                    focusKey="sell-back"
+                    label="Immediate Sell-Back"
+                    onOpen={openRoundTripWalkthrough}
+                  />
                   <div className="flex min-h-[1.25rem] items-center justify-between gap-2">
                     <span className="text-[10px] font-semibold uppercase tracking-wider text-fg-subtle">
                       Immediate Sell-Back
                     </span>
-                    <InfoTip term="ROUND_TRIP_COST" />
+                    <TileHeaderActions>
+                      <InfoTip term="ROUND_TRIP_COST" />
+                    </TileHeaderActions>
                   </div>
                   <div
                     data-testid="round-trip-proceeds"
@@ -756,12 +824,19 @@ export function TokenReportClient({
                   </span>
                 </div>
 
-                <div className="flex min-w-0 flex-col justify-between rounded-xl border border-border bg-bg p-3.5">
+                <div className={WALKTHROUGH_TILE_CLASS}>
+                  <WalkthroughTileTrigger
+                    focusKey="round-trip-cost"
+                    label={GUARD_TERMS.ROUND_TRIP_COST}
+                    onOpen={openRoundTripWalkthrough}
+                  />
                   <div className="flex min-h-[1.25rem] items-center justify-between gap-2">
                     <span className="text-[10px] font-semibold uppercase tracking-wider text-fg-subtle">
                       {GUARD_TERMS.ROUND_TRIP_COST}
                     </span>
-                    <InfoTip term="ROUND_TRIP_COST" />
+                    <TileHeaderActions>
+                      <InfoTip term="ROUND_TRIP_COST" />
+                    </TileHeaderActions>
                   </div>
                   <div
                     data-testid="round-trip-cost-pct"
@@ -786,12 +861,19 @@ export function TokenReportClient({
                   </span>
                 </div>
 
-                <div className="flex min-w-0 flex-col justify-between rounded-xl border border-border bg-bg p-3.5">
+                <div className={WALKTHROUGH_TILE_CLASS}>
+                  <WalkthroughTileTrigger
+                    focusKey="entry-exit-impact"
+                    label="Entry + Exit Impact"
+                    onOpen={openRoundTripWalkthrough}
+                  />
                   <div className="flex min-h-[1.25rem] items-center justify-between gap-2">
                     <span className="text-[10px] font-semibold uppercase tracking-wider text-fg-subtle">
                       Entry + Exit Impact
                     </span>
-                    <InfoTip term="ENTRY_IMPACT" />
+                    <TileHeaderActions>
+                      <InfoTip term="ENTRY_IMPACT" />
+                    </TileHeaderActions>
                   </div>
                   <div
                     data-testid="entry-exit-impact"
@@ -836,6 +918,18 @@ export function TokenReportClient({
                   <div className="flex items-center gap-1.5 text-xs font-semibold text-fg">
                     <span>{GUARD_TERMS.MAX_SAFE_BUY} Thresholds</span>
                     <InfoTip term="MAX_SAFE_BUY" />
+                    <button
+                      type="button"
+                      data-testid="walkthrough-trigger-max-safe-buy"
+                      aria-label={`${WALKTHROUGH_COPY.HOW} How we got the ${GUARD_TERMS.MAX_SAFE_BUY} thresholds`}
+                      onClick={() =>
+                        setWalkthrough({ variant: 'max-safe-buy', focus: 'msb-5' })
+                      }
+                      className="inline-flex h-5 items-center gap-0.5 rounded px-1 text-[11px] font-semibold text-accent underline decoration-dotted underline-offset-2 transition hover:bg-accent/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+                    >
+                      <Calculator className="h-3 w-3" aria-hidden="true" />
+                      {WALKTHROUGH_COPY.HOW}
+                    </button>
                   </div>
                   <div
                     data-testid="max-safe-buy-badges"
@@ -1273,6 +1367,17 @@ export function TokenReportClient({
       </main>
 
       {/* Safe-Sized Buy & Smart Split Entry Drawer */}
+      {report ? (
+        <CalcWalkthroughSheet
+          open={walkthrough !== null}
+          onOpenChange={(next) => {
+            if (!next) setWalkthrough(null);
+          }}
+          report={report}
+          variant={walkthrough?.variant ?? 'round-trip'}
+          focus={walkthrough?.focus}
+        />
+      ) : null}
       {drawerMode && report ? (
         <SmartSplitDrawer
           key={`${report.token.mint}-${report.buyUsd}-${drawerMode}`}

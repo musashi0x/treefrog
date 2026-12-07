@@ -79,6 +79,11 @@ describe('POST /api/token/exit-report (Treefrog Guard Report)', () => {
     expect(liq.verdict).toBe('SAFE');
     expect(liq.exceedsSafeBuy5Pct).toBe(false);
     expect(liq.maxSafeBuy.at5Pct.maxBuyUsd).toBeGreaterThan(0);
+    expect(typeof liq.calcTrace?.quotedAt).toBe('string');
+    expect(liq.calcTrace?.solPriceUsd).toBe(150);
+    expect(liq.calcTrace?.sellOutRaw).toBe(
+      String(Math.round(liq.quote.roundTripProceedsUsd * 1e6)),
+    );
 
     const frogRes = await POST(
       makeRequest({
@@ -116,6 +121,8 @@ describe('POST /api/token/exit-report (Treefrog Guard Report)', () => {
     expect(ghost.maxSafeBuy.at5Pct.maxBuyUsd).toBe(0);
     expect(ghost.maxSafeBuy.at10Pct.maxBuyUsd).toBe(0);
     expect(ghost.smartSplitEntry.blocked).toBe(true);
+    expect(ghost.calcTrace?.quotedAt).toBeDefined();
+    expect(ghost.calcTrace?.sellOutRaw).toBeUndefined();
   });
 
   it('orchestrates CoinGecko metadata, security info, Drain Radar, OHLCV, and chained Jupiter round-trip quotes with Redis caching', async () => {
@@ -282,6 +289,12 @@ describe('POST /api/token/exit-report (Treefrog Guard Report)', () => {
     expect(data.lpDrainStress.available).toBe(true);
     expect(data.ohlcv24h).toHaveLength(8);
     expect(data.combinedBag).toBeUndefined();
+    expect(Number.isNaN(Date.parse(data.calcTrace?.quotedAt ?? ''))).toBe(false);
+    expect(data.calcTrace?.solPriceUsd).toBe(150);
+    expect(Number(data.calcTrace?.sellOutRaw) / 1e6).toBeCloseTo(
+      data.quote.roundTripProceedsUsd,
+      1,
+    );
 
     // Second request hits Redis 30s cache without additional Jupiter calls
     const resCached = await POST(

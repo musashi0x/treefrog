@@ -32,6 +32,7 @@ import {
   USDC_MINT,
   type CombinedBagImpact,
   type DrainRadarResponse,
+  type GuardCalcTrace,
   type OhlcvCandle,
   type PoolDrainSummary,
   type RoundTripQuotePoint,
@@ -122,6 +123,7 @@ async function computeLiveTokenGuardReport(params: {
   const topPool = poolsRes.pools[0];
 
   const sampleSizes = buildCurveSampleSizes(buyUsd);
+  const quotedAt = new Date().toISOString();
 
   const [drainPair, roundTripQuotes] = await Promise.all([
     topPool
@@ -219,14 +221,28 @@ async function computeLiveTokenGuardReport(params: {
   // Find the curve point matching the requested buyUsd
   const targetRounded = roundTo(buyUsd, 2);
   let quote = curve[0];
+  let quoteIdx = 0;
   let bestDiff = Number.POSITIVE_INFINITY;
-  for (const pt of curve) {
+  curve.forEach((pt, idx) => {
     const diff = Math.abs(pt.buyUsd - targetRounded);
     if (diff < bestDiff) {
       bestDiff = diff;
       quote = pt;
+      quoteIdx = idx;
     }
-  }
+  });
+  const selectedRt = roundTripQuotes[quoteIdx];
+  const sellOutRaw =
+    mint === USDC_MINT
+      ? quote.tokenOutRaw
+      : selectedRt && !quote.trapped
+        ? selectedRt.sellOutAmount
+        : undefined;
+  const calcTrace: GuardCalcTrace = {
+    quotedAt,
+    ...(solPriceUsd > 0 ? { solPriceUsd } : {}),
+    ...(sellOutRaw ? { sellOutRaw } : {}),
+  };
 
   const maxSafeBuy = computeMaxSafeBuyThresholds(curve);
 
@@ -348,6 +364,7 @@ async function computeLiveTokenGuardReport(params: {
     smartSplitEntry,
     ...(combinedBag ? { combinedBag } : {}),
     ...(ohlcv24h.length > 0 ? { ohlcv24h } : {}),
+    calcTrace,
   };
 }
 

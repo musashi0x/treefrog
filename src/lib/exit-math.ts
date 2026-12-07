@@ -1334,29 +1334,71 @@ export function buildCurveSampleSizes(buyUsd: number): number[] {
  * Clamps to $0 if the smallest point is trapped or already exceeds the tolerance;
  * marks `exceedsSampledMax = true` when even the largest sampled point stays <= tolerance.
  */
-export function interpolateMaxSafeBuyUsd(
+export type MaxSafeBuyTraceReason =
+  /** Tolerance falls between two sampled points: linear interpolation. */
+  | 'interpolated'
+  /** Smallest sampled size already loses more than the tolerance. */
+  | 'first-exceeds'
+  /** Next sampled size is trapped/unsellable, so we stop at the previous size. */
+  | 'trapped-next'
+  /** Every sampled size stays within tolerance: threshold >= largest sample. */
+  | 'exceeds-sampled-max'
+  /** No sampled size has a viable sell route (or no samples at all). */
+  | 'no-route';
+
+export interface MaxSafeBuyTraceBracketPoint {
+  buyUsd: number;
+  lossPct: number;
+}
+
+export interface MaxSafeBuyTrace {
+  maxBuyUsd: number;
+  exceedsSampledMax: boolean;
+  reason: MaxSafeBuyTraceReason;
+  /** Lower bracket point (last sample within tolerance). */
+  lower?: MaxSafeBuyTraceBracketPoint;
+  /** Upper bracket point (first sample above tolerance / trapped). */
+  upper?: MaxSafeBuyTraceBracketPoint;
+  /** Interpolation ratio (0..1) when reason is 'interpolated'. */
+  ratio?: number;
+}
+
+/**
+ * Same algorithm as `interpolateMaxSafeBuyUsd`, but also returns the bracketing
+ * sample points and the reason, so the UI can explain the derivation step by step.
+ */
+export function interpolateMaxSafeBuyUsdWithTrace(
   curve: readonly RoundTripQuotePoint[],
   tolerancePct: number,
-): { maxBuyUsd: number; exceedsSampledMax: boolean } {
+): MaxSafeBuyTrace {
   const valid = curve
     .filter((pt) => Number.isFinite(pt.buyUsd) && pt.buyUsd > 0)
     .sort((a, b) => a.buyUsd - b.buyUsd);
 
   if (valid.length === 0 || !Number.isFinite(tolerancePct) || tolerancePct < 0) {
-    return { maxBuyUsd: 0, exceedsSampledMax: false };
+    return { maxBuyUsd: 0, exceedsSampledMax: false, reason: 'no-route' };
   }
 
   if (valid.every((pt) => pt.trapped || !pt.sellRouteAvailable)) {
-    return { maxBuyUsd: 0, exceedsSampledMax: false };
+    return { maxBuyUsd: 0, exceedsSampledMax: false, reason: 'no-route' };
   }
 
   const effectiveLoss = (pt: RoundTripQuotePoint): number =>
     pt.trapped || !pt.sellRouteAvailable ? 100 : pt.roundTripLossPct;
+  const toPoint = (pt: RoundTripQuotePoint): MaxSafeBuyTraceBracketPoint => ({
+    buyUsd: pt.buyUsd,
+    lossPct: effectiveLoss(pt),
+  });
 
   const first = valid[0];
   const firstLoss = effectiveLoss(first);
   if (first.trapped || !first.sellRouteAvailable || firstLoss > tolerancePct) {
-    return { maxBuyUsd: 0, exceedsSampledMax: false };
+    return {
+      maxBuyUsd: 0,
+      exceedsSampledMax: false,
+      reason: 'first-exceeds',
+      upper: toPoint(first),
+    };
   }
 
   for (let i = 1; i < valid.length; i += 1) {
@@ -1366,19 +1408,36 @@ export function interpolateMaxSafeBuyUsd(
     const currLoss = effectiveLoss(curr);
 
     if (curr.trapped || !curr.sellRouteAvailable) {
-      return { maxBuyUsd: roundTo(prev.buyUsd, 2), exceedsSampledMax: false };
+      return {
+        maxBuyUsd: roundTo(prev.buyUsd, 2),
+        exceedsSampledMax: false,
+        reason: 'trapped-next',
+        lower: toPoint(prev),
+        upper: toPoint(curr),
+      };
     }
 
     if (currLoss > tolerancePct) {
       const span = currLoss - prevLoss;
       if (span <= 0) {
-        return { maxBuyUsd: roundTo(prev.buyUsd, 2), exceedsSampledMax: false };
+        return {
+          maxBuyUsd: roundTo(prev.buyUsd, 2),
+          exceedsSampledMax: false,
+          reason: 'interpolated',
+          lower: toPoint(prev),
+          upper: toPoint(curr),
+          ratio: 0,
+        };
       }
       const ratio = Math.min(1, Math.max(0, (tolerancePct - prevLoss) / span));
       const interpolated = prev.buyUsd + ratio * (curr.buyUsd - prev.buyUsd);
       return {
         maxBuyUsd: roundTo(Math.max(0, interpolated), 2),
         exceedsSampledMax: false,
+        reason: 'interpolated',
+        lower: toPoint(prev),
+        upper: toPoint(curr),
+        ratio,
       };
     }
   }
@@ -1387,7 +1446,20 @@ export function interpolateMaxSafeBuyUsd(
   return {
     maxBuyUsd: roundTo(last.buyUsd, 2),
     exceedsSampledMax: true,
+    reason: 'exceeds-sampled-max',
+    lower: toPoint(last),
   };
+}
+
+export function interpolateMaxSafeBuyUsd(
+  curve: readonly RoundTripQuotePoint[],
+  tolerancePct: number,
+): { maxBuyUsd: number; exceedsSampledMax: boolean } {
+  const { maxBuyUsd, exceedsSampledMax } = interpolateMaxSafeBuyUsdWithTrace(
+    curve,
+    tolerancePct,
+  );
+  return { maxBuyUsd, exceedsSampledMax };
 }
 
 export function computeMaxSafeBuyThresholds(

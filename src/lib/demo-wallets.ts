@@ -1623,6 +1623,9 @@ const GUARD_DEMO_TOKEN_PROFILES: Record<string, GuardDemoTokenProfile> = {
   },
 };
 
+/** Fixed SOL/USD price recorded on demo reports' calculation trace. */
+const DEMO_SOL_PRICE_USD = 150;
+
 function simulateDemoRoundTripPoint(params: {
   profile: GuardDemoTokenProfile;
   reserveInUsd: number;
@@ -1839,5 +1842,17 @@ export function getDemoTokenGuardReport(
     ...(combinedBag ? { combinedBag } : {}),
     ...(drainRadar?.ohlcv24h ? { ohlcv24h: drainRadar.ohlcv24h } : {}),
     ...(profile.scenarioId ? { demoScenarioId: profile.scenarioId } : {}),
+    calcTrace: {
+      quotedAt: nowIso,
+      solPriceUsd: DEMO_SOL_PRICE_USD,
+      ...(quote.trapped
+        ? {}
+        : {
+            sellOutRaw: Math.max(
+              0,
+              Math.round(quote.roundTripProceedsUsd * 1e6),
+            ).toString(),
+          }),
+    },
   };
 }

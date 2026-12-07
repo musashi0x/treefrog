@@ -20,6 +20,7 @@ import {
   computeSmartSplitIntervalMinutes,
   computeSplitChunkRawAmount,
   interpolateMaxSafeBuyUsd,
+  interpolateMaxSafeBuyUsdWithTrace,
   isTrappedExit,
   sortTokensByLossDesc,
   toPoolDrainSummary,
@@ -1072,5 +1073,70 @@ describe('Treefrog Guard — round-trip, Max Safe Buy, LP Drain Stress Test, and
     );
     expect(withWallet?.combinedBag).toBeDefined();
     expect(withWallet?.combinedBag?.combinedPositionUsd).toBeGreaterThan(5000);
+  });
+});
+
+describe('interpolateMaxSafeBuyUsdWithTrace', () => {
+  const pt = (buyUsd: number, lossPct: number, trapped = false) =>
+    computeRoundTripQuotePoint({
+      buyUsd,
+      buyRouteAvailable: true,
+      sellRouteAvailable: !trapped,
+      tokenOutRaw: '1000',
+      tokenOutUi: 1,
+      entryImpactFraction: 0,
+      exitImpactFraction: trapped ? 1 : 0,
+      sellProceedsUsd: trapped ? 0 : buyUsd * (1 - lossPct / 100),
+      quoteAsset: 'USDC',
+    });
+
+  it('interpolates between the bracketing samples (spec example)', () => {
+    const curve = [pt(100, 1), pt(1000, 3), pt(5000, 7), pt(10000, 12)];
+    const trace = interpolateMaxSafeBuyUsdWithTrace(curve, 5);
+    expect(trace.reason).toBe('interpolated');
+    expect(trace.lower).toEqual({ buyUsd: 1000, lossPct: 3 });
+    expect(trace.upper).toEqual({ buyUsd: 5000, lossPct: 7 });
+    expect(trace.ratio).toBeCloseTo(0.5, 6);
+    expect(trace.maxBuyUsd).toBe(3000);
+    expect(interpolateMaxSafeBuyUsd(curve, 5)).toEqual({
+      maxBuyUsd: 3000,
+      exceedsSampledMax: false,
+    });
+  });
+
+  it('reports first-exceeds when the smallest sample is above tolerance', () => {
+    const trace = interpolateMaxSafeBuyUsdWithTrace([pt(100, 4), pt(1000, 8)], 2);
+    expect(trace.reason).toBe('first-exceeds');
+    expect(trace.maxBuyUsd).toBe(0);
+    expect(trace.upper).toEqual({ buyUsd: 100, lossPct: 4 });
+  });
+
+  it('reports trapped-next when the next sample is unsellable', () => {
+    const trace = interpolateMaxSafeBuyUsdWithTrace(
+      [pt(100, 1), pt(1000, 0, true)],
+      5,
+    );
+    expect(trace.reason).toBe('trapped-next');
+    expect(trace.maxBuyUsd).toBe(100);
+    expect(trace.upper?.lossPct).toBe(100);
+  });
+
+  it('reports exceeds-sampled-max when every sample stays within tolerance', () => {
+    const trace = interpolateMaxSafeBuyUsdWithTrace(
+      [pt(100, 0.5), pt(25000, 4)],
+      10,
+    );
+    expect(trace.reason).toBe('exceeds-sampled-max');
+    expect(trace.exceedsSampledMax).toBe(true);
+    expect(trace.maxBuyUsd).toBe(25000);
+  });
+
+  it('reports no-route when every sample is trapped', () => {
+    const trace = interpolateMaxSafeBuyUsdWithTrace(
+      [pt(100, 0, true), pt(1000, 0, true)],
+      5,
+    );
+    expect(trace.reason).toBe('no-route');
+    expect(trace.maxBuyUsd).toBe(0);
   });
 });

@@ -101,6 +101,11 @@ const HIGH_RISK_REPORT = getDemoTokenGuardReport(
   5000,
 )!;
 
+const SAFE_REPORT = getDemoTokenGuardReport(
+  DEMO_MINT_ADDRESSES.LIQFROG,
+  1000,
+)!;
+
 const TRAP_REPORT = getDemoTokenGuardReport(
   DEMO_MINT_ADDRESSES.GHOST,
   1000,
@@ -298,5 +303,116 @@ describe('SmartSplitDrawer (Safe-Sized Buy & Smart Split Entry)', () => {
     ).toBe(true);
     expect(screen.queryByTestId('pre-sign-confirmation')).toBeNull();
     expect(swapTxCalled).toBe(false);
+  });
+  it('converts a SOL strike with the SOL price the report was quoted at', async () => {
+    let capturedBody: Record<string, unknown> | null = null;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).includes('/api/exit/swap-tx')) {
+        capturedBody = JSON.parse(String(init?.body ?? '{}'));
+        return new Response(
+          JSON.stringify({
+            unsignedTransactionBase64: buildSampleUnsignedTxBase64(),
+            inputMint: SOL_MINT,
+            outputMint: HIGH_RISK_REPORT.token.mint,
+            inAmount: '1',
+            outAmount: '1',
+            expectedOutUsd: 1,
+            priceImpactPct: 0.04,
+          } satisfies SwapTxResponse),
+          { status: 200 },
+        );
+      }
+      return new Response('{}', { status: 404 });
+    }) as unknown as typeof fetch;
+
+    const report = {
+      ...HIGH_RISK_REPORT,
+      calcTrace: { ...HIGH_RISK_REPORT.calcTrace!, solPriceUsd: 100 },
+    };
+    renderWithWallet(
+      <Toaster>
+        <SmartSplitDrawer report={report} mode="safe-buy" onClose={() => {}} />
+      </Toaster>,
+      { connected: true, publicKey: Keypair.generate().publicKey },
+    );
+
+    fireEvent.click(screen.getByTestId('input-asset-SOL'));
+    fireEvent.click(
+      within(screen.getByTestId('pre-sign-confirmation')).getByRole('button', {
+        name: 'Summon Shadow Clone Strike',
+      }),
+    );
+    await waitFor(() => expect(capturedBody).not.toBeNull());
+
+    // $5,000 at $100/SOL is 50 SOL, in lamports.
+    const sent = capturedBody as unknown as Record<string, unknown>;
+    expect(sent.amountRaw).toBe('50000000000');
+  });
+
+  it('does not offer SOL payment when no live SOL price is known', () => {
+    const report = { ...HIGH_RISK_REPORT, calcTrace: undefined };
+    renderWithWallet(
+      <Toaster>
+        <SmartSplitDrawer report={report} mode="safe-buy" onClose={() => {}} />
+      </Toaster>,
+    );
+
+    expect(
+      (screen.getByTestId('input-asset-SOL') as HTMLButtonElement).disabled,
+    ).toBe(true);
+  });
+
+  it('warns before signing when the strike is above the Max Safe Buy', () => {
+    renderWithWallet(
+      <Toaster>
+        <SmartSplitDrawer report={HIGH_RISK_REPORT} mode="safe-buy" onClose={() => {}} />
+      </Toaster>,
+      { connected: true, publicKey: Keypair.generate().publicKey },
+    );
+    expect(HIGH_RISK_REPORT.maxSafeBuy.at5Pct.maxBuyUsd).toBe(0);
+    expect(screen.getByTestId('above-safe-max-warning').textContent).toContain(
+      'No size',
+    );
+  });
+
+  it('shows no such warning when the strike is within the Max Safe Buy', () => {
+    renderWithWallet(
+      <Toaster>
+        <SmartSplitDrawer report={SAFE_REPORT} mode="safe-buy" onClose={() => {}} />
+      </Toaster>,
+      { connected: true, publicKey: Keypair.generate().publicKey },
+    );
+    expect(screen.queryByTestId('above-safe-max-warning')).toBeNull();
+  });
+
+  it('caps the default strike by what the connected wallet already holds', () => {
+    const report = {
+      ...SAFE_REPORT,
+      combinedBag: {
+        walletAddress: Keypair.generate().publicKey.toBase58(),
+        existingRawBalance: '1',
+        existingUiBalance: 1,
+        existingValueUsd: 10_000,
+        newBuyUsd: 1000,
+        combinedPositionUsd: 11_000,
+        standaloneExitImpactPct: 0.4,
+        combinedExitImpactPct: 4,
+        standaloneRoundTripLossPct: 0.8,
+        combinedRoundTripLossPct: 5.2,
+        combinedExitProceedsUsd: 10_400,
+        maxSafeAdditionalBuyUsd: 300,
+        trapped: false,
+      },
+    };
+    renderWithWallet(
+      <Toaster>
+        <SmartSplitDrawer report={report} mode="safe-buy" onClose={() => {}} />
+      </Toaster>,
+      { connected: true, publicKey: Keypair.generate().publicKey },
+    );
+
+    expect(screen.getByTestId('pre-sign-confirmation').textContent).toContain(
+      '$300 USDC',
+    );
   });
 });

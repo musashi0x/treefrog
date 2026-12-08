@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { Address } from '@/components/ui/Address';
 import { InfoTip } from '@/components/ui/InfoTip';
+import { SafeStrikeWarning } from '@/components/ui/SafeStrikeWarning';
 import {
   Sheet,
   SheetClose,
@@ -31,6 +32,11 @@ import {
 } from '@/components/ui/Sheet';
 import { useToast } from '@/components/ui/Toaster';
 import { GUARD_TERMS, TRAP_VERDICT_LABELS } from '@/lib/copy';
+import {
+  resolveSafeStrikeCap,
+  resolveSolPriceUsd,
+  usdToInputAmountRaw,
+} from '@/lib/safe-strike';
 import { formatUsd } from '@/lib/trace-utils';
 import {
   SOL_MINT,
@@ -52,7 +58,6 @@ interface TrancheExecutionState {
 }
 
 const SLIPPAGE_PRESETS_BPS = [50, 100, 200, 500] as const;
-const DEFAULT_FALLBACK_SOL_USD = 180;
 
 export function decodeBase64ToBytes(base64: string): Uint8Array {
   if (typeof Buffer !== 'undefined') {
@@ -73,34 +78,13 @@ function createInitialTranches(count: 1 | 4 | 10): TrancheExecutionState[] {
   }));
 }
 
-function computeInputAmountRaw(
-  usdAmount: number,
-  inputAsset: GuardInputAsset,
-  solPriceUsd: number,
-): string {
-  const safeUsd = Math.max(1, usdAmount);
-  if (inputAsset === 'SOL') {
-    const safeSolPrice =
-      solPriceUsd > 0 ? solPriceUsd : DEFAULT_FALLBACK_SOL_USD;
-    const lamports = Math.max(
-      1,
-      Math.round((safeUsd / safeSolPrice) * 1_000_000_000),
-    );
-    return String(lamports);
-  }
-  const usdcRaw = Math.max(1, Math.round(safeUsd * 1_000_000));
-  return String(usdcRaw);
-}
-
 function formatInputAssetAmount(
   usdAmount: number,
   inputAsset: GuardInputAsset,
-  solPriceUsd: number,
+  solPriceUsd: number | null,
 ): string {
-  if (inputAsset === 'SOL') {
-    const safeSolPrice =
-      solPriceUsd > 0 ? solPriceUsd : DEFAULT_FALLBACK_SOL_USD;
-    const solAmt = usdAmount / safeSolPrice;
+  if (inputAsset === 'SOL' && solPriceUsd) {
+    const solAmt = usdAmount / solPriceUsd;
     return `${solAmt.toFixed(solAmt >= 1 ? 3 : 4)} SOL (~${formatUsd(usdAmount)})`;
   }
   return `${formatUsd(usdAmount)} USDC`;
@@ -160,7 +144,7 @@ export function SmartSplitDrawer({
   report,
   mode,
   onClose,
-  solPriceUsd = DEFAULT_FALLBACK_SOL_USD,
+  solPriceUsd: solPriceOverride,
 }: SmartSplitDrawerProps) {
   const { connection } = useConnection();
   const { publicKey, connected, sendTransaction } = useWallet();
@@ -169,16 +153,13 @@ export function SmartSplitDrawer({
   const isTrapBlocked =
     report.verdict === 'TRAP_UNSELLABLE' || report.quote.trapped;
 
-  const safeMax5Usd = report.maxSafeBuy.at5Pct.maxBuyUsd;
-  const defaultSafeBuyUsd =
-    safeMax5Usd > 0 && safeMax5Usd < report.buyUsd
-      ? safeMax5Usd
-      : report.buyUsd;
+  const solPriceUsd = resolveSolPriceUsd(report, solPriceOverride);
+  const safeStrikeCap = useMemo(() => resolveSafeStrikeCap(report), [report]);
 
   const [activeMode, setActiveMode] = useState<DrawerMode>(mode);
   const [inputAsset, setInputAsset] = useState<GuardInputAsset>('USDC');
   const [slippageBps, setSlippageBps] = useState<number>(100);
-  const [safeBuyUsd, setSafeBuyUsd] = useState<number>(defaultSafeBuyUsd);
+  const [safeBuyUsd, setSafeBuyUsd] = useState<number>(safeStrikeCap.defaultUsd);
   const [selectedSplits, setSelectedSplits] = useState<1 | 4 | 10>(
     mode === 'safe-buy' ? 1 : report.smartSplitEntry.recommendedSplits,
   );
@@ -260,11 +241,16 @@ export function SmartSplitDrawer({
     setExecError(null);
 
     try {
-      const amountRaw = computeInputAmountRaw(
+      const amountRaw = usdToInputAmountRaw(
         effectiveTrancheUsd,
         inputAsset,
         solPriceUsd,
       );
+      if (!amountRaw) {
+        throw new Error(
+          'Live SOL price is unavailable, so a SOL amount cannot be computed. Pay with USDC instead.',
+        );
+      }
       const inputMint = inputAsset === 'SOL' ? SOL_MINT : USDC_MINT;
 
       const response = await fetch('/api/exit/swap-tx', {
@@ -354,11 +340,11 @@ export function SmartSplitDrawer({
         usd: report.maxSafeBuy.at2Pct.maxBuyUsd,
       });
     }
-    if (report.maxSafeBuy.at5Pct.maxBuyUsd > 0) {
+    if (safeStrikeCap.capUsd > 0) {
       pills.push({
         id: 'safe-5',
-        label: `5% Safe Max (${formatUsd(report.maxSafeBuy.at5Pct.maxBuyUsd)})`,
-        usd: report.maxSafeBuy.at5Pct.maxBuyUsd,
+        label: `5% Safe Max (${formatUsd(safeStrikeCap.capUsd)})`,
+        usd: safeStrikeCap.capUsd,
       });
     }
     if (report.maxSafeBuy.at10Pct.maxBuyUsd > 0) {
@@ -374,7 +360,7 @@ export function SmartSplitDrawer({
       usd: report.buyUsd,
     });
     return pills;
-  }, [report]);
+  }, [report, safeStrikeCap]);
 
   return (
     <Sheet open={true} onOpenChange={(open) => !open && onClose()}>
@@ -551,8 +537,14 @@ export function SmartSplitDrawer({
                         type="button"
                         data-testid={`input-asset-${asset}`}
                         aria-pressed={inputAsset === asset}
+                        disabled={asset === 'SOL' && !solPriceUsd}
+                        title={
+                          asset === 'SOL' && !solPriceUsd
+                            ? 'Live SOL price unavailable — pay with USDC'
+                            : undefined
+                        }
                         onClick={() => setInputAsset(asset)}
-                        className={`rounded-md px-2.5 py-1 font-mono text-[11px] font-bold transition ${
+                        className={`rounded-md px-2.5 py-1 font-mono text-[11px] font-bold transition disabled:cursor-not-allowed disabled:opacity-40 ${
                           inputAsset === asset
                             ? 'bg-surface-2 text-accent'
                             : 'text-fg-muted hover:text-fg'
@@ -873,6 +865,14 @@ export function SmartSplitDrawer({
                           </strong>
                         </div>
                       </div>
+
+                      {activeMode === 'safe-buy' ? (
+                        <SafeStrikeWarning
+                          strikeUsd={safeBuyUsd}
+                          cap={safeStrikeCap}
+                          symbol={report.token.symbol}
+                        />
+                      ) : null}
 
                       {report.verdict === 'HIGH_RISK' ? (
                         <div className="explosive-tag flex items-start gap-2 rounded-lg border-2 border-warn/60 bg-warn/12 px-3 py-2 text-[11px] font-medium text-warn">

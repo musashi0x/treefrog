@@ -91,7 +91,7 @@ async function computeLiveTokenGuardReport(params: {
       fetchTokenPools(mint),
       fetchTokenInfo(mint),
       normalizedWallet && env.HELIUS_API_KEY
-        ? fetchWalletFungibleTokens(normalizedWallet).catch(() => null)
+        ? fetchWalletFungibleTokens(normalizedWallet, { alwaysIncludeMints: [mint] }).catch(() => null)
         : Promise.resolve(null),
     ]);
 

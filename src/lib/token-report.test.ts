@@ -16,7 +16,10 @@ const json = (body: unknown, status = 200) =>
  * A token priced at $0.10 whose round-trip loss grows linearly with size:
  * $1,000 loses 1%, $10,000 loses 10%. `sellReply` can override any sell quote.
  */
-function stubUpstreams(sellReply: SellReply = () => null) {
+function stubUpstreams(
+  sellReply: SellReply = () => null,
+  walletItems: unknown[] = [],
+) {
   let sellCalls = 0;
   globalThis.fetch = (async (input: string | URL | Request) => {
     const url = new URL(String(input));
@@ -51,6 +54,9 @@ function stubUpstreams(sellReply: SellReply = () => null) {
           priceImpactPct: String(lossFraction / 2),
         });
       }
+    }
+    if (url.hostname.includes('helius')) {
+      return json({ jsonrpc: '2.0', result: { items: walletItems } });
     }
     return json({}, 404);
   }) as unknown as typeof fetch;
@@ -118,5 +124,27 @@ describe('generateTokenGuardReport (live)', () => {
 
     expect(report.verdict).toBe('TRAP_UNSELLABLE');
     expect(report.quote.sellRouteAvailable).toBe(false);
+  });
+  it('finds the wallet holding of the reported token even among 30 larger holdings', async () => {
+    process.env.HELIUS_API_KEY = 'test-helius-key';
+    const dust = Array.from({ length: 30 }, (_, idx) => ({
+      id: `Dust${String(idx).padStart(2, '0')}1111111111111111111111111111111111111`,
+      interface: 'FungibleToken',
+      token_info: { balance: String((idx + 10) * 1_000_000_000), decimals: 6 },
+    }));
+    const holding = {
+      id: MINT,
+      interface: 'FungibleToken',
+      token_info: { balance: '2000000000', decimals: 6 }, // 2,000 tokens = $200
+    };
+    stubUpstreams(() => null, [...dust, holding]);
+
+    const report = await generateTokenGuardReport({
+      mint: MINT,
+      buyUsd: 1000,
+      walletAddress: '9xQeWvG816bUx9EPjHmaT23yvVM2ZWbrrpZb9PusVFin',
+    });
+
+    expect(report.combinedBag?.existingValueUsd).toBeCloseTo(200, 5);
   });
 });

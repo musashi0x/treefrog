@@ -165,7 +165,7 @@ export function ScanningProgressBar({
             className={`absolute inset-y-0 left-0 w-full ${
               skipAnimation
                 ? 'bg-accent/80'
-                : 'chakra-aura-beam scan-progress-bar'
+                : 'scan-progress-bar'
             }`}
           />
         </motion.div>

@@ -3,6 +3,7 @@
 @import "./styles/base.css";
 @import "./styles/manga.css";
 @import "./styles/scroll-modal.css";
+@import "./styles/backdrop.css";
 @import "./styles/hud-effects.css";
 @import "./styles/hud-surfaces.css";
 @import "./styles/animations.css";

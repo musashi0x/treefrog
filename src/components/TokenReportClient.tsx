@@ -1,7 +1,6 @@
 'use client';
 
 import {
-  type CSSProperties,
   type FormEvent,
   type ReactNode,
   useCallback,
@@ -60,6 +59,7 @@ import {
   ScanningProgressBar,
 } from '@/components/ui/LoadingStates';
 import { RiskGauge } from '@/components/ui/RiskGauge';
+import { ShinobiBackdrop } from '@/components/ui/ShinobiBackdrop';
 import { HudCorners, updateSpotlightVars } from '@/components/ui/SpotlightCard';
 import { ThemeSwitcher } from '@/components/ui/ThemeSwitcher';
 import { TreefrogLogo } from '@/components/ui/TreefrogLogo';
@@ -100,6 +100,7 @@ import {
   type TrapVerdict,
 } from '@/lib/types';
 import { buildTokenPath, isValidSolanaAddress } from '@/lib/wallet-url';
+import { panelSlamIn } from '@/lib/panel-motion';
 
 const emptySubscribe = () => () => {};
 
@@ -527,23 +528,10 @@ export function TokenReportClient({
   return (
     <div
       data-verdict={displayedVerdict}
-      className="hud-verdict-bg flex min-h-screen w-full flex-col overflow-x-clip bg-bg text-fg"
+      className="relative flex min-h-screen w-full flex-col overflow-x-clip bg-bg text-fg"
     >
-      {/* Verdict-Reactive Chakra Atmosphere & Tactile Grain */}
-      <div
-        aria-hidden="true"
-        style={
-          {
-            '--hud-orb-primary': 'var(--verdict-rgb)',
-            '--hud-orb-secondary': 'var(--hud-accent-rgb)',
-          } as CSSProperties
-        }
-        className="hud-aurora-layer"
-      >
-        <div className="hud-aurora-orb-1" />
-        <div className="hud-aurora-orb-2" />
-        <div className="hud-noise-overlay" />
-      </div>
+      {/* The backdrop sits inside data-verdict, so its sun takes the verdict colour. */}
+      <ShinobiBackdrop />
 
       {/* Metallic Headband Top Navigation Bar */}
       <header className="headband-plate sticky top-0 z-40 w-full border-b-2 border-border bg-bg/92 backdrop-blur-xl">
@@ -872,14 +860,8 @@ export function TokenReportClient({
               aria-label="Pre-Trade Round-Trip Summary"
               data-testid="guard-hero-card"
               aria-busy={isRefetching || undefined}
-              initial={isInstantMotion ? false : { opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{
-                duration: isInstantMotion ? 0 : 0.24,
-                ease: [0.22, 1, 0.36, 1],
-              }}
-              style={{ '--beam-rgb': 'var(--verdict-rgb)' } as CSSProperties}
-              className={`manga-panel shinobi-scroll-card manga-halftone chakra-aura-beam hud-verdict-hero hud-border-beam relative overflow-hidden rounded-xl border-2 p-5 sm:p-6 ${
+              {...panelSlamIn(isInstantMotion)}
+              className={`manga-panel shinobi-scroll-card manga-halftone hud-verdict-hero relative overflow-hidden rounded-xl border-2 p-5 sm:p-6 ${
                 isDangerVerdict ? 'manga-speedlines' : ''
               }`}
             >
@@ -1281,7 +1263,7 @@ export function TokenReportClient({
                     disabled={isTrapped}
                     data-testid="cta-buy-safe-max"
                     onClick={() => setDrawerMode('safe-buy')}
-                    className="kunai-cta-btn hud-cta-btn inline-flex h-10 w-full items-center justify-center gap-2 whitespace-nowrap rounded-lg px-4 font-display text-xs font-bold tracking-wide text-accent-fg transition hover:brightness-110 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45 sm:w-auto"
+                    className="kunai-cta-btn inline-flex h-10 w-full items-center justify-center gap-2 whitespace-nowrap rounded-lg px-4 font-display text-xs font-bold tracking-wide text-accent-fg transition hover:brightness-110 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45 sm:w-auto"
                   >
                     <Zap className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                     <span>
@@ -1316,13 +1298,7 @@ export function TokenReportClient({
               <motion.section
                 aria-label="Connected Wallet Combined-Bag Impact"
                 data-testid="combined-bag-card"
-                initial={isInstantMotion ? false : { opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{
-                  duration: isInstantMotion ? 0 : 0.24,
-                  delay: isInstantMotion ? 0 : 0.04,
-                  ease: [0.22, 1, 0.36, 1],
-                }}
+                {...panelSlamIn(isInstantMotion, 0.04)}
                 className={`manga-panel shinobi-scroll-card rounded-xl border-2 border-accent/60 p-4 text-xs transition-opacity duration-200 ${
                   isRefetching ? 'opacity-70' : 'opacity-100'
                 }`}
@@ -1422,13 +1398,7 @@ export function TokenReportClient({
 
             {/* Round-Trip Cost Curve + Interactive LP Drain Stress Test */}
             <motion.div
-              initial={isInstantMotion ? false : { opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{
-                duration: isInstantMotion ? 0 : 0.26,
-                delay: isInstantMotion ? 0 : 0.07,
-                ease: [0.22, 1, 0.36, 1],
-              }}
+              {...panelSlamIn(isInstantMotion, 0.07)}
               className={`grid items-stretch gap-4 transition-opacity duration-200 lg:grid-cols-2 ${
                 isRefetching ? 'opacity-70' : 'opacity-100'
               }`}
@@ -1451,13 +1421,7 @@ export function TokenReportClient({
             {/* Holder Dump Pressure Simulation */}
             <motion.section
               aria-label="Holder Dump Pressure"
-              initial={isInstantMotion ? false : { opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{
-                duration: isInstantMotion ? 0 : 0.26,
-                delay: isInstantMotion ? 0 : 0.095,
-                ease: [0.22, 1, 0.36, 1],
-              }}
+              {...panelSlamIn(isInstantMotion, 0.095)}
               className={`transition-opacity duration-200 ${
                 isRefetching ? 'opacity-75' : 'opacity-100'
               }`}
@@ -1479,13 +1443,7 @@ export function TokenReportClient({
             <motion.section
               aria-label="Live Drain Radar and Token Security"
               data-testid="drain-radar-security-panel"
-              initial={isInstantMotion ? false : { opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{
-                duration: isInstantMotion ? 0 : 0.26,
-                delay: isInstantMotion ? 0 : 0.12,
-                ease: [0.22, 1, 0.36, 1],
-              }}
+              {...panelSlamIn(isInstantMotion, 0.12)}
               className={`grid items-start gap-4 transition-opacity duration-200 lg:grid-cols-2 ${
                 isRefetching ? 'opacity-75' : 'opacity-100'
               }`}

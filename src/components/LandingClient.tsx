@@ -32,6 +32,7 @@ import {
   ScanningProgressBar,
 } from '@/components/ui/LoadingStates';
 import { DiscoverySafetyBoard } from '@/components/ui/DiscoverySafetyBoard';
+import { ShinobiBackdrop } from '@/components/ui/ShinobiBackdrop';
 import { SonarScope } from '@/components/ui/SonarScope';
 import {
   HudCorners,
@@ -62,6 +63,7 @@ import {
   buildTokenPath,
   isValidSolanaAddress,
 } from '@/lib/wallet-url';
+import { panelSlamIn } from '@/lib/panel-motion';
 
 const emptySubscribe = () => () => {};
 
@@ -279,13 +281,8 @@ export function LandingClient() {
   };
 
   return (
-    <main className="treefrog-canopy-bg flex min-h-screen w-full flex-col overflow-x-clip bg-bg text-fg">
-      {/* Breathing Chakra Atmosphere & Tactile Grain */}
-      <div aria-hidden="true" className="hud-aurora-layer">
-        <div className="hud-aurora-orb-1" />
-        <div className="hud-aurora-orb-2" />
-        <div className="hud-noise-overlay" />
-      </div>
+    <main className="relative flex min-h-screen w-full flex-col overflow-x-clip bg-bg text-fg">
+      <ShinobiBackdrop />
 
       {/* Metallic Shinobi Headband Top Navigation Bar */}
       <header className="headband-plate sticky top-0 z-40 w-full border-b-2 border-border bg-bg/92 backdrop-blur-xl">
@@ -368,9 +365,7 @@ export function LandingClient() {
         >
           {/* Left Primary Manga Command Cell */}
           <motion.div
-            initial={isInstantMotion ? false : { opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: isInstantMotion ? 0 : 0.28 }}
+            {...panelSlamIn(isInstantMotion)}
             className="lg:col-span-8"
           >
             <SpotlightCard
@@ -411,11 +406,11 @@ export function LandingClient() {
 
                 <h1 className="font-display text-3xl leading-[1.12] font-bold tracking-[-0.01em] text-fg sm:text-4xl lg:text-[2.85rem] lg:leading-[1.08]">
                   Unseal your{' '}
-                  <span className="hud-gradient-text">
+                  <span className="ink-title-accent">
                     {GUARD_TERMS.MAX_SAFE_BUY}
                   </span>{' '}
                   &amp;{' '}
-                  <span className="hud-gradient-text">
+                  <span className="ink-title-accent ink-title-accent-chakra">
                     {GUARD_TERMS.ROUND_TRIP_COST}
                   </span>{' '}
                   before you strike.
@@ -443,7 +438,7 @@ export function LandingClient() {
               <form
                 onSubmit={handleSubmit}
                 data-testid="guard-search-form"
-                className="chakra-aura-beam shinobi-scroll-card hud-border-beam relative z-10 flex flex-col gap-3 rounded-xl border-2 border-border bg-bg/95 p-3.5 sm:p-4"
+                className="shinobi-scroll-card strike-console relative z-10 flex flex-col gap-3 rounded-xl border-2 border-border bg-bg/95 p-3.5 sm:p-4"
               >
                 <div className="flex flex-col gap-2.5 sm:flex-row">
                   <div className="relative min-w-0 flex-1">
@@ -468,7 +463,7 @@ export function LandingClient() {
                     type="submit"
                     disabled={isNavigating}
                     data-testid="guard-check-submit"
-                    className="kunai-cta-btn hud-cta-btn inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-lg px-5 font-display text-sm font-bold tracking-wide text-accent-fg transition hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
+                    className="kunai-cta-btn inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-lg px-5 font-display text-sm font-bold tracking-wide text-accent-fg transition hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     {isNavigating ? (
                       <>
@@ -595,12 +590,7 @@ export function LandingClient() {
 
           {/* Right Toad Sage Gamabunta Showcase + Summoning Seal Scanner */}
           <motion.div
-            initial={isInstantMotion ? false : { opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{
-              duration: isInstantMotion ? 0 : 0.3,
-              delay: isInstantMotion ? 0 : 0.05,
-            }}
+            {...panelSlamIn(isInstantMotion, 0.05)}
             className="flex flex-col gap-3.5 lg:col-span-4"
           >
             {/* Gamabunta Toad Sage Showcase Card */}

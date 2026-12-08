@@ -31,6 +31,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { decodeBase64ToBytes } from '@/components/SmartSplitDrawer';
+import { ShinobiBackdrop } from '@/components/ui/ShinobiBackdrop';
 import { ThemeSwitcher } from '@/components/ui/ThemeSwitcher';
 import { TreefrogLogo } from '@/components/ui/TreefrogLogo';
 import { useToast } from '@/components/ui/Toaster';
@@ -348,7 +349,8 @@ export function BlinkViewerClient({
   const isDisabledCard = Boolean(action?.disabled);
 
   return (
-    <div className="treefrog-canopy-bg flex min-h-screen w-full flex-col overflow-x-clip bg-bg text-fg">
+    <div className="relative flex min-h-screen w-full flex-col overflow-x-clip bg-bg text-fg">
+      <ShinobiBackdrop />
       {/* Metallic Headband Top Bar */}
       <header className="headband-plate sticky top-0 z-40 w-full border-b-2 border-border bg-bg/92 backdrop-blur-xl">
         <div className="mx-auto flex w-full max-w-4xl items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
@@ -408,7 +410,7 @@ export function BlinkViewerClient({
         </div>
       </header>
 
-      <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col justify-center gap-4 px-4 py-8 sm:px-6">
+      <main className="relative z-10 mx-auto flex w-full max-w-2xl flex-1 flex-col justify-center gap-4 px-4 py-8 sm:px-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="hanko-stamp inline-flex items-center gap-1.5 rounded-md border-2 border-accent/70 bg-accent/15 px-3 py-1 font-sans text-[11px] font-bold uppercase tracking-wider text-accent-text">
             <ScrollText className="h-3.5 w-3.5" aria-hidden="true" />
@@ -558,7 +560,7 @@ export function BlinkViewerClient({
                           data-testid={`blink-action-btn-${index}`}
                           className={`inline-flex min-h-10 items-center justify-center gap-2 rounded-xl px-4 py-2.5 font-display text-xs font-bold tracking-wide transition disabled:opacity-60 ${
                             index === 0
-                              ? 'kunai-cta-btn hud-cta-btn bg-accent text-accent-fg hover:brightness-110'
+                              ? 'kunai-cta-btn bg-accent text-accent-fg hover:brightness-110'
                               : 'border-2 border-border bg-surface-2 text-fg hover:border-accent hover:text-accent-text'
                           }`}
                         >

@@ -64,40 +64,7 @@
   background-repeat: no-repeat, no-repeat;
 }
 
-/* Vibrant animated chakra flame border beam */
-.chakra-aura-beam {
-  position: relative;
-}
-
-.chakra-aura-beam::before {
-  content: '';
-  pointer-events: none;
-  position: absolute;
-  inset: -1px;
-  z-index: 2;
-  border-radius: inherit;
-  padding: 2px;
-  background: conic-gradient(
-    from var(--beam-angle),
-    transparent 0%,
-    transparent 52%,
-    rgb(var(--hud-chakra-rgb) / 0.92) 70%,
-    rgb(var(--hud-accent-rgb) / 0.96) 84%,
-    rgb(var(--hud-gold-rgb) / 0.95) 94%,
-    transparent 100%
-  );
-  -webkit-mask:
-    linear-gradient(#000 0 0) content-box,
-    linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask:
-    linear-gradient(#000 0 0) content-box,
-    linear-gradient(#000 0 0);
-  mask-composite: exclude;
-  animation: hud-beam-spin 3.8s linear infinite;
-}
-
-/* Bold anime primary CTA with 2px ink border, hard offset shadow, diagonal kunai slash hover sheen */
+/* Bold anime primary CTA with 2px ink border, hard offset shadow, and a blade slash on hover */
 .kunai-cta-btn {
   position: relative;
   overflow: hidden;
@@ -140,14 +107,20 @@
   inset: -45% auto -45% -75%;
   width: 52%;
   transform: skewX(-28deg) translateX(-120%);
+  /* Two hard-edged highlights, a wide cut and a thin one behind it: a drawn slash, not a gloss. */
   background: linear-gradient(
     90deg,
     transparent 0%,
-    rgb(255 255 255 / 0.52) 48%,
-    rgb(var(--hud-chakra-rgb) / 0.35) 62%,
-    transparent 100%
+    transparent 22%,
+    rgb(255 255 255 / 0.62) 22%,
+    rgb(255 255 255 / 0.62) 46%,
+    transparent 46%,
+    transparent 58%,
+    rgb(255 255 255 / 0.4) 58%,
+    rgb(255 255 255 / 0.4) 66%,
+    transparent 66%
   );
-  transition: transform 520ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 300ms cubic-bezier(0.3, 0, 0.1, 1);
 }
 
 .kunai-cta-btn:hover:not(:disabled)::after {
@@ -218,7 +191,8 @@
   color: var(--color-fg);
 }
 
-/* Spinning shuriken keyframe */
+/* Spinning shuriken. Stepped, not smooth: twelve drawings a turn, the way a spin is
+   animated on a cel. */
 @keyframes shuriken-spin-kf {
   from {
     transform: rotate(0deg);
@@ -229,7 +203,7 @@
 }
 
 .shuriken-spin {
-  animation: shuriken-spin-kf 1.4s linear infinite;
+  animation: shuriken-spin-kf 1.2s steps(12) infinite;
 }
 
 /* Summoning smoke-puff entrance animation */

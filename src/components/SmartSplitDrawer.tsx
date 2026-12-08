@@ -809,7 +809,7 @@ export function SmartSplitDrawer({
                   {reviewingTrancheIdx !== null ? (
                     <div
                       data-testid="pre-sign-confirmation"
-                      className="manga-panel chakra-aura-beam space-y-3 rounded-xl border-2 border-[rgb(var(--hud-chakra-rgb,56_189_248)/0.65)] bg-bg p-4 text-xs shadow-[0_0_26px_-10px_rgb(var(--hud-chakra-rgb,56_189_248)/0.4)]"
+                      className="manga-panel space-y-3 rounded-xl border-2 border-[rgb(var(--hud-chakra-rgb,56_189_248)/0.65)] bg-bg p-4 text-xs shadow-[0_0_26px_-10px_rgb(var(--hud-chakra-rgb,56_189_248)/0.4)]"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="font-display text-sm font-bold text-fg">
@@ -890,7 +890,7 @@ export function SmartSplitDrawer({
                           onClick={() =>
                             void handleExecuteTranche(reviewingTrancheIdx)
                           }
-                          className="kunai-cta-btn hud-cta-btn inline-flex min-w-0 flex-1 items-center justify-center gap-2 rounded-lg bg-accent px-4 py-2.5 font-display text-xs font-bold tracking-wide text-accent-fg transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60"
+                          className="kunai-cta-btn inline-flex min-w-0 flex-1 items-center justify-center gap-2 rounded-lg bg-accent px-4 py-2.5 font-display text-xs font-bold tracking-wide text-accent-fg transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60"
                         >
                           {isSigning ? (
                             <>
@@ -929,7 +929,7 @@ export function SmartSplitDrawer({
                         setExecError(null);
                         setReviewingTrancheIdx(nextPendingIndex);
                       }}
-                      className="kunai-cta-btn hud-cta-btn inline-flex w-full items-center justify-center gap-2 rounded-lg bg-accent px-4 py-2.5 font-display text-xs font-bold tracking-wide text-accent-fg transition hover:brightness-110"
+                      className="kunai-cta-btn inline-flex w-full items-center justify-center gap-2 rounded-lg bg-accent px-4 py-2.5 font-display text-xs font-bold tracking-wide text-accent-fg transition hover:brightness-110"
                     >
                       {tranches[nextPendingIndex]?.status === 'rejected' ? (
                         <>

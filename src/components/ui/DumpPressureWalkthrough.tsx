@@ -530,11 +530,11 @@ export function DumpPressureWalkthrough({
         <div className="flex items-center gap-2">
           <span
             aria-hidden="true"
-            className="hanko-stamp inline-flex h-5 w-5 items-center justify-center rounded-sm border border-accent bg-accent/12 font-display text-[10px] font-black text-accent"
+            className="hanko-stamp inline-flex h-5 w-5 items-center justify-center rounded-sm border border-accent bg-accent/12 font-display text-[10px] font-black text-accent-text"
           >
             術
           </span>
-          <Sparkles className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
+          <Sparkles className="h-3.5 w-3.5 text-accent-text" aria-hidden="true" />
           <span className="font-display text-xs font-black uppercase tracking-wide text-fg">
             Shinobi Technique Scroll · Proof
           </span>
@@ -549,7 +549,7 @@ export function DumpPressureWalkthrough({
               type="button"
               data-testid="dump-walkthrough-play"
               onClick={togglePlay}
-              className="inline-flex h-7 items-center gap-1 rounded-md border border-accent/45 bg-accent/10 px-2 text-[10px] font-semibold text-accent transition hover:bg-accent/20"
+              className="inline-flex h-7 items-center gap-1 rounded-md border border-accent/45 bg-accent/10 px-2 text-[10px] font-semibold text-accent-text transition hover:bg-accent/20"
             >
               {isPlaying ? (
                 <>
@@ -590,7 +590,7 @@ export function DumpPressureWalkthrough({
             <button
               type="button"
               onClick={onOpenFullSheet}
-              className="ml-1 hidden rounded-md border border-border bg-surface px-2 py-1 text-[10px] font-semibold text-fg-muted transition hover:border-accent/50 hover:text-accent sm:inline-flex"
+              className="ml-1 hidden rounded-md border border-border bg-surface px-2 py-1 text-[10px] font-semibold text-fg-muted transition hover:border-accent/50 hover:text-accent-text sm:inline-flex"
             >
               Full proof →
             </button>
@@ -624,13 +624,13 @@ export function DumpPressureWalkthrough({
               }`}
             >
               <div className="flex w-full items-center justify-between gap-1 text-[10px] font-bold">
-                <span className={active ? 'text-accent' : 'text-fg-subtle'}>
+                <span className={active ? 'text-accent-text' : 'text-fg-subtle'}>
                   {tab.num} · {tab.title}
                 </span>
                 <span
                   aria-hidden="true"
                   className={`font-display text-[10px] font-black ${
-                    active ? 'text-accent' : 'text-fg-subtle/70'
+                    active ? 'text-accent-text' : 'text-fg-subtle/70'
                   }`}
                 >
                   {tab.kanji}

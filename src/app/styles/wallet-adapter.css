@@ -142,7 +142,7 @@
 .wallet-adapter-button:not([disabled]):focus-visible,
 .wallet-adapter-modal-button-close:focus-visible,
 .wallet-adapter-modal-list-more:focus-visible {
-  outline: 2px solid var(--color-accent) !important;
+  outline: 2px solid var(--color-accent-text) !important;
   outline-offset: 2px !important;
 }
 

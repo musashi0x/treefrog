@@ -39,6 +39,15 @@ export const GUARD_TERM_DEFINITIONS: Record<GuardTermKey, string> = {
     'A buy route exists but selling back returns no viable route or exceeds 95% impact — a Genjutsu Trap that seals capital on entry.',
 };
 
+/** Verdict names without the kanji seal, for UI badges that already show the kanji in their own chip. */
+export const TRAP_VERDICT_NAMES: Record<TrapVerdict, string> = {
+  SAFE: 'Clear Path',
+  CAUTION: 'Tread Lightly',
+  HIGH_RISK: 'High Danger',
+  TRAP_UNSELLABLE: 'Genjutsu Trap',
+};
+
+/** Full verdict labels with the kanji seal, for API responses, share text and OG cards. */
 export const TRAP_VERDICT_LABELS: Record<TrapVerdict, string> = {
   SAFE: 'Clear Path · 忍',
   CAUTION: 'Tread Lightly · 警',

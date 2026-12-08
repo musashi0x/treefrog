@@ -36,9 +36,9 @@ function getGradeStyles(grade: PortfolioGrade): {
       };
     case 'B':
       return {
-        badge: 'hanko-stamp-slam border-accent bg-accent/15 text-accent',
-        ring: 'text-accent',
-        label: 'text-accent',
+        badge: 'hanko-stamp-slam border-accent bg-accent/15 text-accent-text',
+        ring: 'text-accent-text',
+        label: 'text-accent-text',
         kanji: '良',
       };
     case 'C':
@@ -119,7 +119,7 @@ export function PortfolioValueFlow({
             <div className="flex flex-wrap items-center gap-2">
               <span
                 aria-hidden="true"
-                className="hanko-stamp inline-flex h-4 w-4 items-center justify-center rounded-sm border border-accent/60 bg-accent/10 font-display text-[9px] font-black text-accent"
+                className="hanko-stamp inline-flex h-4 w-4 items-center justify-center rounded-sm border border-accent/60 bg-accent/10 font-display text-[9px] font-black text-accent-text"
               >
                 {gradeStyle.kanji}
               </span>
@@ -349,7 +349,7 @@ export function PortfolioValueFlow({
                     ) : item.severity === 'good' ? (
                       <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-gain" aria-hidden="true" />
                     ) : (
-                      <Sparkles className="h-3.5 w-3.5 shrink-0 text-accent" aria-hidden="true" />
+                      <Sparkles className="h-3.5 w-3.5 shrink-0 text-accent-text" aria-hidden="true" />
                     )}
                     <span className="truncate">{item.title}</span>
                   </div>
@@ -362,7 +362,7 @@ export function PortfolioValueFlow({
                   <button
                     type="button"
                     onClick={() => onFocusToken(item.tokenMint!, item.actionType!)}
-                    className="kunai-cta-btn inline-flex w-fit items-center gap-1 rounded border-2 border-accent/70 bg-surface px-2.5 py-1 text-[11px] font-bold text-accent transition hover:bg-accent/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+                    className="kunai-cta-btn inline-flex w-fit items-center gap-1 rounded border-2 border-accent/70 bg-surface px-2.5 py-1 text-[11px] font-bold text-accent-text transition hover:bg-accent/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
                   >
                     {item.actionType === 'smart-split' ? (
                       <Scissors className="h-3 w-3" aria-hidden="true" />

@@ -60,7 +60,7 @@ export interface ShurikenSpinnerProps {
  * Cel-shaded 4-blade Shinobi Shuriken spinner replacing generic circular spinners.
  */
 export function ShurikenSpinner({
-  className = 'h-4 w-4 text-accent',
+  className = 'h-4 w-4 text-accent-text',
   spin = true,
 }: ShurikenSpinnerProps) {
   const prefersReducedMotion = useReducedMotion();
@@ -251,7 +251,7 @@ export function GuardScanLoader({ mint, buyUsd }: GuardScanLoaderProps) {
                   </span>
                 ) : null}
                 {typeof buyUsd === 'number' && Number.isFinite(buyUsd) ? (
-                  <span className="num rounded border-2 border-accent/60 bg-accent/12 px-1.5 py-0.5 font-mono text-[11px] font-bold text-accent">
+                  <span className="num rounded border-2 border-accent/60 bg-accent/12 px-1.5 py-0.5 font-mono text-[11px] font-bold text-accent-text">
                     {formatUsd(buyUsd)}
                   </span>
                 ) : null}
@@ -259,7 +259,7 @@ export function GuardScanLoader({ mint, buyUsd }: GuardScanLoaderProps) {
 
               <div className="mt-1 flex items-center gap-1.5 text-xs text-fg-muted">
                 <ShurikenSpinner
-                  className="h-3.5 w-3.5 shrink-0 text-accent"
+                  className="h-3.5 w-3.5 shrink-0 text-accent-text"
                   spin={!skipAnimation}
                 />
                 <AnimatePresence mode="wait" initial={false}>
@@ -278,7 +278,7 @@ export function GuardScanLoader({ mint, buyUsd }: GuardScanLoaderProps) {
             </div>
           </div>
 
-          <span className="headband-plate inline-flex shrink-0 items-center gap-1.5 self-start rounded-md border-2 border-accent/55 bg-accent/12 px-2.5 py-1 font-mono text-[10px] font-black uppercase tracking-wider text-accent sm:self-center">
+          <span className="headband-plate inline-flex shrink-0 items-center gap-1.5 self-start rounded-md border-2 border-accent/55 bg-accent/12 px-2.5 py-1 font-mono text-[10px] font-black uppercase tracking-wider text-accent-text sm:self-center">
             <span
               aria-hidden="true"
               className={`h-1.5 w-1.5 rounded-full bg-accent ${
@@ -313,7 +313,7 @@ export function GuardScanLoader({ mint, buyUsd }: GuardScanLoaderProps) {
                     <span
                       className={`relative z-10 flex h-7 w-7 items-center justify-center rounded-md border-2 text-[11px] font-black transition-colors duration-200 ${
                         isCurrent
-                          ? 'border-accent bg-accent/20 text-accent shadow-[0_0_12px_rgb(var(--hud-accent-rgb)/0.45)]'
+                          ? 'border-accent bg-accent/20 text-accent-text shadow-[0_0_12px_rgb(var(--hud-accent-rgb)/0.45)]'
                           : isDone
                             ? 'border-gain bg-gain/18 text-gain'
                             : 'border-border bg-bg text-fg-subtle'
@@ -321,7 +321,7 @@ export function GuardScanLoader({ mint, buyUsd }: GuardScanLoaderProps) {
                     >
                       {isCurrent ? (
                         <ShurikenSpinner
-                          className="h-3.5 w-3.5 text-accent"
+                          className="h-3.5 w-3.5 text-accent-text"
                           spin={!skipAnimation}
                         />
                       ) : isDone ? (
@@ -361,7 +361,7 @@ export function GuardScanLoader({ mint, buyUsd }: GuardScanLoaderProps) {
                   <span className="shrink-0 sm:hidden">
                     {isCurrent ? (
                       <ShurikenSpinner
-                        className="h-3.5 w-3.5 text-accent"
+                        className="h-3.5 w-3.5 text-accent-text"
                         spin={!skipAnimation}
                       />
                     ) : isDone ? (
@@ -378,7 +378,7 @@ export function GuardScanLoader({ mint, buyUsd }: GuardScanLoaderProps) {
                       id={stage.id}
                       className={`h-3.5 w-3.5 ${
                         isCurrent
-                          ? 'text-accent'
+                          ? 'text-accent-text'
                           : isDone
                             ? 'text-gain'
                             : 'text-fg-subtle'

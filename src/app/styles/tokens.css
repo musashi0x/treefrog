@@ -12,9 +12,9 @@
   --color-fg: #faf4e8;
   --color-fg-muted: #bfb4a8;
   --color-fg-subtle: #84786e;
-  --color-accent: #ff5a1f;
-  --color-accent-fg: #fff9f5;
-  --color-accent-text: #ff5a1f;
+  --color-accent: #ff7a1a;
+  --color-accent-fg: #1a0d06;
+  --color-accent-text: #ff7a1a;
   --color-chakra: #38bdf8;
   --color-gain: #22d3a6;
   --color-warn: #f59e0b;
@@ -37,14 +37,14 @@
   --color-fg: #faf4e8;
   --color-fg-muted: #bfb4a8;
   --color-fg-subtle: #84786e;
-  --color-accent: #ff5a1f;
-  --color-accent-fg: #fff9f5;
-  --color-accent-text: #ff5a1f;
+  --color-accent: #ff7a1a;
+  --color-accent-fg: #1a0d06;
+  --color-accent-text: #ff7a1a;
   --color-chakra: #38bdf8;
   --color-gain: #22d3a6;
   --color-warn: #f59e0b;
   --color-loss: #f43f5e;
-  --hud-accent-rgb: 255 90 31;
+  --hud-accent-rgb: 255 122 26;
   --hud-chakra-rgb: 56 189 248;
   --hud-gain-rgb: 34 211 166;
   --hud-warn-rgb: 245 158 11;
@@ -52,8 +52,8 @@
   --hud-gold-rgb: 245 158 11;
   --ink-border: #3f3149;
   --manga-shadow: #020104;
-  --manga-halftone-dot: rgb(255 90 31 / 0.085);
-  --manga-speedline-color: rgb(255 90 31 / 0.1);
+  --manga-halftone-dot: rgb(255 122 26 / 0.085);
+  --manga-speedline-color: rgb(255 122 26 / 0.1);
   --hud-specular: rgb(250 244 232 / 0.09);
   --hud-shadow: rgb(2 1 4 / 0.92);
   --hud-grid: rgb(53 42 59 / 0.38);
@@ -68,7 +68,8 @@
   --verdict-rgb: var(--hud-accent-rgb);
 }
 
-/* Theme 2: Crimson Eclipse — Midnight ink + Akatsuki crimson + imperial gold + chakra-violet */
+/* Theme 2: Crimson Eclipse — Midnight ink + crimson atmosphere + eclipse-violet accent + chakra-cyan.
+   The accent is violet so calls to action never read as the crimson/rose danger color. */
 [data-theme='sage'] {
   color-scheme: dark;
   --color-bg: #0c070b;
@@ -78,15 +79,15 @@
   --color-fg: #fdf2f4;
   --color-fg-muted: #c7adb8;
   --color-fg-subtle: #8c707e;
-  --color-accent: #ef233c;
-  --color-accent-fg: #fff5f6;
-  --color-accent-text: #ff4d61;
-  --color-chakra: #c084fc;
+  --color-accent: #c084fc;
+  --color-accent-fg: #1b0a1f;
+  --color-accent-text: #c084fc;
+  --color-chakra: #38bdf8;
   --color-gain: #34d399;
   --color-warn: #f59e0b;
   --color-loss: #fb7185;
-  --hud-accent-rgb: 239 35 60;
-  --hud-chakra-rgb: 192 132 252;
+  --hud-accent-rgb: 192 132 252;
+  --hud-chakra-rgb: 56 189 248;
   --hud-gain-rgb: 52 211 153;
   --hud-warn-rgb: 245 158 11;
   --hud-loss-rgb: 251 113 133;
@@ -109,7 +110,8 @@
   --verdict-rgb: var(--hud-accent-rgb);
 }
 
-/* Theme 3: Konoha Scroll — Warm anime parchment + heavy sumi-ink borders + vermilion + halftone */
+/* Theme 3: Konoha Scroll — Warm anime parchment + heavy sumi-ink borders + Naruto orange + halftone.
+   Bright orange is too light for text on parchment, so accent-colored text uses --color-accent-text. */
 [data-theme='scroll'] {
   color-scheme: light;
   --color-bg: #f6ebd4;
@@ -119,23 +121,23 @@
   --color-fg: #18120e;
   --color-fg-muted: #4c3e32;
   --color-fg-subtle: #786655;
-  --color-accent: #dc3c14;
-  --color-accent-fg: #fffaf5;
-  --color-accent-text: #a8300f;
+  --color-accent: #f97316;
+  --color-accent-fg: #18120e;
+  --color-accent-text: #9c3d0a;
   --color-chakra: #0284c7;
   --color-gain: #0d7a5f;
-  --color-warn: #b45309;
+  --color-warn: #a16207;
   --color-loss: #be123c;
-  --hud-accent-rgb: 220 60 20;
+  --hud-accent-rgb: 249 115 22;
   --hud-chakra-rgb: 2 132 199;
   --hud-gain-rgb: 13 122 95;
-  --hud-warn-rgb: 180 83 9;
+  --hud-warn-rgb: 161 98 7;
   --hud-loss-rgb: 190 18 60;
-  --hud-gold-rgb: 180 83 9;
+  --hud-gold-rgb: 161 98 7;
   --ink-border: #18120e;
   --manga-shadow: #18120e;
   --manga-halftone-dot: rgb(24 18 14 / 0.065);
-  --manga-speedline-color: rgb(220 60 20 / 0.09);
+  --manga-speedline-color: rgb(249 115 22 / 0.12);
   --hud-specular: rgb(255 252 246 / 0.9);
   --hud-shadow: rgb(24 18 14 / 0.22);
   --hud-grid: rgb(24 18 14 / 0.14);

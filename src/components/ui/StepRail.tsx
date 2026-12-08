@@ -8,7 +8,7 @@ import type { WalkthroughSource, WalkthroughStep } from '@/lib/calc-walkthrough'
 
 const SOURCE_STYLES: Record<WalkthroughSource, string> = {
   input: 'border-border bg-bg text-fg-muted',
-  jupiter: 'border-accent/70 bg-accent/12 text-accent',
+  jupiter: 'border-accent/70 bg-accent/12 text-accent-text',
   coingecko: 'border-warn/70 bg-warn/12 text-warn',
   calculated: 'border-fg-subtle/60 bg-surface-2 text-fg',
 };
@@ -217,7 +217,7 @@ export function StepRail({
                       ? 'border-loss bg-loss/18 text-loss'
                       : isFocus
                         ? 'border-accent bg-accent text-accent-fg'
-                        : 'border-accent/70 bg-accent/12 text-accent'
+                        : 'border-accent/70 bg-accent/12 text-accent-text'
                 }`}
               >
                 {failed ? <AlertTriangle className="h-3.5 w-3.5" /> : idx + 1}
@@ -317,7 +317,7 @@ export function StepRail({
                             row.matched
                               ? failed
                                 ? 'bg-loss/18 font-bold text-loss'
-                                : 'bg-accent/14 font-bold text-accent'
+                                : 'bg-accent/14 font-bold text-accent-text'
                               : 'text-fg-muted'
                           }
                         >
@@ -357,7 +357,7 @@ export function StepRail({
                       className="inline-flex items-center gap-1 rounded border-2 border-border bg-surface px-1.5 py-0.5 font-mono font-semibold"
                     >
                       <span>{hop.inputSymbol ?? hop.inputMint.slice(0, 4)}</span>
-                      <ArrowRight className="h-2.5 w-2.5 text-accent" aria-hidden="true" />
+                      <ArrowRight className="h-2.5 w-2.5 text-accent-text" aria-hidden="true" />
                       <span>{hop.outputSymbol ?? hop.outputMint.slice(0, 4)}</span>
                       <span className="text-fg-subtle">
                         · {hop.dexLabel}
@@ -371,7 +371,7 @@ export function StepRail({
               {isFocus ? (
                 <p
                   data-testid="step-clicked-tag"
-                  className="mt-2 inline-flex items-center gap-1 text-[11px] font-bold text-accent"
+                  className="mt-2 inline-flex items-center gap-1 text-[11px] font-bold text-accent-text"
                 >
                   <CornerDownRight className="h-3 w-3" aria-hidden="true" />
                   {WALKTHROUGH_COPY.CLICKED_TAG}

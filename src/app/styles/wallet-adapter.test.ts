@@ -1,26 +1,18 @@
 import { describe, expect, it } from 'bun:test';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { Window } from 'happy-dom';
 import { THEMES } from '@/lib/theme';
+import { contrast, renderStyles } from '../../../test/color';
 
 /*
  * Runs the real wallet-adapter stylesheet chain (library defaults, theme tokens,
  * our overrides) through happy-dom and checks that every wallet UI state stays
- * readable in every theme. happy-dom cannot hover or focus, so `:hover` and
- * `:focus-visible` are mapped to `.__hover` / `.__focus` classes that the
- * fixtures add to the element under test.
+ * readable in every theme. `renderStyles` maps `:hover` / `:focus-visible` to the
+ * `.__hover` / `.__focus` classes that the fixtures add to the element under test.
  */
-const repoRoot = join(import.meta.dir, '..', '..', '..');
-const STYLESHEET = [
+const STYLESHEETS = [
   'node_modules/@solana/wallet-adapter-react-ui/styles.css',
   'src/app/styles/tokens.css',
   'src/app/styles/wallet-adapter.css',
-]
-  .map((file) => readFileSync(join(repoRoot, file), 'utf8'))
-  .join('\n')
-  .replaceAll(':hover', '.__hover')
-  .replaceAll(':focus-visible', '.__focus');
+];
 
 // WCAG 2.x AA: 4.5:1 for normal text, 3:1 for icons and other graphics.
 const TEXT_MIN = 4.5;
@@ -61,41 +53,8 @@ const CASES: Array<{ state: string; fg: Paint; bg: Paint; min: number }> = [
   { state: 'dropdown item :hover', fg: { id: 'dropdown-item-hover', prop: 'color' }, bg: { id: 'dropdown-item-hover', prop: 'backgroundColor' }, min: TEXT_MIN },
 ];
 
-const NAMED_COLORS: Record<string, string> = { white: '#ffffff', black: '#000000' };
-
-function parseColor(raw: string): [number, number, number] {
-  const value = NAMED_COLORS[raw.toLowerCase()] ?? raw;
-  const hex = value.match(/^#([0-9a-f]{6}|[0-9a-f]{3})(?![0-9a-f])/i)?.[1];
-  if (hex) {
-    const full = hex.length === 3 ? [...hex].map((c) => c + c).join('') : hex;
-    return [0, 2, 4].map((i) => parseInt(full.slice(i, i + 2), 16)) as [number, number, number];
-  }
-  const rgb = value.match(/rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)/i);
-  if (rgb) return [Number(rgb[1]), Number(rgb[2]), Number(rgb[3])];
-  throw new Error(`Unresolved color: "${value}"`);
-}
-
-function luminance([r, g, b]: [number, number, number]): number {
-  const [lr, lg, lb] = [r, g, b].map((channel) => {
-    const c = channel / 255;
-    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-  });
-  return 0.2126 * lr + 0.7152 * lg + 0.0722 * lb;
-}
-
-function contrast(a: string, b: string): number {
-  const [hi, lo] = [luminance(parseColor(a)), luminance(parseColor(b))].sort((x, y) => y - x);
-  return (hi + 0.05) / (lo + 0.05);
-}
-
 function renderTheme(theme: string) {
-  const window = new Window();
-  const { document } = window;
-  const style = document.createElement('style');
-  style.textContent = STYLESHEET;
-  document.head.appendChild(style);
-  document.documentElement.dataset.theme = theme;
-  document.body.innerHTML = FIXTURE;
+  const { window, document } = renderStyles(STYLESHEETS, theme, FIXTURE);
 
   return ({ id, prop }: Paint): string => {
     const element = document.getElementById(id);

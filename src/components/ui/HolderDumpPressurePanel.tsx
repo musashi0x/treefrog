@@ -235,7 +235,7 @@ export function HolderDumpPressurePanel({
                 type="button"
                 data-testid="dump-pressure-walkthrough"
                 onClick={() => onOpenWalkthrough(cohortId)}
-                className="kunai-cta-btn rounded-md border-2 border-accent bg-accent/15 px-2.5 py-1 text-[11px] font-bold text-accent transition hover:bg-accent/25"
+                className="kunai-cta-btn rounded-md border-2 border-accent bg-accent/15 px-2.5 py-1 text-[11px] font-bold text-accent-text transition hover:bg-accent/25"
               >
                 Unseal Jutsu Math
               </button>

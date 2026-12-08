@@ -291,3 +291,12 @@
 .headband-plate::after {
   right: 0.5rem;
 }
+
+/* Rivets only on bars wide enough to carry them: on inline chips they overlap the label,
+   and on the full-bleed page header they sit on the screen edge. */
+span.headband-plate::before,
+span.headband-plate::after,
+header.headband-plate::before,
+header.headband-plate::after {
+  content: none;
+}

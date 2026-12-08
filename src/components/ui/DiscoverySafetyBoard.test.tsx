@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it } from 'bun:test';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { DiscoverySafetyBoard } from './DiscoverySafetyBoard';
-import { TRAP_VERDICT_LABELS } from '@/lib/copy';
 import type {
   DiscoveredSolanaPool,
   QuickVerdictResult,
@@ -93,7 +92,7 @@ describe('DiscoverySafetyBoard', () => {
     expect(within(safe).getByTestId('safety-row-SAFE1')).toBeTruthy();
     expect(screen.getByTestId('safety-badge-SAFE1').textContent).toContain('C-Rank');
     expect(screen.getByTestId('safety-badge-SAFE1').textContent).toContain(
-      TRAP_VERDICT_LABELS.SAFE,
+      'Clear Path',
     );
 
     const avoid = screen.getByTestId('safety-group-avoid');
@@ -104,11 +103,11 @@ describe('DiscoverySafetyBoard', () => {
     ]);
     expect(screen.getByTestId('safety-badge-TRAP1').textContent).toContain('S-Rank');
     expect(screen.getByTestId('safety-badge-TRAP1').textContent).toContain(
-      TRAP_VERDICT_LABELS.TRAP_UNSELLABLE,
+      'Genjutsu Trap',
     );
     expect(screen.getByTestId('safety-badge-RISK1').textContent).toContain('A-Rank');
     expect(screen.getByTestId('safety-badge-RISK1').textContent).toContain(
-      TRAP_VERDICT_LABELS.HIGH_RISK,
+      'High Danger',
     );
 
     expect(

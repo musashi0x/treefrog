@@ -101,9 +101,9 @@ const VARIANT_STYLES: Record<
   },
   info: {
     border: 'border-accent',
-    stampClass: 'border-accent bg-accent/18 text-accent',
+    stampClass: 'border-accent bg-accent/18 text-accent-text',
     iconBg: 'bg-accent/15 border-accent/60',
-    iconColor: 'text-accent',
+    iconColor: 'text-accent-text',
     kanji: '報',
     Icon: Info,
   },
@@ -202,7 +202,7 @@ export function Toaster({ children }: { children?: ReactNode }) {
                         <button
                           type="button"
                           onClick={item.action.onClick}
-                          className="inline-flex items-center rounded-md border-2 border-accent/60 bg-surface-2 px-2.5 py-1 text-xs font-bold text-accent shadow-[2px_2px_0_0_var(--hud-shadow)] transition hover:bg-accent/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+                          className="inline-flex items-center rounded-md border-2 border-accent/60 bg-surface-2 px-2.5 py-1 text-xs font-bold text-accent-text shadow-[2px_2px_0_0_var(--hud-shadow)] transition hover:bg-accent/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
                         >
                           {item.action.label}
                         </button>
@@ -213,7 +213,7 @@ export function Toaster({ children }: { children?: ReactNode }) {
                         href={item.link.href}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 text-xs font-bold text-accent hover:underline"
+                        className="inline-flex items-center gap-1 text-xs font-bold text-accent-text hover:underline"
                       >
                         {item.link.label}
                         <ExternalLink className="h-3 w-3" aria-hidden="true" />

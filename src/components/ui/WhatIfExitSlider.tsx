@@ -8,7 +8,7 @@ import {
   SlidersHorizontal,
   Split,
 } from 'lucide-react';
-import { TRAP_VERDICT_LABELS } from '@/lib/copy';
+import { TRAP_VERDICT_NAMES } from '@/lib/copy';
 import { computeLpDrainStressScenario } from '@/lib/exit-math';
 import {
   formatCompactUsd,
@@ -73,7 +73,7 @@ export function WhatIfExitSlider({
       ? 'border-loss/60 bg-loss/15 text-loss shadow-xs shadow-loss/15'
       : severity === 'warn'
         ? 'border-warn/60 bg-warn/15 text-warn shadow-xs shadow-warn/15'
-        : 'border-accent bg-accent/15 text-accent shadow-xs shadow-accent/15';
+        : 'border-accent bg-accent/15 text-accent-text shadow-xs shadow-accent/15';
   const fillPct = Math.min(100, Math.max(0, ((sellPct - 10) / 90) * 100));
 
   return (
@@ -85,11 +85,11 @@ export function WhatIfExitSlider({
         <div className="flex items-center gap-2 font-display font-black uppercase tracking-wide text-fg">
           <span
             aria-hidden="true"
-            className="hanko-stamp inline-flex h-5 w-5 items-center justify-center rounded-sm border border-accent bg-accent/12 text-[10px] font-black text-accent"
+            className="hanko-stamp inline-flex h-5 w-5 items-center justify-center rounded-sm border border-accent bg-accent/12 text-[10px] font-black text-accent-text"
           >
             術
           </span>
-          <SlidersHorizontal className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
+          <SlidersHorizontal className="h-3.5 w-3.5 text-accent-text" aria-hidden="true" />
           <span>Shadow Split &ldquo;What-If&rdquo; Exit Simulator</span>
         </div>
         <span
@@ -229,7 +229,7 @@ export function WhatIfExitSlider({
           </span>
           <strong
             className={`num mt-0.5 block ${
-              sim.savedVsDumpUsd > 0 ? 'text-accent' : 'text-fg-muted'
+              sim.savedVsDumpUsd > 0 ? 'text-accent-text' : 'text-fg-muted'
             }`}
             data-testid="what-if-savings"
           >
@@ -252,7 +252,7 @@ export function WhatIfExitSlider({
             onClick={onOpenSmartSplit}
             aria-label="Compare 1x / 4x / 10x in Smart Split"
             title="Compare 1x / 4x / 10x in Smart Split"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-accent/50 bg-accent/15 text-accent transition hover:bg-accent/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-accent/50 bg-accent/15 text-accent-text transition hover:bg-accent/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
           >
             <Split className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -384,7 +384,7 @@ export function LpDrainStressTester({
             {scenario.becomesTrapped ? (
               <ShieldAlert className="h-3 w-3" aria-hidden="true" />
             ) : null}
-            {drainPct}% LP Drained · {TRAP_VERDICT_LABELS[scenario.verdict]}
+            {drainPct}% LP Drained · {TRAP_VERDICT_NAMES[scenario.verdict]}
           </span>
         </div>
 

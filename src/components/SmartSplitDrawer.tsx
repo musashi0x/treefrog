@@ -30,7 +30,7 @@ import {
   SheetTitle,
 } from '@/components/ui/Sheet';
 import { useToast } from '@/components/ui/Toaster';
-import { GUARD_TERMS, TRAP_VERDICT_LABELS } from '@/lib/copy';
+import { GUARD_TERMS, TRAP_VERDICT_NAMES } from '@/lib/copy';
 import { formatUsd } from '@/lib/trace-utils';
 import {
   SOL_MINT,
@@ -452,7 +452,7 @@ export function SmartSplitDrawer({
                       : 'border-gain/65 bg-gain/14 text-gain'
                 }`}
               >
-                {TRAP_VERDICT_LABELS[report.verdict]}
+                {TRAP_VERDICT_NAMES[report.verdict]}
               </span>
             </div>
           </div>
@@ -471,7 +471,7 @@ export function SmartSplitDrawer({
                 />
                 <div className="space-y-1">
                   <h3 className="font-display text-sm font-bold text-loss">
-                    Jutsu Sealed — {GUARD_TERMS.UNSELLABLE_TRAP} · 封
+                    Jutsu Sealed — {GUARD_TERMS.UNSELLABLE_TRAP}
                   </h3>
                   <p className="leading-relaxed text-fg-muted">
                     {report.verdictReasons[0] ??
@@ -506,7 +506,7 @@ export function SmartSplitDrawer({
                     onClick={() => handleModeSwitch('safe-buy')}
                     className={`inline-flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-2.5 py-1.5 text-[11px] font-bold transition sm:flex-initial sm:px-3 sm:text-xs ${
                       activeMode === 'safe-buy'
-                        ? 'bg-accent/18 text-accent'
+                        ? 'bg-accent/18 text-accent-text'
                         : 'text-fg-muted hover:text-fg'
                     }`}
                   >
@@ -554,7 +554,7 @@ export function SmartSplitDrawer({
                         onClick={() => setInputAsset(asset)}
                         className={`rounded-md px-2.5 py-1 font-mono text-[11px] font-bold transition ${
                           inputAsset === asset
-                            ? 'bg-surface-2 text-accent'
+                            ? 'bg-surface-2 text-accent-text'
                             : 'text-fg-muted hover:text-fg'
                         }`}
                       >
@@ -572,7 +572,7 @@ export function SmartSplitDrawer({
                     <span className="font-display font-bold text-fg">
                       Select Safe Strike Size
                     </span>
-                    <span className="num min-w-0 break-words font-mono font-bold text-accent">
+                    <span className="num min-w-0 break-words font-mono font-bold text-accent-text">
                       {formatInputAssetAmount(
                         safeBuyUsd,
                         inputAsset,
@@ -596,7 +596,7 @@ export function SmartSplitDrawer({
                           }}
                           className={`num rounded-md border-2 px-2.5 py-1 font-mono text-[11px] font-bold transition ${
                             active
-                              ? 'border-accent bg-accent/18 text-accent'
+                              ? 'border-accent bg-accent/18 text-accent-text'
                               : 'border-border bg-surface text-fg-muted hover:border-fg-subtle hover:text-fg'
                           }`}
                         >
@@ -726,7 +726,7 @@ export function SmartSplitDrawer({
                       onClick={() => setSlippageBps(bps)}
                       className={`num rounded border px-2 py-0.5 font-mono text-[11px] font-bold transition ${
                         slippageBps === bps
-                          ? 'border-accent bg-accent/18 text-accent'
+                          ? 'border-accent bg-accent/18 text-accent-text'
                           : 'border-transparent text-fg-muted hover:text-fg'
                       }`}
                     >
@@ -739,7 +739,7 @@ export function SmartSplitDrawer({
               {/* Execution Area */}
               {!connected || !publicKey ? (
                 <div className="shinobi-scroll-card flex flex-col items-center gap-2.5 rounded-xl border-2 border-border bg-bg p-4 text-center sm:gap-3 sm:p-5">
-                  <Wallet className="h-6 w-6 text-accent" aria-hidden="true" />
+                  <Wallet className="h-6 w-6 text-accent-text" aria-hidden="true" />
                   <div className="space-y-1">
                     <p className="font-display text-sm font-bold text-fg">
                       Connect your Solana wallet to sign

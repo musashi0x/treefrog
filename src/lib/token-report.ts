@@ -10,7 +10,6 @@ import { getDemoTokenGuardReport } from '@/lib/demo-wallets';
 import { getEnv } from '@/lib/env';
 import {
   assessPriceCollapse,
-  buildCurveSampleSizes,
   buildSmartSplitEntryPlan,
   classifyTrapVerdict,
   computeCombinedBagImpact,
@@ -21,11 +20,10 @@ import {
   roundTo,
   toPoolDrainSummary,
 } from '@/lib/exit-math';
+import { anchorCurvePoints, buildCurveSampleSizes } from '@/lib/guard-curve';
 import { fetchWalletFungibleTokens } from '@/lib/helius';
-import {
-  quoteRoundTripsBatch,
-  quoteTokenExitToUsd,
-} from '@/lib/jupiter';
+import { quoteRoundTripsWithRetry } from '@/lib/guard-quotes';
+import { quoteTokenExitToUsd } from '@/lib/jupiter';
 import { getRedisCache } from '@/lib/redis';
 import {
   SOL_MINT,
@@ -51,6 +49,18 @@ export class TokenReportError extends Error {
     this.statusCode = statusCode;
     this.code = code;
   }
+}
+
+/**
+ * A quote lost to a rate limit, timeout or 5xx says nothing about the token.
+ * Fail the report (retryable, never cached) instead of reporting it as a trap.
+ */
+function quoteUnavailableError(): TokenReportError {
+  return new TokenReportError(
+    'Jupiter quotes are temporarily unavailable. Try again in a few seconds.',
+    503,
+    'QUOTE_UNAVAILABLE',
+  );
 }
 
 function guardReportCacheKey(
@@ -145,13 +155,16 @@ async function computeLiveTokenGuardReport(params: {
       : Promise.resolve(null),
     mint === USDC_MINT
       ? Promise.resolve([])
-      : quoteRoundTripsBatch(
+      : quoteRoundTripsWithRetry(
           sampleSizes.map((size) => ({
             mint,
             buyUsd: size,
             solPriceUsd,
           })),
-        ),
+        ).then((batch) => {
+          if (batch.unavailable) throw quoteUnavailableError();
+          return batch.quotes;
+        }),
   ]);
 
   let primaryPool: PoolDrainSummary | undefined;
@@ -244,7 +257,7 @@ async function computeLiveTokenGuardReport(params: {
     ...(sellOutRaw ? { sellOutRaw } : {}),
   };
 
-  const maxSafeBuy = computeMaxSafeBuyThresholds(curve);
+  const maxSafeBuy = computeMaxSafeBuyThresholds(anchorCurvePoints(curve));
 
   // Optional connected-wallet combined-bag impact via Helius
   let combinedBag: CombinedBagImpact | undefined;
@@ -275,6 +288,9 @@ async function computeLiveTokenGuardReport(params: {
                 preferredOutputMint:
                   quote.quoteAsset === 'SOL' ? SOL_MINT : USDC_MINT,
               });
+        if ('degradedError' in combinedSell && combinedSell.degradedError) {
+          throw quoteUnavailableError();
+        }
 
         combinedBag = computeCombinedBagImpact({
           walletAddress: normalizedWallet,

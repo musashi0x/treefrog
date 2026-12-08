@@ -2,7 +2,6 @@ import { describe, expect, it } from 'bun:test';
 import {
   aggregatePortfolioExitValue,
   assessPriceCollapse,
-  buildCurveSampleSizes,
   buildSmartSplitEntryPlan,
   buildSmartSplitResponse,
   classifyTrapVerdict,
@@ -31,6 +30,7 @@ import {
   usdToRawBalance,
   valuateTokenExit,
 } from './exit-math';
+import { buildCurveSampleSizes } from './guard-curve';
 import {
   GUARD_DEMO_SCENARIOS,
   getDemoTokenGuardReport,
@@ -824,14 +824,6 @@ describe('Treefrog Guard — round-trip, Max Safe Buy, LP Drain Stress Test, and
     expect(extremeExit.roundTripLossPct).toBe(100);
   });
 
-  it('builds 5-point sorted curve sample sizes including custom buyUsd', () => {
-    expect(buildCurveSampleSizes(1000)).toEqual([250, 1000, 2500, 10000, 25000]);
-    const custom = buildCurveSampleSizes(5000);
-    expect(custom).toHaveLength(5);
-    expect(custom).toContain(5000);
-    expect([...custom].sort((a, b) => a - b)).toEqual(custom);
-  });
-
   it('interpolates Max Safe Buy (2%, 5%, 10%) via piecewise-linear interpolation and clamps edges', () => {
     const mkPoint = (buyUsd: number, roundTripLossPct: number, trapped = false) =>
       computeRoundTripQuotePoint({
@@ -1058,7 +1050,9 @@ describe('Treefrog Guard — round-trip, Max Safe Buy, LP Drain Stress Test, and
       );
       expect(report).not.toBeNull();
       expect(report?.verdict).toBe(scenario.expectedVerdict);
-      expect(report?.curve).toHaveLength(5);
+      expect(report?.curve.map((pt) => pt.buyUsd)).toEqual(
+        buildCurveSampleSizes(scenario.defaultBuyUsd),
+      );
       expect(report?.lpDrainStress.available).toBe(true);
       expect(report?.lpDrainStress.presets).toHaveLength(3);
     }

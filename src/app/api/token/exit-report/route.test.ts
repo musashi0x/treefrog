@@ -96,7 +96,7 @@ describe('POST /api/token/exit-report (Treefrog Guard Report)', () => {
     expect(frog.dataSource).toBe('demo_fallback');
     expect(frog.buyUsd).toBe(5000);
     expect(frog.token.symbol).toBe('FROGWIF');
-    expect(frog.curve).toHaveLength(5);
+    expect(frog.curve).toHaveLength(6); // 5 anchors + the requested $5,000
     expect(frog.verdict).toBe('HIGH_RISK');
     expect(frog.exceedsSafeBuy5Pct).toBe(true);
     expect(frog.maxSafeBuy.at10Pct.maxBuyUsd).toBeGreaterThanOrEqual(0);
@@ -278,8 +278,8 @@ describe('POST /api/token/exit-report (Treefrog Guard Report)', () => {
     expect(data.dataSource).toBe('live');
     expect(data.cacheHit).toBe(false);
     expect(data.token.symbol).toBe('BONK');
-    expect(data.curve).toHaveLength(5);
-    expect(jupiterCalls).toBe(10); // 5 curve points * 2 legs
+    expect(data.curve).toHaveLength(6); // 5 anchors + the requested $5,000
+    expect(jupiterCalls).toBe(12); // 6 curve points * 2 legs
     expect(data.quote.buyUsd).toBe(5000);
     expect(data.quote.roundTripLossPct).toBeGreaterThan(0);
     expect(data.quote.roundTripProceedsUsd).toBeLessThan(5000);
@@ -306,7 +306,7 @@ describe('POST /api/token/exit-report (Treefrog Guard Report)', () => {
     expect(resCached.status).toBe(200);
     const cachedData = (await resCached.json()) as TokenGuardReportResponse;
     expect(cachedData.cacheHit).toBe(true);
-    expect(jupiterCalls).toBe(10);
+    expect(jupiterCalls).toBe(12);
   });
 
   it('computes combined-bag impact via Helius when connected wallet already holds the target mint', async () => {

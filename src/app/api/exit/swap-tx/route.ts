@@ -220,10 +220,18 @@ export async function POST(request: NextRequest) {
         preferredOutputMint: inputMint,
       });
 
-      if (
-        !sellBack.degradedError &&
-        (!sellBack.routeFound || sellBack.trapped || sellBack.outUsd <= 0)
-      ) {
+      // A rate limit, timeout or 5xx on the sell-back quote proves nothing about the
+      // token. Never hand out a buy whose exit could not be verified.
+      if (sellBack.degradedError) {
+        return errorResponse(
+          503,
+          'Could not verify a sell route for this token right now. No transaction was built; try again in a few seconds.',
+          'SELL_CHECK_UNAVAILABLE',
+          { targetMint: effectiveOutputMint, reason: sellBack.degradedError },
+        );
+      }
+
+      if (!sellBack.routeFound || sellBack.trapped || sellBack.outUsd <= 0) {
         return errorResponse(
           422,
           'Blocked: target token is TRAP_UNSELLABLE — chained sell-back quote failed or exceeded 95% impact.',

@@ -167,22 +167,23 @@ describe('buildMaxSafeBuySteps', () => {
         sellProceedsUsd: buyUsd * (1 - lossPct / 100),
         quoteAsset: 'USDC',
       });
-    const curve = [mk(100, 1), mk(1000, 3), mk(5000, 7), mk(10000, 12)];
+    // $5,000 is the user's own size, not an anchor: it is listed but never used to derive a threshold.
+    const curve = [mk(250, 1), mk(1000, 3), mk(2500, 7), mk(5000, 4), mk(10000, 12)];
     const report: TokenGuardReportResponse = {
       ...base,
       curve,
       maxSafeBuy: {
         ...base.maxSafeBuy,
-        at5Pct: { tolerancePct: 5, maxBuyUsd: 3000, exceedsSampledMax: false },
+        at5Pct: { tolerancePct: 5, maxBuyUsd: 1750, exceedsSampledMax: false },
       },
     };
     const { samples, steps } = buildMaxSafeBuySteps(report);
-    expect(samples).toHaveLength(4);
+    expect(samples).toHaveLength(5);
     const five = steps.find((s) => s.id === 'msb-5');
     expect(five?.formula).toBe(
-      '$1,000 + (5 − 3.0) ÷ (7.0 − 3.0) × ($5,000 − $1,000) = $3,000',
+      '$1,000 + (5 − 3.0) ÷ (7.0 − 3.0) × ($2,500 − $1,000) = $1,750',
     );
-    expect(five?.result).toBe('$3,000');
+    expect(five?.result).toBe('$1,750');
   });
 
   it('explains a threshold above the sampled range with "≥"', () => {

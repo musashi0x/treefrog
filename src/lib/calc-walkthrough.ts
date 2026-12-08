@@ -11,6 +11,7 @@ import {
   type MaxSafeBuyTrace,
   type RiskFactorId,
 } from '@/lib/exit-math';
+import { anchorCurvePoints } from '@/lib/guard-curve';
 import { formatSpotPrice, formatTokenAmount, formatUsd } from '@/lib/trace-utils';
 import {
   DRAIN_RULES,
@@ -391,8 +392,9 @@ export function buildMaxSafeBuySteps(
     },
   ];
 
+  const anchorCurve = anchorCurvePoints(report.curve);
   for (const { tol, key, label, field } of TOLERANCES) {
-    const trace = interpolateMaxSafeBuyUsdWithTrace(report.curve, tol);
+    const trace = interpolateMaxSafeBuyUsdWithTrace(anchorCurve, tol);
     const { sentence, formula } = toleranceSentence(trace, `${tol}%`);
     const threshold = report.maxSafeBuy[field];
     steps.push({

@@ -1,6 +1,5 @@
 import { TERMS, TRAP_VERDICT_LABELS } from './copy';
 import {
-  GUARD_CURVE_ANCHOR_USD,
   SOL_MINT,
   TRAPPED_PRICE_IMPACT_THRESHOLD,
   USDC_MINT,
@@ -1444,36 +1443,6 @@ export function computeRoundTripQuotePoint(
     ...(input.buyHops ? { buyHops: input.buyHops } : {}),
     ...(input.sellHops ? { sellHops: input.sellHops } : {}),
   };
-}
-
-/**
- * Returns up to 5 sorted, unique positive USD sample sizes for the round-trip curve,
- * always including the user's requested `buyUsd` while staying within the 5-point Jupiter budget.
- */
-export function buildCurveSampleSizes(buyUsd: number): number[] {
-  const anchors: number[] = [...GUARD_CURVE_ANCHOR_USD];
-  const safeBuy =
-    Number.isFinite(buyUsd) && buyUsd > 0 ? roundTo(buyUsd, 2) : 0;
-
-  if (safeBuy <= 0) {
-    return anchors;
-  }
-  if (anchors.some((a) => Math.abs(a - safeBuy) < 0.01)) {
-    return anchors;
-  }
-
-  // Replace the closest non-extreme anchor (or closest overall) so we keep 5 points total
-  let replaceIdx = 0;
-  let bestDist = Number.POSITIVE_INFINITY;
-  for (let i = 0; i < anchors.length; i += 1) {
-    const dist = Math.abs(anchors[i] - safeBuy);
-    if (dist < bestDist) {
-      bestDist = dist;
-      replaceIdx = i;
-    }
-  }
-  anchors[replaceIdx] = safeBuy;
-  return anchors.sort((a, b) => a - b);
 }
 
 /**

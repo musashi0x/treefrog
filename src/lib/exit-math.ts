@@ -1647,7 +1647,11 @@ export function computeCombinedBagImpact(params: {
   };
 }
 
-function interpolateCurveLossPct(
+/**
+ * Estimated entry impact and round-trip loss for a buy of `buyUsd`, read off the
+ * sampled curve: linear between samples, flat above the largest one.
+ */
+export function estimateCurveLoss(
   curve: readonly RoundTripQuotePoint[],
   buyUsd: number,
 ): { entryImpactPct: number; roundTripLossPct: number; routeAvailable: boolean } {
@@ -1664,10 +1668,28 @@ function interpolateCurveLossPct(
     if (first.trapped) {
       return { entryImpactPct: first.entryImpactPct, roundTripLossPct: 100, routeAvailable: false };
     }
+    // Below the smallest sample. Scaling the loss with size alone lets it fade to
+    // zero and ignores swap fees; the line through the first two samples keeps that
+    // floor (loss is concave in size, so the line errs on the high side). Use the
+    // larger of the two, capped at the first sample.
     const scale = buyUsd / first.buyUsd;
+    const second = valid[1];
+    const alongFirstSegment = (a: number, b: number | undefined): number => {
+      const proportional = a * scale;
+      if (b === undefined || !second || second.trapped) return proportional;
+      const onLine =
+        a - ((first.buyUsd - buyUsd) * (b - a)) / (second.buyUsd - first.buyUsd);
+      return Math.min(a, Math.max(proportional, onLine));
+    };
     return {
-      entryImpactPct: roundTo(first.entryImpactPct * scale, 2),
-      roundTripLossPct: roundTo(first.roundTripLossPct * scale, 2),
+      entryImpactPct: roundTo(
+        alongFirstSegment(first.entryImpactPct, second?.entryImpactPct),
+        2,
+      ),
+      roundTripLossPct: roundTo(
+        alongFirstSegment(first.roundTripLossPct, second?.roundTripLossPct),
+        2,
+      ),
       routeAvailable: true,
     };
   }
@@ -1748,7 +1770,7 @@ export function buildSmartSplitEntryPlan(params: {
       };
     }
 
-    const est = interpolateCurveLossPct(params.curve, trancheBuyUsd);
+    const est = estimateCurveLoss(params.curve, trancheBuyUsd);
     const estimatedProceedsUsd = est.routeAvailable
       ? roundTo(safeTargetUsd * (1 - est.roundTripLossPct / 100), 2)
       : 0;

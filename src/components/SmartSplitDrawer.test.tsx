@@ -385,6 +385,22 @@ describe('SmartSplitDrawer (Safe-Sized Buy & Smart Split Entry)', () => {
     );
   });
 
+  it('estimates the round-trip cost for the strike size that is selected', () => {
+    renderWithWallet(
+      <Toaster>
+        <SmartSplitDrawer report={HIGH_RISK_REPORT} mode="safe-buy" onClose={() => {}} />
+      </Toaster>,
+      { connected: true, publicKey: Keypair.generate().publicKey },
+    );
+    const costOf = () => screen.getByTestId('pre-sign-est-cost').textContent;
+
+    // Starts on the 5% Safe Max, so the estimate is the 5% tolerance itself.
+    expect(costOf()).toBe('5.0%');
+
+    fireEvent.click(screen.getByTestId('safe-buy-pill-target'));
+    expect(costOf()).toBe(`${HIGH_RISK_REPORT.quote.roundTripLossPct.toFixed(1)}%`);
+  });
+
   it('warns that no size is safe when the token has no Max Safe Buy at all', () => {
     expect(NO_SAFE_SIZE_REPORT.maxSafeBuy.at5Pct.maxBuyUsd).toBe(0);
     renderWithWallet(

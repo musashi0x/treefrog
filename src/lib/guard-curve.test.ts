@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 import { DEMO_MINT_ADDRESSES, getDemoTokenGuardReport } from './demo-wallets';
-import { computeRoundTripQuotePoint } from './exit-math';
+import { computeRoundTripQuotePoint, estimateCurveLoss } from './exit-math';
 import {
   anchorCurvePoints,
   buildCurveSampleSizes,
@@ -92,5 +92,25 @@ describe('Max Safe Buy below the smallest sampled size (thin pools)', () => {
     const trace = interpolateMaxSafeBuyUsdWithTrace([trapped, point(1000, 20)], 5);
 
     expect(trace.maxBuyUsd).toBe(0);
+  });
+});
+
+describe('estimateCurveLoss', () => {
+  // Live shape of a deep pool: fees keep the loss near 0.9% even for tiny buys.
+  const deepCurve = [point(250, 0.98), point(1000, 1.52), point(2500, 2.22)];
+
+  it('interpolates between the two surrounding samples', () => {
+    expect(estimateCurveLoss(deepCurve, 625).roundTripLossPct).toBe(1.25);
+  });
+
+  it('does not let the loss fade to zero below the smallest sample', () => {
+    // Line through the first two samples: 0.98 - 150 * (0.54 / 750) = 0.87 (live quote: 0.87).
+    expect(estimateCurveLoss(deepCurve, 100).roundTripLossPct).toBe(0.87);
+  });
+
+  it('never drops below the size-proportional estimate when that line goes negative', () => {
+    // The line through (250, 5%) and (1000, 30%) is below zero at $10; 5% * 10/250 = 0.2%.
+    const steep = [point(250, 5), point(1000, 30)];
+    expect(estimateCurveLoss(steep, 10).roundTripLossPct).toBe(0.2);
   });
 });

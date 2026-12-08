@@ -32,6 +32,7 @@ import {
 } from '@/components/ui/Sheet';
 import { useToast } from '@/components/ui/Toaster';
 import { GUARD_TERMS, TRAP_VERDICT_LABELS } from '@/lib/copy';
+import { estimateCurveLoss } from '@/lib/exit-math';
 import {
   resolveSafeStrikeCap,
   resolveSolPriceUsd,
@@ -201,6 +202,12 @@ export function SmartSplitDrawer({
     activeMode === 'safe-buy' ? safeBuyUsd : report.buyUsd;
   const effectiveTrancheCount: 1 | 4 | 10 =
     activeMode === 'safe-buy' ? 1 : selectedSplits;
+  // Safe Strike signs the size picked in the drawer, which is rarely the report's
+  // target size, so its cost is read off the curve at that size.
+  const estimatedLossPct =
+    activeMode === 'safe-buy'
+      ? estimateCurveLoss(report.curve, safeBuyUsd).roundTripLossPct
+      : selectedOption.estimatedRoundTripLossPct;
 
   const completedCount = tranches.filter(
     (t) => t.status === 'completed',
@@ -850,18 +857,16 @@ export function SmartSplitDrawer({
                             Est. {GUARD_TERMS.ROUND_TRIP_COST}
                           </span>
                           <strong
+                            data-testid="pre-sign-est-cost"
                             className={`num mt-0.5 block font-mono text-xs leading-snug ${
-                              selectedOption.estimatedRoundTripLossPct >= 15
+                              estimatedLossPct >= 15
                                 ? 'text-loss'
-                                : selectedOption.estimatedRoundTripLossPct >= 5
+                                : estimatedLossPct > 5
                                   ? 'text-warn'
                                   : 'text-gain'
                             }`}
                           >
-                            {selectedOption.estimatedRoundTripLossPct.toFixed(
-                              1,
-                            )}
-                            %
+                            {`${estimatedLossPct.toFixed(1)}%`}
                           </strong>
                         </div>
                       </div>

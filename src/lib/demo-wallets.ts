@@ -10,15 +10,12 @@ import {
 } from './dump-pressure-math';
 import {
   aggregatePortfolioExitValue,
-  buildCurveSampleSizes,
   buildSmartSplitEntryPlan,
   buildSmartSplitResponse,
   classifyTrapVerdict,
   computeCombinedBagImpact,
   computeExitRiskAssessment,
   computeFractionRawAmount,
-  computeLpDrainStressSummary,
-  computeMaxSafeBuyThresholds,
   computeRoundTripQuotePoint,
   roundTo,
   toPoolDrainSummary,
@@ -28,6 +25,12 @@ import {
   type SmartSplitQuoteSample,
   type TokenExitValuationInput,
 } from './exit-math';
+import { computeLpDrainStressSummary } from './lp-drain-stress';
+import {
+  anchorCurvePoints,
+  buildCurveSampleSizes,
+  computeMaxSafeBuyThresholds,
+} from './guard-curve';
 import {
   CACHE_TTLS,
   RedisCacheClient,
@@ -1765,7 +1768,7 @@ export function getDemoTokenGuardReport(
       buyUsd: safeBuyUsd,
     });
 
-  const maxSafeBuy = computeMaxSafeBuyThresholds(curve);
+  const maxSafeBuy = computeMaxSafeBuyThresholds(anchorCurvePoints(curve));
 
   // Optional deterministic combined-bag simulation when a walletAddress is supplied
   let combinedBag;

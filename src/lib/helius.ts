@@ -106,6 +106,11 @@ export interface HeliusFetchOptions {
   rpcUrl?: string;
   timeoutMs?: number;
   fetchFn?: FetchLike;
+  /**
+   * Mints that must survive the 25-token cap whatever their value, e.g. the token
+   * a report is about: its holding must be found even in a wallet full of dust.
+   */
+  alwaysIncludeMints?: readonly string[];
 }
 
 function parseBigIntSafe(value: number | string | undefined): bigint {
@@ -357,10 +362,15 @@ export async function fetchWalletFungibleTokens(
     };
   }
 
-  // Deterministic prioritization when > 25 tokens: keep USDC/SOL first, then highest known USD value / UI balance
+  // Deterministic prioritization when > 25 tokens: pinned mints (USDC/SOL and any requested) first, then highest known USD value / UI balance
+  const pinned = new Set<string>([
+    USDC_MINT,
+    SOL_MINT,
+    ...(options.alwaysIncludeMints ?? []),
+  ]);
   const sortedForCap = [...allTokens].sort((a, b) => {
-    const aCore = a.mint === USDC_MINT || a.mint === SOL_MINT ? 1 : 0;
-    const bCore = b.mint === USDC_MINT || b.mint === SOL_MINT ? 1 : 0;
+    const aCore = pinned.has(a.mint) ? 1 : 0;
+    const bCore = pinned.has(b.mint) ? 1 : 0;
     if (bCore !== aCore) {
       return bCore - aCore;
     }

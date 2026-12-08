@@ -259,6 +259,8 @@ function isNoRoutePayload(data: JupiterOrderApiResponse, status: number): boolea
     msg.includes('no route') ||
     msg.includes('could_not_find_any_route') ||
     msg.includes('route_not_found') ||
+    // Jupiter's HTTP 400 answer when no router can quote the pair/size at all.
+    msg.includes('failed to get quotes') ||
     msg.includes('insufficient liquidity')
   ) {
     return true;

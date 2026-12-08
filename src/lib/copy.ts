@@ -177,6 +177,23 @@ export const WALKTHROUGH_COPY = {
       `${lowUsd} + (${tol} − ${lowPct}) ÷ (${highPct} − ${lowPct}) × (${highUsd} − ${lowUsd}) = ${result}`,
     firstExceeds: (tol: string, usd: string, pct: string) =>
       `Even the smallest strike we tested (${usd}) loses ${pct}, which exceeds ${tol}. No buy size is safe at this tolerance.`,
+    extrapolatedBelowMin: (
+      tol: string,
+      lowUsd: string,
+      lowPct: string,
+      highUsd: string,
+      highPct: string,
+    ) =>
+      `Even the smallest strike we tested (${lowUsd}) loses ${lowPct}, above ${tol}. Loss shrinks with size, so we follow the line through ${lowUsd} (${lowPct}) and ${highUsd} (${highPct}) back down to ${tol}. This is a cautious estimate, not a tested size.`,
+    extrapolatedBelowMinFormula: (
+      lowUsd: string,
+      lowPct: string,
+      tol: string,
+      highPct: string,
+      highUsd: string,
+      resultUsd: string,
+    ) =>
+      `${lowUsd} − (${lowPct} − ${tol}) ÷ (${highPct} − ${lowPct}) × (${highUsd} − ${lowUsd}) = ${resultUsd}`,
     trappedNext: (usd: string, nextUsd: string) =>
       `${usd} stays within tolerance, but at ${nextUsd} the token becomes a Genjutsu Trap (unsellable), so we cap at ${usd}.`,
     exceedsSampledMax: (tol: string, usd: string, pct: string) =>

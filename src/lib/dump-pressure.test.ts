@@ -127,6 +127,32 @@ describe('computeDumpPressure (live orchestration)', () => {
     expect(n).toBe(2);
   });
 
+  it('is unavailable, not silently wrong, when the pool list cannot be loaded', async () => {
+    // Without the pool list, pool vaults would be counted as whales that can dump.
+    const { d } = deps({
+      fetchPools: async () => {
+        throw new Error('pools endpoint down');
+      },
+    });
+    const r = await computeDumpPressure({ mint: LIVE_MINT, buyUsd: 1000 }, d);
+    expect(r.available).toBe(false);
+    expect(r.unavailableReason).toBe('UPSTREAM_ERROR');
+  });
+
+  it('reports PLAN_UNAVAILABLE even when another holder call fails first', async () => {
+    const { d } = deps({
+      fetchTraders: async () => {
+        throw new Error('traders endpoint down');
+      },
+      fetchHolders: async () => {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        throw new CoinGeckoHolderDataError('PLAN_UNAVAILABLE', 'plan', 403);
+      },
+    });
+    const r = await computeDumpPressure({ mint: LIVE_MINT, buyUsd: 1000 }, d);
+    expect(r.unavailableReason).toBe('PLAN_UNAVAILABLE');
+  });
+
   it('UPSTREAM_ERROR on Jupiter rate limit / throw, not cached', async () => {
     let n = 0;
     const { d } = deps({

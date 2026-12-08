@@ -131,6 +131,36 @@ describe('helius DAS fungible discovery', () => {
     expect(result.truncated).toBe(true);
   });
 
+  it('keeps a requested mint even when it ranks outside the 25-token cap', async () => {
+    // 30 tokens with rising balances: Mint00 is the smallest holding and would be cut.
+    const items = Array.from({ length: 30 }, (_, idx) => ({
+      id: `Mint${String(idx).padStart(2, '0')}1111111111111111111111111111111111111`,
+      interface: 'FungibleToken',
+      content: { metadata: { name: `Token ${idx}`, symbol: `TK${idx}` } },
+      token_info: { balance: String((idx + 1) * 1_000_000), decimals: 6 },
+    }));
+    const smallest = items[0].id;
+    const mockFetch = async () =>
+      new Response(JSON.stringify({ jsonrpc: '2.0', result: { items } }), {
+        status: 200,
+      });
+
+    const capped = await fetchWalletFungibleTokens('WalletManyTokens', {
+      apiKey: 'test-helius-key',
+      fetchFn: mockFetch,
+    });
+    expect(capped.tokens.some((t) => t.mint === smallest)).toBe(false);
+
+    const withMint = await fetchWalletFungibleTokens('WalletManyTokens', {
+      apiKey: 'test-helius-key',
+      fetchFn: mockFetch,
+      alwaysIncludeMints: [smallest],
+    });
+    expect(withMint.tokens.some((t) => t.mint === smallest)).toBe(true);
+    expect(withMint.tokens.length).toBe(MAX_PORTFOLIO_TOKENS);
+    expect(withMint.truncated).toBe(true);
+  });
+
   it('throws typed HeliusApiError on missing key, 429 rate limit, or timeout', async () => {
     await expect(
       fetchWalletFungibleTokens('WalletNoKey', { apiKey: '' }),

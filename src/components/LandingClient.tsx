@@ -48,7 +48,7 @@ import {
   GUARD_TERMS,
   TRAP_VERDICT_NAMES,
 } from '@/lib/copy';
-import { GUARD_DEMO_SCENARIOS } from '@/lib/demo-wallets';
+import { GUARD_DEMO_SCENARIOS } from '@/lib/demo-scenarios';
 import { snapScanSize } from '@/lib/quick-verdict-groups';
 import { formatUsd } from '@/lib/trace-utils';
 import {

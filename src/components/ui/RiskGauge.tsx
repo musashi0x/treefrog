@@ -2,7 +2,7 @@
 
 import { useId } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
-import { ArrowRight, Flame } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { TRAP_VERDICT_NAMES } from '@/lib/copy';
 import type { TrapVerdict } from '@/lib/types';
 
@@ -46,8 +46,6 @@ function getToneMeta(verdict: TrapVerdict, isTrapped: boolean) {
       sealClass: 'border-loss bg-loss/18 text-loss',
       rank: 'S-RANK',
       kanji: '封',
-      isExplosive: true,
-      explosiveLabel: '起爆札 · TRAP SEAL',
     };
   }
   if (verdict === 'HIGH_RISK') {
@@ -59,8 +57,6 @@ function getToneMeta(verdict: TrapVerdict, isTrapped: boolean) {
       sealClass: 'border-loss bg-loss/18 text-loss',
       rank: 'A-RANK',
       kanji: '危',
-      isExplosive: true,
-      explosiveLabel: '起爆札 · HIGH DANGER',
     };
   }
   if (verdict === 'CAUTION') {
@@ -72,8 +68,6 @@ function getToneMeta(verdict: TrapVerdict, isTrapped: boolean) {
       sealClass: 'border-warn bg-warn/18 text-warn',
       rank: 'B-RANK',
       kanji: '戒',
-      isExplosive: false,
-      explosiveLabel: '',
     };
   }
   return {
@@ -84,8 +78,6 @@ function getToneMeta(verdict: TrapVerdict, isTrapped: boolean) {
     sealClass: 'border-gain bg-gain/18 text-gain',
     rank: 'C-RANK',
     kanji: '忍',
-    isExplosive: false,
-    explosiveLabel: '',
   };
 }
 
@@ -179,17 +171,6 @@ export function RiskGauge({
           </span>
         </div>
       </div>
-
-      {/* Explosive Tag Warning Flare on High Danger / Trap */}
-      {tone.isExplosive ? (
-        <div
-          data-testid="hud-risk-gauge-explosive-tag"
-          className="explosive-tag relative z-10 mt-2 inline-flex items-center gap-1 rounded border-2 border-loss bg-loss/15 px-2.5 py-0.5 font-mono text-[10px] font-black uppercase tracking-wider text-loss"
-        >
-          <Flame className="h-3 w-3 shrink-0" aria-hidden="true" />
-          <span>{tone.explosiveLabel}</span>
-        </div>
-      ) : null}
 
       {/* Cel-Shaded Segmented Arc SVG */}
       <div className="relative z-10 mt-1 flex items-center justify-center">

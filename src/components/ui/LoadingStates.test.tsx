@@ -36,6 +36,15 @@ describe('LoadingStates', () => {
     expect(spinner.getAttribute('aria-hidden')).toBe('true');
   });
 
+  it('lays the progress bar over its card so that appearing never moves the content', () => {
+    render(<ScanningProgressBar active={true} overlay label="Updating quote" />);
+    const classes = screen.getByTestId('scanning-progress-bar').className.split(/\s+/);
+    // An in-flow bar is a flex item of the toolbar: it squeezes the size buttons onto
+    // extra rows and pushes the whole report down while a new size loads.
+    expect(classes).toContain('absolute');
+    expect(classes).not.toContain('relative');
+  });
+
   it('toggles ScanningProgressBar visibility based on active prop', () => {
     const { rerender } = render(
       <ScanningProgressBar active={false} label="Updating quote" />,

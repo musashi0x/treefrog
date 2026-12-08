@@ -210,8 +210,10 @@
     3px 3px 0 0 var(--manga-shadow);
 }
 
-/* Keep scroll step cards stacked vertically even when styled with explosive-tag danger border */
-.shinobi-scroll-card.explosive-tag {
+/* explosive-tag is an inline row made for small tags. Cards and banners that borrow its
+   danger border must stack their content, or two paragraphs end up side by side. */
+.shinobi-scroll-card.explosive-tag,
+.explosive-tag.explosive-panel {
   display: block;
   color: var(--color-fg);
 }
@@ -253,7 +255,7 @@
   animation: summoning-poof-kf 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-/* Metallic shinobi headband plate bar with side rivets */
+/* Metallic shinobi headband plate bar */
 .headband-plate {
   position: relative;
   border: 2px solid var(--ink-border);
@@ -267,36 +269,4 @@
     0 3px 0 0 var(--manga-shadow),
     inset 0 1px 0 0 var(--hud-specular),
     inset 0 -1px 0 0 rgb(var(--hud-accent-rgb) / 0.24);
-}
-
-.headband-plate::before,
-.headband-plate::after {
-  content: '';
-  pointer-events: none;
-  position: absolute;
-  top: 50%;
-  width: 6px;
-  height: 6px;
-  border-radius: 9999px;
-  transform: translateY(-50%);
-  background: radial-gradient(circle at 35% 35%, var(--color-fg-muted), var(--color-border));
-  border: 1px solid var(--ink-border);
-  opacity: 0.7;
-}
-
-.headband-plate::before {
-  left: 0.5rem;
-}
-
-.headband-plate::after {
-  right: 0.5rem;
-}
-
-/* Rivets only on bars wide enough to carry them: on inline chips they overlap the label,
-   and on the full-bleed page header they sit on the screen edge. */
-span.headband-plate::before,
-span.headband-plate::after,
-header.headband-plate::before,
-header.headband-plate::after {
-  content: none;
 }

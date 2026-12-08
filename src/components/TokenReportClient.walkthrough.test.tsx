@@ -299,4 +299,30 @@ describe('TokenReportClient calculation walkthrough', () => {
     await screen.findByTestId('holder-dump-pressure-panel');
     expect(getDumpCallCount()).toBe(2);
   }, 15_000);
+
+  it('keeps the last dump-pressure result on screen while a new size loads', async () => {
+    renderReport(DEMO_MINT_ADDRESSES.LIQFROG, 1000);
+    await screen.findByTestId('holder-dump-pressure-panel');
+
+    // Hold the next dump-pressure answer back so the in-between state can be observed.
+    const respond = globalThis.fetch;
+    let requested = false;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.includes('/api/guard/dump-pressure') && url.includes('size=5000')) {
+        requested = true;
+        await new Promise((resolve) => setTimeout(resolve, 150));
+      }
+      return respond(input, init);
+    }) as typeof fetch;
+
+    fireEvent.click(screen.getByRole('button', { name: '$5,000' }));
+    await waitFor(() => expect(requested).toBe(true));
+    await new Promise((resolve) => setTimeout(resolve, 40));
+
+    // Swapping to the short loading card and back collapses the page by a few hundred
+    // pixels for a moment, which reads as the whole report jumping.
+    expect(screen.queryAllByTestId('dump-pressure-loading')).toHaveLength(0);
+    expect(screen.queryAllByTestId('holder-dump-pressure-panel')).toHaveLength(1);
+  }, 15_000);
 });

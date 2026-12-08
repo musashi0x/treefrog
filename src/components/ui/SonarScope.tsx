@@ -28,9 +28,6 @@ export function SonarScope({ instant = false }: { instant?: boolean }) {
           />
           SUMMONING SEAL · ACTIVE
         </div>
-        <span className="num font-mono text-[10px] font-bold text-fg-muted">
-          口寄せ · 360°
-        </span>
       </div>
 
       {/* Summoning Seal & Chakra Eye Scanner */}

@@ -491,7 +491,7 @@ export function BlinkViewerClient({
                       : 'border-accent/80 bg-bg/85 text-accent-text'
                   }`}
                 >
-                  {isDisabledCard ? '封 · SEALED' : '召 · SUMMON'}
+                  {isDisabledCard ? 'Sealed' : 'Summon'}
                 </span>
               </div>
 

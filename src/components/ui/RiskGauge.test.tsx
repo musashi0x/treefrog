@@ -29,7 +29,7 @@ describe('RiskGauge', () => {
     expect(onInspect).toHaveBeenCalledTimes(1);
   });
 
-  it('caps score and round-trip cost at 100 and displays S-Rank explosive tag when trapped', () => {
+  it('caps score and round-trip cost at 100 and shows S-Rank when trapped', () => {
     render(
       <RiskGauge
         roundTripLossPct={42}
@@ -47,11 +47,10 @@ describe('RiskGauge', () => {
     );
     expect(screen.getByTestId('hud-risk-gauge-rank').textContent).toBe('S-RANK');
     expect(screen.getByTestId('hud-risk-gauge-kanji').textContent).toBe('封');
-    expect(screen.getByTestId('hud-risk-gauge-explosive-tag')).toBeTruthy();
     expect(screen.queryByTestId('hud-risk-gauge-trigger')).toBeNull();
   });
 
-  it('renders A-Rank explosive tag warning flare on HIGH_RISK', () => {
+  it('shows A-Rank on HIGH_RISK', () => {
     render(
       <RiskGauge
         roundTripLossPct={18.5}
@@ -64,6 +63,22 @@ describe('RiskGauge', () => {
 
     expect(screen.getByTestId('hud-risk-gauge-rank').textContent).toBe('A-RANK');
     expect(screen.getByTestId('hud-risk-gauge-kanji').textContent).toBe('危');
-    expect(screen.getByTestId('hud-risk-gauge-explosive-tag')).toBeTruthy();
+  });
+
+  it('keeps the same rows for every verdict, so the report does not move when the verdict changes', () => {
+    const { rerender, container } = render(
+      <RiskGauge roundTripLossPct={3.4} riskScore={12} verdict="SAFE" isTrapped={false} instant />,
+    );
+    const rowsWhenSafe = container.firstElementChild!.children.length;
+
+    rerender(
+      <RiskGauge roundTripLossPct={18.5} riskScore={78} verdict="HIGH_RISK" isTrapped={false} instant />,
+    );
+
+    // A danger tag used to appear between the header and the dial: 28px taller, pushing the
+    // whole report down, and repeating the verdict printed under the score.
+    expect(container.firstElementChild!.children.length).toBe(rowsWhenSafe);
+    expect(screen.queryByTestId('hud-risk-gauge-explosive-tag')).toBeNull();
+    expect(screen.getAllByText('High Danger')).toHaveLength(1);
   });
 });

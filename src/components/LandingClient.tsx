@@ -306,12 +306,6 @@ export function LandingClient() {
                 <span className="truncate font-display text-base font-bold tracking-normal text-fg transition group-hover:text-accent-text sm:text-lg">
                   {BRAND_NAME}
                 </span>
-                <span
-                  aria-hidden="true"
-                  className="hidden rounded border border-accent/55 bg-accent/15 px-1.5 py-0.5 font-display text-[10px] font-bold leading-none text-accent-text sm:inline-block"
-                >
-                  忍
-                </span>
               </div>
               <span className="hidden truncate text-[10px] font-medium text-fg-subtle sm:inline">
                 {BRAND_TAGLINE}
@@ -403,7 +397,7 @@ export function LandingClient() {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="hanko-stamp inline-flex items-center gap-2 rounded-md border-2 border-accent/70 bg-accent/15 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-accent-text">
                     <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Myōboku Sage Technique · 忍術</span>
+                    <span>Myōboku Sage Technique</span>
                   </div>
 
                   <span className="hidden items-center gap-1.5 rounded-md border border-gain/50 bg-gain/10 px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-gain sm:inline-flex">
@@ -739,9 +733,6 @@ export function LandingClient() {
         >
           <div className="headband-plate flex flex-wrap items-center justify-between gap-2 rounded-xl border-2 border-border px-4 py-2.5">
             <div className="flex items-center gap-2.5">
-              <span className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-accent/60 bg-accent/15 font-display text-xs font-bold text-accent-text">
-                修
-              </span>
               <div className="flex items-center gap-2">
                 <ScrollText
                   className="h-4 w-4 text-accent-text"
@@ -857,17 +848,13 @@ export function LandingClient() {
           <ScanningProgressBar
             active={isLoadingDiscovery && safeDiscoveredPools.length > 0}
             label="Scouting live Solana mission pools"
-            className="absolute inset-x-0 top-0 rounded-none"
+            overlay
           />
 
           <div className="headband-plate relative z-10 flex flex-wrap items-center justify-between gap-3 rounded-lg border-2 border-border px-3.5 py-2.5">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-accent/60 bg-accent/15 font-display text-xs font-bold text-accent-text">
-                任
-              </span>
-              <Sparkles className="h-4 w-4 text-accent-text" aria-hidden="true" />
               <h2 className="font-display text-sm font-bold uppercase tracking-wider text-fg">
-                Shinobi Mission Board · Live Solana Pools
+                Live Solana Pools
               </h2>
               <span className="rounded border border-border bg-bg px-2 py-0.5 font-mono text-[10px] font-semibold text-fg-subtle">
                 {discoveryDataSource === 'demo_fallback'

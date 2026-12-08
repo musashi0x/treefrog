@@ -65,40 +65,35 @@ function KunaiIcon({ className = 'h-3.5 w-3.5' }: { className?: string }) {
 
 const STATUS_BADGE: Record<
   QuickVerdictStatus,
-  { rank: string; label: string; kanji: string; className: string }
+  { rank: string; label: string; className: string }
 > = {
   SAFE: {
     rank: 'C-Rank',
     label: TRAP_VERDICT_NAMES.SAFE,
-    kanji: '安',
     className:
       'hanko-stamp shinobi-seal-badge border-gain/70 bg-gain/12 text-gain',
   },
   CAUTION: {
     rank: 'B-Rank',
     label: TRAP_VERDICT_NAMES.CAUTION,
-    kanji: '警',
     className:
       'hanko-stamp shinobi-seal-badge border-warn/70 bg-warn/12 text-warn',
   },
   HIGH_RISK: {
     rank: 'A-Rank',
     label: TRAP_VERDICT_NAMES.HIGH_RISK,
-    kanji: '危',
     className:
       'hanko-stamp shinobi-seal-badge border-loss/70 bg-loss/14 text-loss',
   },
   TRAP_UNSELLABLE: {
     rank: 'S-Rank',
     label: TRAP_VERDICT_NAMES.TRAP_UNSELLABLE,
-    kanji: '罠',
     className:
       'hanko-stamp explosive-tag border-loss bg-loss/20 text-loss',
   },
   UNVERIFIED: {
     rank: 'Unranked',
     label: 'Unverified',
-    kanji: '謎',
     className: 'border-border bg-surface text-fg-subtle',
   },
 };
@@ -305,9 +300,6 @@ export function DiscoverySafetyBoard({
                   data-testid={`safety-badge-${pool.mint}`}
                   className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-sm border px-1.5 py-0.5 font-display text-[10px] font-extrabold uppercase tracking-wider ${badge.className}`}
                 >
-                  <span aria-hidden="true" className="opacity-90">
-                    {badge.kanji}
-                  </span>
                   <span>
                     {badge.rank} · {badge.label}
                   </span>
@@ -364,7 +356,6 @@ export function DiscoverySafetyBoard({
   const renderGroup = (
     groupKey: SafeListGroupKey,
     title: string,
-    kanji: string,
     icon: ReactNode,
     rows: PoolRow[],
     emptyText: string,
@@ -378,12 +369,6 @@ export function DiscoverySafetyBoard({
     >
       <div className={`flex items-center justify-between gap-2 border-b-2 pb-2 ${headerBorderClass}`}>
         <h3 className={`flex items-center gap-2 font-display text-xs font-black uppercase tracking-wider ${toneClass}`}>
-          <span
-            aria-hidden="true"
-            className="hanko-stamp inline-flex h-5 w-5 items-center justify-center rounded-sm border border-current text-[11px] font-black leading-none"
-          >
-            {kanji}
-          </span>
           {icon}
           <span>{title}</span>
         </h3>
@@ -466,7 +451,6 @@ export function DiscoverySafetyBoard({
         {renderGroup(
           'safe',
           'C-Rank · Clear Paths',
-          '安',
           <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />,
           groups.safe,
           scanning.length > 0
@@ -478,7 +462,6 @@ export function DiscoverySafetyBoard({
         {renderGroup(
           'avoid',
           'A / S-Rank · Avoid / Ambush Traps',
-          '危',
           <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />,
           groups.avoid,
           scanning.length > 0
@@ -496,12 +479,6 @@ export function DiscoverySafetyBoard({
         >
           <summary className="flex cursor-pointer list-none items-center justify-between gap-2 font-display text-xs font-black uppercase tracking-wider text-warn">
             <span className="flex items-center gap-2">
-              <span
-                aria-hidden="true"
-                className="hanko-stamp inline-flex h-5 w-5 items-center justify-center rounded-sm border border-warn text-[11px] font-black leading-none"
-              >
-                警
-              </span>
               <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
               B-Rank · Tread Lightly
             </span>
@@ -523,7 +500,6 @@ export function DiscoverySafetyBoard({
         ? renderGroup(
             'unverified',
             'Unranked · Unverified Scrolls',
-            '謎',
             <HelpCircle className="h-3.5 w-3.5" aria-hidden="true" />,
             groups.unverified,
             '',

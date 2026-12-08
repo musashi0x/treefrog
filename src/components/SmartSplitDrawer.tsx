@@ -445,7 +445,7 @@ export function SmartSplitDrawer({
             <div
               data-testid="trap-blocked-banner"
               role="alert"
-              className="manga-panel explosive-tag space-y-3 rounded-xl border-2 border-loss/75 bg-loss/12 p-4 text-xs"
+              className="manga-panel explosive-tag explosive-panel space-y-3 rounded-xl border-2 border-loss/75 bg-loss/12 p-4 text-xs"
             >
               <div className="flex items-start gap-2.5">
                 <ShieldAlert

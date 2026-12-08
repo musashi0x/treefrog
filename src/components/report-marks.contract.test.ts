@@ -45,4 +45,9 @@ describe('report page marks', () => {
   it('names the split dialog once, not in two languages', () => {
     expect(read('SmartSplitDrawer.tsx')).not.toContain('Kage Bunshin');
   });
+
+  it('draws no rivet dots on plates: next to labels they read as stray bullet characters', () => {
+    const css = readFileSync(join(import.meta.dir, '../app/styles/manga.css'), 'utf8');
+    expect(css).not.toMatch(/\.headband-plate::(before|after)/);
+  });
 });

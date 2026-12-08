@@ -178,14 +178,14 @@ function getVerdictBannerStyle(verdict: TrapVerdict): {
       };
     case 'HIGH_RISK':
       return {
-        border: 'explosive-tag border-loss/65 bg-loss/12',
+        border: 'explosive-tag explosive-panel border-loss/65 bg-loss/12',
         badge:
           'hanko-stamp explosive-tag shinobi-seal-badge border-loss/75 bg-loss/18 text-loss',
         text: 'text-loss',
       };
     case 'TRAP_UNSELLABLE':
       return {
-        border: 'explosive-tag border-loss/80 bg-loss/16',
+        border: 'explosive-tag explosive-panel border-loss/80 bg-loss/16',
         badge:
           'hanko-stamp explosive-tag shinobi-seal-badge border-loss/85 bg-loss/22 text-loss',
         text: 'text-loss',
@@ -342,7 +342,13 @@ export function TokenReportClient({
     const runFetch = async (attempt: number) => {
       if (controller.signal.aborted) return;
       if (attempt === 0) {
-        setDumpPressureState({ status: 'loading' });
+        // Keep the last result for this token on screen while the new size loads. Swapping
+        // to the short loading card and back collapses the page for a moment.
+        setDumpPressureState((prev) =>
+          prev.status === 'ready' && prev.data.mint === report.mint
+            ? prev
+            : { status: 'loading' },
+        );
       }
       try {
         const refreshParam = dumpRefreshState.force ? '&refresh=1' : '';
@@ -669,7 +675,7 @@ export function TokenReportClient({
           <ScanningProgressBar
             active={isRefetching}
             label="Recalculating Shinobi Threat Scroll"
-            className="absolute inset-x-0 top-0 rounded-none"
+            overlay
           />
           <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
             <span className="font-sans text-[10px] font-bold uppercase tracking-wider text-fg-subtle sm:text-[11px]">
@@ -881,7 +887,7 @@ export function TokenReportClient({
               <ScanningProgressBar
                 active={isRefetching}
                 label="Updating round-trip quote"
-                className="absolute inset-x-0 top-0 rounded-none"
+                overlay
               />
 
               {/* Background Kanji Threat Watermark */}
@@ -1023,7 +1029,7 @@ export function TokenReportClient({
 
                   <div
                     data-testid="verdict-reason-banner"
-                    className={`rounded-xl border-2 px-3.5 py-2.5 text-xs ${verdictStyle.border}`}
+                    className={`rounded-xl border-2 px-3.5 py-2.5 text-xs lg:flex-1 ${verdictStyle.border}`}
                   >
                     <p className="font-semibold leading-relaxed text-fg">
                       {displayedReasons[0] ?? report.verdictLabel}
@@ -1042,7 +1048,9 @@ export function TokenReportClient({
                 </div>
 
                 {/* Right 2x2 Cel-Shaded Manga Metric Cards */}
-                <div className="grid min-w-0 items-stretch gap-3 sm:grid-cols-2 lg:col-span-8">
+                {/* Rows have a floor so this column, not the verdict text beside it, sets the height:
+                    a longer or shorter reason then no longer moves everything below. */}
+                <div className="grid min-w-0 items-stretch gap-3 sm:grid-cols-2 lg:auto-rows-[minmax(12rem,1fr)] lg:col-span-8">
                   <div
                     onMouseMove={updateSpotlightVars}
                     className="manga-panel manga-halftone hud-spotlight-card flex min-w-0 flex-col justify-between rounded-xl border-2 border-border bg-bg/92 p-3.5"

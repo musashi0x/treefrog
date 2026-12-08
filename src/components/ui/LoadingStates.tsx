@@ -124,6 +124,8 @@ function truncateMint(mint?: string): string | null {
 export interface ScanningProgressBarProps {
   active: boolean;
   label?: string;
+  /** Pin the bar to the top edge of its (positioned) card instead of placing it in the flow. */
+  overlay?: boolean;
   className?: string;
 }
 
@@ -134,6 +136,7 @@ export interface ScanningProgressBarProps {
 export function ScanningProgressBar({
   active,
   label = 'Channeling updated scroll chakra',
+  overlay = false,
   className = '',
 }: ScanningProgressBarProps) {
   const prefersReducedMotion = useReducedMotion();
@@ -153,7 +156,9 @@ export function ScanningProgressBar({
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: skipAnimation ? 0 : 0.18 }}
-          className={`pointer-events-none relative h-[3px] w-full overflow-hidden rounded-full bg-accent/20 ${className}`}
+          className={`pointer-events-none h-[3px] overflow-hidden bg-accent/20 ${
+            overlay ? 'absolute inset-x-0 top-0' : 'relative w-full rounded-full'
+          } ${className}`}
         >
           <span
             aria-hidden="true"
@@ -218,7 +223,7 @@ export function GuardScanLoader({ mint, buyUsd }: GuardScanLoaderProps) {
         <ScanningProgressBar
           active={true}
           label="Summoning Pre-Trade Audit"
-          className="absolute inset-x-0 top-0 rounded-none"
+          overlay
         />
 
         <div className="relative z-10 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">

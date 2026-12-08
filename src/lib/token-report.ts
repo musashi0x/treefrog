@@ -14,15 +14,14 @@ import {
   classifyTrapVerdict,
   computeCombinedBagImpact,
   computeExitRiskAssessment,
-  computeLpDrainStressSummary,
   computeMaxSafeBuyThresholds,
-  computeRoundTripQuotePoint,
   roundTo,
   toPoolDrainSummary,
 } from '@/lib/exit-math';
+import { computeLpDrainStressSummary } from '@/lib/lp-drain-stress';
 import { anchorCurvePoints, buildCurveSampleSizes } from '@/lib/guard-curve';
 import { fetchWalletFungibleTokens } from '@/lib/helius';
-import { quoteRoundTripsWithRetry } from '@/lib/guard-quotes';
+import { buildLiveCurve, quoteRoundTripsWithRetry } from '@/lib/guard-quotes';
 import { quoteTokenExitToUsd } from '@/lib/jupiter';
 import { getRedisCache } from '@/lib/redis';
 import {
@@ -33,7 +32,6 @@ import {
   type GuardCalcTrace,
   type OhlcvCandle,
   type PoolDrainSummary,
-  type RoundTripQuotePoint,
   type TokenGuardReportResponse,
 } from '@/lib/types';
 
@@ -71,18 +69,6 @@ function guardReportCacheKey(
   const cents = Math.round(buyUsd * 100);
   const walletTag = walletAddress?.trim() || 'anon';
   return `guard:report:v1:${mint}:${cents}:${walletTag}`;
-}
-
-function rawAmountToUi(rawAmount: string, decimals: number): number {
-  try {
-    const raw = BigInt(rawAmount);
-    if (raw <= 0n) return 0;
-    const safeDecimals = Math.min(18, Math.max(0, Math.round(decimals)));
-    const ui = Number(raw) / 10 ** safeDecimals;
-    return Number.isFinite(ui) ? roundTo(ui, Math.min(9, Math.max(4, safeDecimals))) : 0;
-  } catch {
-    return 0;
-  }
 }
 
 async function computeLiveTokenGuardReport(params: {
@@ -185,50 +171,11 @@ async function computeLiveTokenGuardReport(params: {
     primaryPool = toPoolDrainSummary(drainRadar);
   }
 
-  const curve: RoundTripQuotePoint[] = sampleSizes.map((sizeUsd, idx) => {
-    if (mint === USDC_MINT) {
-      const rawUsdc = Math.max(1, Math.round(sizeUsd * 1e6)).toString();
-      return computeRoundTripQuotePoint({
-        buyUsd: sizeUsd,
-        buyRouteAvailable: true,
-        sellRouteAvailable: true,
-        tokenOutRaw: rawUsdc,
-        tokenOutUi: roundTo(sizeUsd, 2),
-        entryImpactFraction: 0,
-        exitImpactFraction: 0,
-        sellProceedsUsd: sizeUsd,
-        quoteAsset: 'USDC',
-      });
-    }
-
-    const rt = roundTripQuotes[idx];
-    if (!rt) {
-      return computeRoundTripQuotePoint({
-        buyUsd: sizeUsd,
-        buyRouteAvailable: false,
-        sellRouteAvailable: false,
-        tokenOutRaw: '0',
-        tokenOutUi: 0,
-        entryImpactFraction: 1,
-        exitImpactFraction: 1,
-        sellProceedsUsd: 0,
-        quoteAsset: 'USDC',
-      });
-    }
-
-    return computeRoundTripQuotePoint({
-      buyUsd: sizeUsd,
-      buyRouteAvailable: rt.buyRouteFound,
-      sellRouteAvailable: rt.sellRouteFound && !rt.unsellable,
-      tokenOutRaw: rt.buyOutAmount,
-      tokenOutUi: rawAmountToUi(rt.buyOutAmount, decimals),
-      entryImpactFraction: rt.entryImpactPct,
-      exitImpactFraction: rt.exitImpactPct,
-      sellProceedsUsd: rt.sellOutUsd,
-      quoteAsset: rt.legAsset,
-      buyHops: rt.buyRouteHops,
-      sellHops: rt.sellRouteHops,
-    });
+  const curve = buildLiveCurve({
+    mint,
+    decimals,
+    sampleSizes,
+    quotes: roundTripQuotes,
   });
 
   // Find the curve point matching the requested buyUsd

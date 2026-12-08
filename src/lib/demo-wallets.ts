@@ -16,7 +16,6 @@ import {
   computeCombinedBagImpact,
   computeExitRiskAssessment,
   computeFractionRawAmount,
-  computeLpDrainStressSummary,
   computeMaxSafeBuyThresholds,
   computeRoundTripQuotePoint,
   roundTo,
@@ -27,6 +26,7 @@ import {
   type SmartSplitQuoteSample,
   type TokenExitValuationInput,
 } from './exit-math';
+import { computeLpDrainStressSummary } from './lp-drain-stress';
 import { anchorCurvePoints, buildCurveSampleSizes } from './guard-curve';
 import {
   CACHE_TTLS,

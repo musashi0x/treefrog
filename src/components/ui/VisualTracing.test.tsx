@@ -570,6 +570,12 @@ describe('Visual Tracing Components', () => {
     });
     expect(screen.getByTestId('lp-drain-verdict-badge').textContent).toContain('90%');
 
+    // ...in 1% steps, so any drain between the presets can be explored
+    const range = screen.getByTestId('lp-drain-range') as HTMLInputElement;
+    expect(range.step).toBe('1');
+    fireEvent.change(range, { target: { value: '37' } });
+    expect(screen.getByTestId('lp-drain-verdict-badge').textContent).toContain('37%');
+
     rerender(
       <LpDrainStressTester
         symbol={report.token.symbol}

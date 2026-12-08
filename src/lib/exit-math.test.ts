@@ -10,8 +10,6 @@ import {
   computeExitRiskAssessment,
   computeFractionRawAmount,
   computeLiquidityHaircutPct,
-  computeLpDrainStressScenario,
-  computeLpDrainStressSummary,
   computeMaxSafeBuyThresholds,
   computeOhlcvRiskParams,
   computePaperValueUsd,
@@ -30,6 +28,7 @@ import {
   usdToRawBalance,
   valuateTokenExit,
 } from './exit-math';
+import { computeLpDrainStressScenario, computeLpDrainStressSummary } from './lp-drain-stress';
 import { buildCurveSampleSizes } from './guard-curve';
 import {
   GUARD_DEMO_SCENARIOS,

@@ -9,7 +9,7 @@ import {
   Split,
 } from 'lucide-react';
 import { TRAP_VERDICT_LABELS } from '@/lib/copy';
-import { computeLpDrainStressScenario } from '@/lib/exit-math';
+import { computeLpDrainStressScenario } from '@/lib/lp-drain-stress';
 import {
   formatCompactUsd,
   formatTokenBalance,
@@ -432,7 +432,7 @@ export function LpDrainStressTester({
               type="range"
               min={0}
               max={90}
-              step={5}
+              step={1}
               value={drainPct}
               onChange={(e) => setDrainPct(Number(e.target.value))}
               aria-label={`Simulate LP liquidity drain percentage for ${symbol}`}

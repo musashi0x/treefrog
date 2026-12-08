@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'bun:test';
 import { DEMO_MINT_ADDRESSES, getDemoTokenGuardReport } from './demo-wallets';
 import { computeRoundTripQuotePoint } from './exit-math';
-import { anchorCurvePoints, buildCurveSampleSizes } from './guard-curve';
+import {
+  anchorCurvePoints,
+  buildCurveSampleSizes,
+  interpolateMaxSafeBuyUsdWithTrace,
+} from './guard-curve';
 import { GUARD_CURVE_ANCHOR_USD } from './types';
 
 const ANCHORS = [...GUARD_CURVE_ANCHOR_USD];
@@ -50,5 +54,43 @@ describe('Max Safe Buy thresholds', () => {
     for (const size of [50, 700, 5000, 100_000, 10_000_000]) {
       expect(getDemoTokenGuardReport(mint, size)!.maxSafeBuy).toEqual(baseline);
     }
+  });
+});
+
+describe('Max Safe Buy below the smallest sampled size (thin pools)', () => {
+  // Real shape from a ~$17k pool: $250 already loses 7.63%, $1,000 loses 20.07%.
+  const thinCurve = [point(250, 7.63), point(1000, 20.07), point(2500, 37.04)];
+
+  it('extends the first segment back toward $0 instead of answering $0', () => {
+    const trace = interpolateMaxSafeBuyUsdWithTrace(thinCurve, 5);
+
+    // 250 - (7.63 - 5) / ((20.07 - 7.63) / 750) = 91.44
+    expect(trace.reason).toBe('extrapolated-below-min');
+    expect(trace.maxBuyUsd).toBeCloseTo(91.44, 1);
+    expect(trace.lower).toEqual({ buyUsd: 250, lossPct: 7.63 });
+    expect(trace.upper).toEqual({ buyUsd: 1000, lossPct: 20.07 });
+  });
+
+  it('still answers $0 when the line never gets under the tolerance', () => {
+    const trace = interpolateMaxSafeBuyUsdWithTrace(thinCurve, 2);
+
+    expect(trace.reason).toBe('first-exceeds');
+    expect(trace.maxBuyUsd).toBe(0);
+  });
+
+  it('never extrapolates from an unsellable first sample', () => {
+    const trapped = computeRoundTripQuotePoint({
+      buyUsd: 250,
+      buyRouteAvailable: true,
+      sellRouteAvailable: false,
+      tokenOutRaw: '1',
+      tokenOutUi: 1,
+      entryImpactFraction: 0,
+      exitImpactFraction: 1,
+      sellProceedsUsd: 0,
+    });
+    const trace = interpolateMaxSafeBuyUsdWithTrace([trapped, point(1000, 20)], 5);
+
+    expect(trace.maxBuyUsd).toBe(0);
   });
 });

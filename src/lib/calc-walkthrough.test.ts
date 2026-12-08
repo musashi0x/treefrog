@@ -186,6 +186,18 @@ describe('buildMaxSafeBuySteps', () => {
     expect(five?.result).toBe('$1,750');
   });
 
+  it('explains a threshold estimated below the smallest tested size', () => {
+    const report = demo(DEMO_MINT_ADDRESSES.FROGWIF);
+    const { steps } = buildMaxSafeBuySteps(report);
+    const five = steps.find((s) => s.id === 'msb-5');
+
+    expect(five?.sentence).toContain('cautious estimate');
+    expect(five?.formula).toBe(
+      '$250 − (7.3 − 5) ÷ (22.6 − 7.3) × ($1,000 − $250) = $135.29',
+    );
+    expect(five?.status).toBe('ok');
+  });
+
   it('explains a threshold above the sampled range with "≥"', () => {
     const report = demo(DEMO_MINT_ADDRESSES.LIQFROG);
     const { steps } = buildMaxSafeBuySteps(report);

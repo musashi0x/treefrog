@@ -14,12 +14,15 @@ import {
   classifyTrapVerdict,
   computeCombinedBagImpact,
   computeExitRiskAssessment,
-  computeMaxSafeBuyThresholds,
   roundTo,
   toPoolDrainSummary,
 } from '@/lib/exit-math';
 import { computeLpDrainStressSummary } from '@/lib/lp-drain-stress';
-import { anchorCurvePoints, buildCurveSampleSizes } from '@/lib/guard-curve';
+import {
+  anchorCurvePoints,
+  buildCurveSampleSizes,
+  computeMaxSafeBuyThresholds,
+} from '@/lib/guard-curve';
 import { fetchWalletFungibleTokens } from '@/lib/helius';
 import { buildLiveCurve, quoteRoundTripsWithRetry } from '@/lib/guard-quotes';
 import { quoteTokenExitToUsd } from '@/lib/jupiter';

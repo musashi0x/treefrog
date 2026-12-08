@@ -1,17 +1,19 @@
 import { RISK_WALKTHROUGH_COPY as R, WALKTHROUGH_COPY as C } from '@/lib/copy';
 import {
   DUMP_PRESSURE_RULES,
-  interpolateMaxSafeBuyUsdWithTrace,
   PRICE_COLLAPSE_RULES,
   RISK_FACTOR_ORDER,
   RISK_LEVEL_BANDS,
   RISK_RULES,
   RISK_SCORE_CAP,
   RISK_TRAPPED_FLOOR,
-  type MaxSafeBuyTrace,
   type RiskFactorId,
 } from '@/lib/exit-math';
-import { anchorCurvePoints } from '@/lib/guard-curve';
+import {
+  anchorCurvePoints,
+  interpolateMaxSafeBuyUsdWithTrace,
+  type MaxSafeBuyTrace,
+} from '@/lib/guard-curve';
 import { formatSpotPrice, formatTokenAmount, formatUsd } from '@/lib/trace-utils';
 import {
   DRAIN_RULES,
@@ -329,6 +331,29 @@ function toleranceSentence(
           loUsd,
           tolStr.replace('%', ''),
           lo.lossPct.toFixed(1),
+          hi.lossPct.toFixed(1),
+          hiUsd,
+          formatUsd(trace.maxBuyUsd),
+        ),
+      };
+    }
+    case 'extrapolated-below-min': {
+      const lo = trace.lower!;
+      const hi = trace.upper!;
+      const loUsd = formatUsd(lo.buyUsd);
+      const hiUsd = formatUsd(hi.buyUsd);
+      return {
+        sentence: T.extrapolatedBelowMin(
+          tolStr,
+          loUsd,
+          pct1(lo.lossPct),
+          hiUsd,
+          pct1(hi.lossPct),
+        ),
+        formula: T.extrapolatedBelowMinFormula(
+          loUsd,
+          lo.lossPct.toFixed(1),
+          tolStr.replace('%', ''),
           hi.lossPct.toFixed(1),
           hiUsd,
           formatUsd(trace.maxBuyUsd),

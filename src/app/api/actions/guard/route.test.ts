@@ -324,7 +324,7 @@ describe('Solana Actions /api/actions/guard & /actions.json', () => {
   it('GET offers no "Buy Safe Max" button when no sampled size is safe', async () => {
     const res = await GET(
       new NextRequest(
-        `https://treefrog.app/api/actions/guard?mint=${DEMO_MINT_ADDRESSES.FROGWIF}&size=1000`,
+        `https://treefrog.app/api/actions/guard?mint=${DEMO_MINT_ADDRESSES.RUGPEPE}&size=1000`,
       ),
     );
     const data = (await res.json()) as ActionGetResponse;

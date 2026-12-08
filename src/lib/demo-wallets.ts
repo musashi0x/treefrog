@@ -16,7 +16,6 @@ import {
   computeCombinedBagImpact,
   computeExitRiskAssessment,
   computeFractionRawAmount,
-  computeMaxSafeBuyThresholds,
   computeRoundTripQuotePoint,
   roundTo,
   toPoolDrainSummary,
@@ -27,7 +26,11 @@ import {
   type TokenExitValuationInput,
 } from './exit-math';
 import { computeLpDrainStressSummary } from './lp-drain-stress';
-import { anchorCurvePoints, buildCurveSampleSizes } from './guard-curve';
+import {
+  anchorCurvePoints,
+  buildCurveSampleSizes,
+  computeMaxSafeBuyThresholds,
+} from './guard-curve';
 import {
   CACHE_TTLS,
   RedisCacheClient,

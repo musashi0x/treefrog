@@ -106,6 +106,11 @@ const SAFE_REPORT = getDemoTokenGuardReport(
   1000,
 )!;
 
+const NO_SAFE_SIZE_REPORT = getDemoTokenGuardReport(
+  DEMO_MINT_ADDRESSES.RUGPEPE,
+  1000,
+)!;
+
 const TRAP_REPORT = getDemoTokenGuardReport(
   DEMO_MINT_ADDRESSES.GHOST,
   1000,
@@ -336,6 +341,7 @@ describe('SmartSplitDrawer (Safe-Sized Buy & Smart Split Entry)', () => {
       { connected: true, publicKey: Keypair.generate().publicKey },
     );
 
+    fireEvent.click(screen.getByTestId('safe-buy-pill-target'));
     fireEvent.click(screen.getByTestId('input-asset-SOL'));
     fireEvent.click(
       within(screen.getByTestId('pre-sign-confirmation')).getByRole('button', {
@@ -369,7 +375,25 @@ describe('SmartSplitDrawer (Safe-Sized Buy & Smart Split Entry)', () => {
       </Toaster>,
       { connected: true, publicKey: Keypair.generate().publicKey },
     );
-    expect(HIGH_RISK_REPORT.maxSafeBuy.at5Pct.maxBuyUsd).toBe(0);
+    // The picker starts on the safe cap, so nothing to warn about yet.
+    expect(screen.queryByTestId('above-safe-max-warning')).toBeNull();
+
+    fireEvent.click(screen.getByTestId('safe-buy-pill-target'));
+
+    expect(screen.getByTestId('above-safe-max-warning').textContent).toContain(
+      'above your',
+    );
+  });
+
+  it('warns that no size is safe when the token has no Max Safe Buy at all', () => {
+    expect(NO_SAFE_SIZE_REPORT.maxSafeBuy.at5Pct.maxBuyUsd).toBe(0);
+    renderWithWallet(
+      <Toaster>
+        <SmartSplitDrawer report={NO_SAFE_SIZE_REPORT} mode="safe-buy" onClose={() => {}} />
+      </Toaster>,
+      { connected: true, publicKey: Keypair.generate().publicKey },
+    );
+
     expect(screen.getByTestId('above-safe-max-warning').textContent).toContain(
       'No size',
     );

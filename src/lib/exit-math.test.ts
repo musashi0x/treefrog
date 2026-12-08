@@ -10,14 +10,11 @@ import {
   computeExitRiskAssessment,
   computeFractionRawAmount,
   computeLiquidityHaircutPct,
-  computeMaxSafeBuyThresholds,
   computeOhlcvRiskParams,
   computePaperValueUsd,
   computeRoundTripQuotePoint,
   computeSmartSplitIntervalMinutes,
   computeSplitChunkRawAmount,
-  interpolateMaxSafeBuyUsd,
-  interpolateMaxSafeBuyUsdWithTrace,
   finalizeRiskScore,
   pickRiskBracket,
   riskLevelForScore,
@@ -29,7 +26,12 @@ import {
   valuateTokenExit,
 } from './exit-math';
 import { computeLpDrainStressScenario, computeLpDrainStressSummary } from './lp-drain-stress';
-import { buildCurveSampleSizes } from './guard-curve';
+import {
+  buildCurveSampleSizes,
+  computeMaxSafeBuyThresholds,
+  interpolateMaxSafeBuyUsd,
+  interpolateMaxSafeBuyUsdWithTrace,
+} from './guard-curve';
 import {
   GUARD_DEMO_SCENARIOS,
   getDemoTokenGuardReport,
@@ -868,9 +870,15 @@ describe('Treefrog Guard — round-trip, Max Safe Buy, LP Drain Stress Test, and
     expect(deep.maxBuyUsd).toBe(25000);
     expect(deep.exceedsSampledMax).toBe(true);
 
-    // Smallest point already exceeds 2% -> clamps to $0
+    // Smallest point already exceeds 2% -> follow the first segment back below $250:
+    // 250 - (3.5 - 2) / ((12 - 3.5) / 750) = 117.65
     const shallowCurve = [mkPoint(250, 3.5), mkPoint(1000, 12)];
     expect(interpolateMaxSafeBuyUsd(shallowCurve, 2)).toEqual({
+      maxBuyUsd: 117.65,
+      exceedsSampledMax: false,
+    });
+    // ...and clamps to $0 when that line never gets under the tolerance
+    expect(interpolateMaxSafeBuyUsd(shallowCurve, 0.5)).toEqual({
       maxBuyUsd: 0,
       exceedsSampledMax: false,
     });

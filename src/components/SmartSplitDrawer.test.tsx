@@ -117,6 +117,22 @@ const TRAP_REPORT = getDemoTokenGuardReport(
 )!;
 
 describe('SmartSplitDrawer (Safe-Sized Buy & Smart Split Entry)', () => {
+  it('opens as an unrolled scroll like the other dialogs, not a side drawer', () => {
+    renderWithWallet(
+      <SmartSplitDrawer
+        report={HIGH_RISK_REPORT}
+        mode="split-entry"
+        onClose={() => {}}
+      />,
+    );
+
+    const dialog = screen.getByTestId('smart-split-drawer');
+    expect(dialog.contains(screen.getByTestId('secret-scroll-roller-top'))).toBe(true);
+    expect(
+      screen.getByTestId('secret-scroll-viewport').contains(screen.getByTestId('split-option-4x')),
+    ).toBe(true);
+  });
+
   it('renders 1x, 4x, and 10x Smart Split Entry options with intervals and savings callouts', () => {
     renderWithWallet(
       <SmartSplitDrawer

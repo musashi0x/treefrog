@@ -1,120 +1,180 @@
 /* ==========================================================================
-   SECRET SHINOBI SCROLL MODAL (Centered unfolding hiden-sho walkthrough)
+   UNROLLED SCROLL MODAL (makimono)
+   One frame for every dialog: a rolled paper cylinder with turned wooden
+   knobs at the top and bottom, and a sheet of fibrous paper between them.
+   Artwork lives in /public/scroll (paper fibre, knobs, brocade weave).
    ========================================================================== */
 
-/* Wooden / lacquered scroll roller rod (jiku) with cylindrical shading */
-.secret-scroll-roller {
-  position: relative;
-  border: 2px solid var(--ink-border);
-  border-radius: 9999px;
-  background-image: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--color-fg) 22%, var(--color-surface-2)) 0%,
-    color-mix(in srgb, var(--color-surface-2) 88%, var(--color-accent) 12%) 26%,
-    var(--color-surface) 56%,
-    color-mix(in srgb, var(--manga-shadow) 62%, var(--color-surface-2)) 100%
-  );
-  box-shadow:
-    0 5px 0 0 var(--manga-shadow),
-    0 12px 24px -8px var(--hud-shadow),
-    inset 0 2px 1px 0 var(--hud-specular),
-    inset 0 -2px 3px 0 rgb(0 0 0 / 0.35);
+:root {
+  --scroll-roll-h: 1.375rem;
+  --scroll-pad-x: 1rem;
+  --scroll-knob-w: calc(var(--scroll-roll-h) * 1.2667);
+  --scroll-silk-w: 0.625rem;
+  --scroll-paper: var(--color-surface);
+  /* The rolled paper catches more light than the flat sheet, so it reads against a dark backdrop. */
+  --scroll-roll-paper: color-mix(in srgb, var(--color-surface-2) 86%, var(--color-fg));
+  /* Dyed silk border: the theme accent, deepened so it frames instead of shouting. */
+  --scroll-silk: color-mix(in srgb, var(--color-accent) 44%, #160d08);
+  --scroll-paper-grain: 0.9;
+  --scroll-cast-shadow: rgb(0 0 0 / 0.55);
 }
 
-/* Ornamental gold/accent roller end-caps (jiku-saki) */
-.secret-scroll-cap {
-  border: 2px solid var(--ink-border);
-  background-image: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--color-warn) 55%, var(--color-fg) 20%) 0%,
-    color-mix(in srgb, var(--color-accent) 78%, var(--color-warn)) 45%,
-    color-mix(in srgb, var(--color-accent) 52%, var(--manga-shadow)) 100%
-  );
-  box-shadow:
-    2px 3px 0 0 var(--manga-shadow),
-    inset 0 1px 0 0 rgb(255 255 255 / 0.42);
+@media (min-width: 640px) {
+  :root {
+    --scroll-roll-h: 1.875rem;
+    --scroll-pad-x: 2.25rem;
+    --scroll-silk-w: 0.8125rem;
+  }
 }
 
-/* Scroll parchment body with brocade side trim (hyōgu) & subtle paper warmth */
-.secret-scroll-paper {
-  position: relative;
-  border-left: 2px solid var(--ink-border);
-  border-right: 2px solid var(--ink-border);
-  background-color: var(--color-surface);
-  background-image:
+[data-theme='scroll'] {
+  --scroll-roll-paper: var(--color-surface);
+  --scroll-silk: color-mix(in srgb, var(--color-accent) 58%, #3a1c0c);
+  --scroll-cast-shadow: rgb(24 18 14 / 0.38);
+}
+
+/* Rolled-up paper with a knob at each end. The knobs sit in the padding box,
+   the roll itself is painted in the content box, so one element draws it all. */
+/* The wallet picker comes from a library, so its rolls are drawn on the wrapper's pseudo-elements. */
+.scroll-roll,
+.wallet-adapter-modal-wrapper::before,
+.wallet-adapter-modal-wrapper::after {
+  box-sizing: border-box;
+  height: var(--scroll-roll-h);
+  padding-inline: var(--scroll-knob-w);
+  background:
+    url('/scroll/knob-left.svg') left center / var(--scroll-knob-w) 100% no-repeat border-box,
+    url('/scroll/knob-right.svg') right center / var(--scroll-knob-w) 100% no-repeat border-box,
+    /* Cylinder: light from above, falling into shadow underneath. */
     linear-gradient(
-      90deg,
-      rgb(var(--hud-accent-rgb) / 0.12) 0,
-      rgb(var(--hud-accent-rgb) / 0.12) 6px,
-      rgb(var(--hud-accent-rgb) / 0.45) 6px,
-      rgb(var(--hud-accent-rgb) / 0.45) 7.5px,
-      transparent 7.5px,
-      transparent calc(100% - 7.5px),
-      rgb(var(--hud-accent-rgb) / 0.45) calc(100% - 7.5px),
-      rgb(var(--hud-accent-rgb) / 0.45) calc(100% - 6px),
-      rgb(var(--hud-accent-rgb) / 0.12) calc(100% - 6px),
-      rgb(var(--hud-accent-rgb) / 0.12) 100%
-    ),
-    radial-gradient(
-      ellipse 90% 42% at 50% 0%,
-      rgb(var(--hud-accent-rgb) / 0.08),
-      transparent 70%
-    ),
+        180deg,
+        rgb(0 0 0 / 0.16) 0%,
+        rgb(255 255 255 / 0.24) 13%,
+        rgb(255 255 255 / 0.07) 30%,
+        rgb(0 0 0 / 0) 46%,
+        rgb(0 0 0 / 0.2) 74%,
+        rgb(0 0 0 / 0.52) 100%
+      )
+      content-box,
+    /* The silk borders wrap around the roll at both ends. */
+    url('/scroll/brocade.svg') left top / 12px auto repeat-y content-box,
+    url('/scroll/brocade.svg') right top / 12px auto repeat-y content-box,
     linear-gradient(
-      180deg,
-      color-mix(in srgb, var(--color-surface-2) 48%, var(--color-surface)) 0%,
-      var(--color-surface) 22%,
-      var(--color-surface) 82%,
-      color-mix(in srgb, var(--color-surface-2) 55%, var(--color-surface)) 100%
-    );
+        90deg,
+        var(--scroll-silk) 0,
+        var(--scroll-silk) var(--scroll-silk-w),
+        transparent var(--scroll-silk-w),
+        transparent calc(100% - var(--scroll-silk-w)),
+        var(--scroll-silk) calc(100% - var(--scroll-silk-w)),
+        var(--scroll-silk) 100%
+      )
+      content-box,
+    url('/scroll/paper-fiber.svg') 0 0 / 400px 400px repeat content-box,
+    linear-gradient(var(--scroll-roll-paper), var(--scroll-roll-paper)) content-box;
+  background-blend-mode: normal, normal, normal, normal, normal, normal, overlay, normal;
+  filter: drop-shadow(0 6px 7px var(--scroll-cast-shadow));
+}
+
+.scroll-roll {
+  position: relative;
+  width: 100%;
+  flex-shrink: 0;
+}
+
+/* The unrolled sheet. */
+.scroll-sheet {
+  position: relative;
+  width: calc(100% - 2 * var(--scroll-knob-w));
+  background:
+    url('/scroll/paper-fiber.svg') 0 0 / 400px 400px repeat,
+    linear-gradient(var(--scroll-paper), var(--scroll-paper));
+  background-blend-mode: overlay, normal;
   box-shadow:
-    6px 0 0 0 var(--manga-shadow),
-    0 24px 56px -14px var(--hud-shadow);
+    0 2px 5px rgb(0 0 0 / 0.28),
+    0 34px 64px -22px var(--scroll-cast-shadow);
 }
 
-/* Curved shadow cast by the top and bottom cylindrical rollers onto the parchment */
-.secret-scroll-curl-top {
+/* Title block that stays pinned while the sheet scrolls. It is the same paper as the
+   sheet, so it reads as part of the scroll rather than a bar laid over it. */
+.scroll-sheet-header {
+  position: sticky;
+  top: -1rem;
+  z-index: 20;
+  margin-inline: calc(-1 * var(--scroll-pad-x));
+  padding: 1rem var(--scroll-pad-x) 0.75rem;
+  border-bottom: 1px solid color-mix(in srgb, var(--color-fg) 24%, transparent);
+  background:
+    url('/scroll/paper-fiber.svg') 0 0 / 400px 400px repeat,
+    linear-gradient(var(--scroll-paper), var(--scroll-paper));
+  background-blend-mode: overlay, normal;
+  box-shadow: 0 8px 10px -10px var(--scroll-cast-shadow);
+}
+
+/* Silk borders run down both edges, above the content so sticky headers pass under them. */
+.scroll-sheet::before,
+.scroll-sheet::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 25;
+  width: var(--scroll-silk-w);
+  pointer-events: none;
+  background:
+    url('/scroll/brocade.svg') left top / 12px auto repeat,
+    var(--scroll-silk);
+}
+
+.scroll-sheet::before {
+  left: 0;
+  box-shadow:
+    inset -1px 0 0 0 rgb(240 210 138 / 0.5),
+    2px 0 4px -1px rgb(0 0 0 / 0.35);
+}
+
+.scroll-sheet::after {
+  right: 0;
+  box-shadow:
+    inset 1px 0 0 0 rgb(240 210 138 / 0.5),
+    -2px 0 4px -1px rgb(0 0 0 / 0.35);
+}
+
+/* Shadow the rolls cast on the sheet where it curves away under them. */
+.scroll-sheet-curl-top,
+.scroll-sheet-curl-bottom {
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 30;
+  pointer-events: none;
+}
+
+.scroll-sheet-curl-top {
+  top: 0;
+  height: 1.5rem;
   background: linear-gradient(
     180deg,
-    rgb(0 0 0 / 0.34) 0%,
-    rgb(0 0 0 / 0.1) 45%,
+    var(--scroll-cast-shadow) 0%,
+    rgb(0 0 0 / 0.12) 42%,
     transparent 100%
   );
 }
 
-.secret-scroll-curl-bottom {
-  background: linear-gradient(
-    0deg,
-    rgb(0 0 0 / 0.38) 0%,
-    rgb(0 0 0 / 0.12) 48%,
-    transparent 100%
-  );
+.scroll-sheet-curl-bottom {
+  bottom: 0;
+  height: 1.25rem;
+  background: linear-gradient(0deg, rgb(0 0 0 / 0.3) 0%, rgb(0 0 0 / 0.08) 50%, transparent 100%);
 }
 
-[data-theme='scroll'] .secret-scroll-roller {
-  background-image: linear-gradient(
-    180deg,
-    #6e4b30 0%,
-    #4c301c 35%,
-    #352012 72%,
-    #211309 100%
-  );
-}
-
-[data-theme='scroll'] .secret-scroll-curl-top {
+[data-theme='scroll'] .scroll-sheet-curl-top {
   background: linear-gradient(
     180deg,
-    rgb(24 18 14 / 0.24) 0%,
-    rgb(24 18 14 / 0.07) 45%,
+    rgb(24 18 14 / 0.3) 0%,
+    rgb(24 18 14 / 0.08) 45%,
     transparent 100%
   );
 }
 
-[data-theme='scroll'] .secret-scroll-curl-bottom {
-  background: linear-gradient(
-    0deg,
-    rgb(24 18 14 / 0.28) 0%,
-    rgb(24 18 14 / 0.08) 48%,
-    transparent 100%
-  );
+[data-theme='scroll'] .scroll-sheet-curl-bottom {
+  background: linear-gradient(0deg, rgb(24 18 14 / 0.2) 0%, rgb(24 18 14 / 0.05) 50%, transparent 100%);
 }

@@ -11,6 +11,8 @@ import { contrast, renderStyles } from '../../../test/color';
 const STYLESHEETS = [
   'node_modules/@solana/wallet-adapter-react-ui/styles.css',
   'src/app/styles/tokens.css',
+  // The wallet picker is drawn on the scroll frame, whose paper colour is defined here.
+  'src/app/styles/scroll-modal.css',
   'src/app/styles/wallet-adapter.css',
 ];
 

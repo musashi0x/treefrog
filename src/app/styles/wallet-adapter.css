@@ -79,13 +79,60 @@
   color: var(--color-accent-text) !important;
 }
 
+/* The wallet picker is framed as the same unrolled scroll as the app's own dialogs
+   (see scroll-modal.css): a sheet of paper with silk borders, a roll above and below. */
 .wallet-adapter-modal-wrapper {
-  background-color: var(--color-surface) !important;
-  border: 2px solid var(--ink-border) !important;
-  box-shadow: 6px 6px 0 0 var(--manga-shadow) !important;
-  border-radius: var(--radius-panel) !important;
+  background-color: var(--scroll-paper) !important;
+  background-image:
+    url('/scroll/brocade.svg'),
+    url('/scroll/brocade.svg'),
+    linear-gradient(
+      90deg,
+      var(--scroll-silk) 0,
+      var(--scroll-silk) var(--scroll-silk-w),
+      transparent var(--scroll-silk-w),
+      transparent calc(100% - var(--scroll-silk-w)),
+      var(--scroll-silk) calc(100% - var(--scroll-silk-w)),
+      var(--scroll-silk) 100%
+    ),
+    url('/scroll/paper-fiber.svg') !important;
+  background-position: left top, right top, 0 0, 0 0 !important;
+  background-size: 12px auto, 12px auto, auto, 400px 400px !important;
+  background-repeat: repeat-y, repeat-y, no-repeat, repeat !important;
+  background-blend-mode: normal, normal, normal, overlay !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow:
+    0 2px 5px rgb(0 0 0 / 0.28),
+    0 34px 64px -22px var(--scroll-cast-shadow) !important;
+  padding-block: 0.75rem 1rem !important;
   color: var(--color-fg) !important;
   font-family: var(--font-sans) !important;
+}
+
+.wallet-adapter-modal-wrapper::before,
+.wallet-adapter-modal-wrapper::after {
+  content: '';
+  position: absolute;
+  left: calc(-1 * var(--scroll-knob-w));
+  right: calc(-1 * var(--scroll-knob-w));
+  z-index: 2;
+  pointer-events: none;
+}
+
+/* On phones the library leaves a 1rem gutter; widen it so the knobs stay on screen. */
+@media (max-width: 480px) {
+  .wallet-adapter-modal-wrapper {
+    margin-inline: calc(var(--scroll-knob-w) - 0.75rem) !important;
+  }
+}
+
+.wallet-adapter-modal-wrapper::before {
+  top: calc(0.25rem - var(--scroll-roll-h));
+}
+
+.wallet-adapter-modal-wrapper::after {
+  bottom: calc(0.25rem - var(--scroll-roll-h));
 }
 
 .wallet-adapter-modal-title {

@@ -191,16 +191,14 @@ export function CalcWalkthroughSheet({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         open={open}
-        variant="scroll"
         scrollViewportRef={scrollViewportRef}
-        sealKanji={variantKanji}
         data-testid="calc-walkthrough-sheet"
         data-variant={variant}
         aria-describedby="calc-walkthrough-desc"
       >
         <div
           data-testid="walkthrough-sticky-header"
-          className="manga-halftone sticky -top-4 z-20 -mx-6 border-b-2 border-border bg-surface/95 px-6 pt-4 pb-3 backdrop-blur-sm sm:-mx-9 sm:px-9"
+          className="scroll-sheet-header"
         >
           <div className="flex items-start justify-between gap-3">
             <div className="flex min-w-0 items-start gap-2.5">

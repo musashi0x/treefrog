@@ -52,4 +52,31 @@ describe('Sheet', () => {
     },
     15_000,
   );
+
+  it('frames every sheet as an unrolled scroll, with a roll above and below the content', async () => {
+    render(<SheetHarness />);
+    fireEvent.click(screen.getByRole('button', { name: 'Open Sheet' }));
+
+    const dialog = await screen.findByTestId('test-sheet');
+    const top = screen.getByTestId('secret-scroll-roller-top');
+    const body = screen.getByTestId('secret-scroll-body');
+    const bottom = screen.getByTestId('secret-scroll-roller-bottom');
+
+    expect(dialog.contains(top)).toBe(true);
+    expect(body.contains(screen.getByText('Exit Panel'))).toBe(true);
+    expect(top.compareDocumentPosition(body) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(body.compareDocumentPosition(bottom) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('keeps the rolls decorative: no text and hidden from assistive tech', async () => {
+    render(<SheetHarness />);
+    fireEvent.click(screen.getByRole('button', { name: 'Open Sheet' }));
+    await screen.findByTestId('test-sheet');
+
+    for (const id of ['secret-scroll-roller-top', 'secret-scroll-roller-bottom']) {
+      const roll = screen.getByTestId(id);
+      expect(roll.getAttribute('aria-hidden')).toBe('true');
+      expect(roll.textContent).toBe('');
+    }
+  });
 });

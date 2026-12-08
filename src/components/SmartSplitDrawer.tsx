@@ -371,14 +371,8 @@ export function SmartSplitDrawer({
 
   return (
     <Sheet open={true} onOpenChange={(open) => !open && onClose()}>
-      <SheetContent
-        open={true}
-        flush
-        data-testid="smart-split-drawer"
-        className="max-h-[92dvh] border-l-2 border-border bg-surface text-fg md:h-full md:max-h-none"
-      >
-        {/* Metallic Headband Header: Shadow Clone Split (Kage Bunshin · 影分身) */}
-        <div className="headband-plate flex shrink-0 items-start justify-between gap-3 border-b-2 border-border px-4 py-3.5 sm:px-5 sm:py-4">
+      <SheetContent open={true} size="narrow" data-testid="smart-split-drawer">
+        <div className="scroll-sheet-header flex items-start justify-between gap-3">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border-2 border-[rgb(var(--hud-chakra-rgb,56_189_248)/0.65)] bg-[rgb(var(--hud-chakra-rgb,56_189_248)/0.16)] text-[var(--color-chakra,#38bdf8)]">
@@ -389,9 +383,6 @@ export function SmartSplitDrawer({
                 )}
               </span>
               <div className="min-w-0">
-                <span className="block font-mono text-[10px] font-bold uppercase tracking-wider text-[var(--color-chakra,#38bdf8)]">
-                  Kage Bunshin · 影分身
-                </span>
                 <SheetTitle className="break-words font-display text-base font-bold leading-snug text-fg">
                   {activeMode === 'safe-buy'
                     ? `Safe Strike Cap · ${report.token.symbol}`
@@ -417,8 +408,7 @@ export function SmartSplitDrawer({
           </SheetClose>
         </div>
 
-        {/* Scrollable Body */}
-        <div className="min-h-0 flex-1 space-y-3.5 overflow-y-auto px-4 pt-3.5 pb-6 sm:space-y-4 sm:px-5 sm:pt-4">
+        <div className="space-y-3.5 pt-4 sm:space-y-4">
           {/* Token Summary Strip */}
           <div className="manga-panel flex flex-wrap items-center justify-between gap-2 rounded-lg border-2 border-border bg-bg px-3 py-2 text-xs sm:px-3.5 sm:py-2.5">
             <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -524,7 +514,8 @@ export function SmartSplitDrawer({
                       className="h-3.5 w-3.5 shrink-0"
                       aria-hidden="true"
                     />
-                    Shadow Clones (1x / 4x / 10x)
+                    Shadow Clones
+                    <span className="hidden sm:inline">(1x / 4x / 10x)</span>
                   </button>
                 </div>
 

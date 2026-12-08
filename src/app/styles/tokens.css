@@ -14,6 +14,7 @@
   --color-fg-subtle: #84786e;
   --color-accent: #ff5a1f;
   --color-accent-fg: #fff9f5;
+  --color-accent-text: #ff5a1f;
   --color-chakra: #38bdf8;
   --color-gain: #22d3a6;
   --color-warn: #f59e0b;
@@ -38,6 +39,7 @@
   --color-fg-subtle: #84786e;
   --color-accent: #ff5a1f;
   --color-accent-fg: #fff9f5;
+  --color-accent-text: #ff5a1f;
   --color-chakra: #38bdf8;
   --color-gain: #22d3a6;
   --color-warn: #f59e0b;
@@ -78,6 +80,7 @@
   --color-fg-subtle: #8c707e;
   --color-accent: #ef233c;
   --color-accent-fg: #fff5f6;
+  --color-accent-text: #ff4d61;
   --color-chakra: #c084fc;
   --color-gain: #34d399;
   --color-warn: #f59e0b;
@@ -118,6 +121,7 @@
   --color-fg-subtle: #786655;
   --color-accent: #dc3c14;
   --color-accent-fg: #fffaf5;
+  --color-accent-text: #a8300f;
   --color-chakra: #0284c7;
   --color-gain: #0d7a5f;
   --color-warn: #b45309;

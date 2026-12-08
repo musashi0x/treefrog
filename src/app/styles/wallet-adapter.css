@@ -27,7 +27,7 @@
 .wallet-adapter-button-trigger:hover:not([disabled]) {
   background-color: var(--color-surface-2) !important;
   border-color: var(--color-accent) !important;
-  color: var(--color-accent) !important;
+  color: var(--color-accent-text) !important;
   box-shadow:
     3px 3px 0 0 var(--manga-shadow),
     0 0 16px -4px rgb(var(--hud-accent-rgb) / 0.36) !important;
@@ -43,7 +43,7 @@
 }
 
 .wallet-adapter-button-trigger.wallet-adapter-icon-only:hover:not([disabled]) {
-  color: var(--color-accent) !important;
+  color: var(--color-accent-text) !important;
 }
 
 .wallet-adapter-dropdown-list {
@@ -76,7 +76,7 @@
 
 .wallet-adapter-dropdown-list-item:not([disabled]):hover {
   background-color: var(--color-surface-2) !important;
-  color: var(--color-accent) !important;
+  color: var(--color-accent-text) !important;
 }
 
 .wallet-adapter-modal-wrapper {
@@ -99,6 +99,15 @@
   border: 1.5px solid var(--ink-border) !important;
 }
 
+/* The library paints the close icon #777 and turns it white on hover; follow the theme instead. */
+.wallet-adapter-modal-button-close svg {
+  fill: currentColor !important;
+}
+
+.wallet-adapter-modal-button-close:hover {
+  color: var(--color-fg) !important;
+}
+
 .wallet-adapter-modal-list .wallet-adapter-button {
   background-color: var(--color-surface-2) !important;
   color: var(--color-fg) !important;
@@ -106,6 +115,69 @@
   border-radius: 0.5rem !important;
 }
 
-.wallet-adapter-modal-list .wallet-adapter-button:hover {
-  background-color: var(--color-border) !important;
+/* Lift the option like a manga panel; --color-border is ink-black in the Scroll theme, so never use it as a fill. */
+.wallet-adapter-modal-list .wallet-adapter-button:hover:not([disabled]) {
+  background-color: var(--color-surface) !important;
+  color: var(--color-fg) !important;
+  border-color: var(--color-accent) !important;
+  box-shadow: 3px 3px 0 0 var(--color-accent) !important;
+}
+
+/* The library leaves "More options" white, which disappears on the Scroll theme's parchment. */
+.wallet-adapter-modal-list-more {
+  color: var(--color-fg-muted) !important;
+  font-family: var(--font-sans) !important;
+  font-weight: 600 !important;
+}
+
+.wallet-adapter-modal-list-more svg {
+  fill: currentColor !important;
+}
+
+.wallet-adapter-modal-list-more:hover {
+  color: var(--color-fg) !important;
+}
+
+/* The library draws white focus rings, invisible on the Scroll theme's parchment. */
+.wallet-adapter-button:not([disabled]):focus-visible,
+.wallet-adapter-modal-button-close:focus-visible,
+.wallet-adapter-modal-list-more:focus-visible {
+  outline: 2px solid var(--color-accent) !important;
+  outline-offset: 2px !important;
+}
+
+/* Modal chrome: theme backdrop, app fonts, and an inset list so options don't touch the frame. */
+.wallet-adapter-modal-overlay {
+  background: var(--hud-backdrop) !important;
+}
+
+.wallet-adapter-modal-wrapper .wallet-adapter-button {
+  font-family: var(--font-sans) !important;
+}
+
+.wallet-adapter-modal-list {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 0.5rem !important;
+  padding: 0 1.25rem 0.5rem !important;
+  box-sizing: border-box !important;
+}
+
+.wallet-adapter-modal-list .wallet-adapter-button {
+  font-size: 0.9375rem !important;
+  font-weight: 600 !important;
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease,
+    box-shadow 150ms ease !important;
+}
+
+/* "No wallet installed" state: the library's purple CTA becomes the theme's kunai button. */
+.wallet-adapter-modal-middle-button {
+  background-color: var(--color-accent) !important;
+  color: var(--color-accent-fg) !important;
+  border: 2px solid var(--ink-border) !important;
+  box-shadow: 3px 3px 0 0 var(--manga-shadow) !important;
+  font-family: var(--font-sans) !important;
+  font-weight: 700 !important;
 }

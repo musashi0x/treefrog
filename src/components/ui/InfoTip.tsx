@@ -35,12 +35,6 @@ export function InfoTip({ term, label, className = '' }: InfoTipProps) {
           className="shinobi-scroll-card z-[70] max-w-[min(20rem,calc(100vw-1.5rem))] rounded-lg border-2 border-accent/65 bg-surface px-3 py-2.5 text-xs leading-relaxed text-fg shadow-[4px_4px_0_0_var(--hud-shadow)]"
         >
           <div className="flex items-center gap-1.5">
-            <span
-              aria-hidden="true"
-              className="hanko-stamp font-display inline-flex h-4 w-4 shrink-0 items-center justify-center rounded border border-accent/60 bg-accent/15 text-[9px] font-black leading-none text-accent-text"
-            >
-              術
-            </span>
             <p className="font-display font-black text-accent-text">{termName}</p>
           </div>
           <p className="mt-1 text-fg-muted">{definition}</p>

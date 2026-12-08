@@ -166,6 +166,8 @@ describe('TokenReportClient calculation walkthrough', () => {
     const infoTips = screen.getAllByRole('button', {
       name: new RegExp(`About ${GUARD_TERMS.ROUND_TRIP_COST}`),
     });
+    // One definition per term: the sell-back tile does not repeat the round-trip tooltip.
+    expect(infoTips).toHaveLength(1);
     fireEvent.click(infoTips[0]);
     expect(screen.queryByTestId('calc-walkthrough-sheet')).toBeNull();
     expect(screen.queryByTestId('walkthrough-trigger-target-buy-size')).toBeNull();

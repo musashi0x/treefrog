@@ -92,12 +92,6 @@ export function SwapRouteDiagram({
         data-testid="swap-route-diagram"
         className="shinobi-scroll-card flex flex-wrap items-center gap-2 rounded-xl border-2 border-gain/55 bg-gain/8 px-3 py-2 text-xs"
       >
-        <span
-          aria-hidden="true"
-          className="hanko-stamp inline-flex h-4 w-4 items-center justify-center rounded-sm border border-gain font-display text-[9px] font-black text-gain"
-        >
-          安
-        </span>
         <CheckCircle2 className="h-4 w-4 shrink-0 text-gain" aria-hidden="true" />
         <span className="font-display font-bold text-gain">Direct Cash Asset (USDC)</span>
         <span className="text-fg-muted">
@@ -113,12 +107,6 @@ export function SwapRouteDiagram({
         data-testid="swap-route-diagram"
         className="explosive-tag flex flex-wrap items-center gap-2 rounded-xl border-2 border-dashed border-loss bg-loss/8 px-3 py-2.5 text-xs"
       >
-        <span
-          aria-hidden="true"
-          className="hanko-stamp inline-flex h-5 w-5 items-center justify-center rounded-sm border border-loss font-display text-[10px] font-black text-loss"
-        >
-          罠
-        </span>
         <span className="rounded border-2 border-border bg-surface px-2 py-0.5 font-bold text-fg">
           {formatTokenBalance(token.uiBalance)} {token.symbol}
         </span>
@@ -154,12 +142,6 @@ export function SwapRouteDiagram({
     >
       <div className="mb-2 flex items-center justify-between gap-2 text-[11px] text-fg-subtle">
         <span className="inline-flex items-center gap-1.5 font-display font-bold uppercase tracking-wide text-fg">
-          <span
-            aria-hidden="true"
-            className="hanko-stamp inline-flex h-4 w-4 items-center justify-center rounded-sm border border-accent/60 bg-accent/10 text-[9px] font-black text-accent-text"
-          >
-            路
-          </span>
           <Route className="h-3.5 w-3.5 text-accent-text" aria-hidden="true" />
           Jutsu Route Trace · Jupiter Swap V2
         </span>

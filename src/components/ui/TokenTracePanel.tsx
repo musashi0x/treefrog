@@ -221,12 +221,6 @@ export function TokenTracePanel({
       {/* Header + Tabs */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b-2 border-border pb-3.5">
         <div className="flex flex-wrap items-center gap-2">
-          <span
-            aria-hidden="true"
-            className="hanko-stamp inline-flex h-6 w-6 items-center justify-center rounded-sm border border-accent bg-accent/15 font-display text-xs font-black text-accent-text"
-          >
-            術
-          </span>
           <span className="font-display text-sm font-black uppercase tracking-wide text-fg">
             Jutsu Route Trace — {token.symbol}
           </span>
@@ -315,7 +309,6 @@ export function TokenTracePanel({
             <div className="shinobi-scroll-card rounded-lg border-2 border-border bg-surface p-3">
               <div className="flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-fg-subtle">
-                  <span aria-hidden="true" className="hanko-stamp rounded-sm border border-border px-1 text-[9px] font-black text-accent-text">壱</span>
                   1. Displayed Spot Value
                 </span>
                 <span className="rounded border border-border bg-surface-2 px-1.5 py-0.5 text-[10px] font-semibold text-fg-muted">
@@ -335,7 +328,6 @@ export function TokenTracePanel({
             <div className="shinobi-scroll-card rounded-lg border-2 border-border bg-surface p-3">
               <div className="flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-fg-subtle">
-                  <span aria-hidden="true" className="hanko-stamp rounded-sm border border-border px-1 text-[9px] font-black text-accent-text">弐</span>
                   2. Executable Exit Quote
                 </span>
                 <span className="rounded border border-accent/40 bg-accent/10 px-1.5 py-0.5 text-[10px] font-semibold text-accent-text">
@@ -361,7 +353,6 @@ export function TokenTracePanel({
             <div className="shinobi-scroll-card rounded-lg border-2 border-border bg-surface p-3">
               <div className="flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-fg-subtle">
-                  <span aria-hidden="true" className="hanko-stamp rounded-sm border border-border px-1 text-[9px] font-black text-loss">参</span>
                   3. Slippage Impact
                 </span>
                 <span className="num text-[10px] font-bold text-loss">

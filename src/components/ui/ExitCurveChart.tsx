@@ -211,12 +211,6 @@ export function ExitImpactCurveChart({
     >
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
         <div className="flex flex-wrap items-center gap-2">
-          <span
-            aria-hidden="true"
-            className="hanko-stamp inline-flex h-5 w-5 items-center justify-center rounded-sm border border-accent bg-accent/12 font-display text-[10px] font-black text-accent-text"
-          >
-            衝
-          </span>
           <span className="font-display font-black uppercase tracking-wide text-fg">
             Exit-Size Price Impact Curve
           </span>
@@ -706,12 +700,6 @@ export function RoundTripCurveChart({
     >
       <div className="mb-2 flex flex-wrap items-start justify-between gap-2 text-xs">
         <div className="flex min-w-0 items-start gap-2">
-          <span
-            aria-hidden="true"
-            className="hanko-stamp mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-sm border border-accent bg-accent/12 font-display text-xs font-black text-accent-text"
-          >
-            術
-          </span>
           <div className="min-w-0">
             <h3 className="font-display text-sm font-black uppercase tracking-wide text-fg">
               Jutsu Round-Trip Cost Curve (Buy → Sell)

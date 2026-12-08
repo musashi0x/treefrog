@@ -83,12 +83,6 @@ export function WhatIfExitSlider({
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 font-display font-black uppercase tracking-wide text-fg">
-          <span
-            aria-hidden="true"
-            className="hanko-stamp inline-flex h-5 w-5 items-center justify-center rounded-sm border border-accent bg-accent/12 text-[10px] font-black text-accent-text"
-          >
-            術
-          </span>
           <SlidersHorizontal className="h-3.5 w-3.5 text-accent-text" aria-hidden="true" />
           <span>Shadow Split &ldquo;What-If&rdquo; Exit Simulator</span>
         </div>
@@ -310,12 +304,6 @@ export function LpDrainStressTester({
         className="manga-panel shinobi-scroll-card flex h-full flex-col justify-between rounded-xl border-2 border-border bg-surface p-4 text-xs sm:p-5"
       >
         <div className="flex items-center gap-2 font-display font-black uppercase tracking-wide text-fg">
-          <span
-            aria-hidden="true"
-            className="hanko-stamp inline-flex h-5 w-5 items-center justify-center rounded-sm border border-border text-[10px] font-black text-fg-subtle"
-          >
-            封
-          </span>
           <Droplets className="h-4 w-4 text-fg-subtle" aria-hidden="true" />
           <span>Chakra Drain Stress Test</span>
         </div>
@@ -366,12 +354,6 @@ export function LpDrainStressTester({
       <div>
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2">
-            <span
-              aria-hidden="true"
-              className="hanko-stamp inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-sm border border-warn bg-warn/15 font-display text-xs font-black text-warn"
-            >
-              封
-            </span>
             <Droplets className="h-4 w-4 shrink-0 text-warn" aria-hidden="true" />
             <h3 className="font-display text-sm font-black uppercase tracking-wide text-fg">
               Chakra Drain Stress Test

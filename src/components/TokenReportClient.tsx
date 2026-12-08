@@ -21,6 +21,7 @@ import {
   AlertTriangle,
   ArrowLeft,
   ArrowRight,
+  ArrowUpRight,
   Calculator,
   Check,
   Clock,
@@ -33,7 +34,6 @@ import {
   Share2,
   ShieldAlert,
   ShieldCheck,
-  Sparkles,
   Split,
   Wallet,
   X,
@@ -142,37 +142,6 @@ function TileHeaderActions({ children }: { children: ReactNode }) {
       </span>
       <span className="relative z-10">{children}</span>
     </span>
-  );
-}
-
-function HeadbandSectionDivider({
-  kanji,
-  title,
-  subtitle,
-}: {
-  kanji: string;
-  title: string;
-  subtitle?: string;
-}) {
-  return (
-    <div className="headband-plate flex flex-wrap items-center justify-between gap-2 rounded-xl border-2 border-border px-4 py-2">
-      <div className="flex items-center gap-2.5">
-        <span
-          aria-hidden="true"
-          className="hanko-stamp inline-flex h-7 w-7 items-center justify-center rounded-md border border-accent/65 bg-accent/15 font-display text-xs font-bold text-accent-text"
-        >
-          {kanji}
-        </span>
-        <span className="font-display text-xs font-bold uppercase tracking-wider text-fg sm:text-sm">
-          {title}
-        </span>
-      </div>
-      {subtitle ? (
-        <span className="font-sans text-[10px] font-semibold uppercase tracking-wider text-fg-subtle">
-          {subtitle}
-        </span>
-      ) : null}
-    </div>
   );
 }
 
@@ -805,7 +774,7 @@ export function TokenReportClient({
               data-testid="open-safe-entry-blink"
               className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-md border-2 border-accent/65 bg-accent/15 px-2.5 font-display text-[11px] font-bold text-accent-text transition hover:bg-accent/25 sm:text-xs"
             >
-              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+              <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Summoning Blink</span>
             </Link>
 
@@ -928,7 +897,7 @@ export function TokenReportClient({
                 <div className="min-w-0 flex-1 space-y-1.5">
                   <div className="inline-flex items-center gap-1.5 rounded border border-border bg-bg/90 px-2 py-0.5 font-sans text-[10px] font-bold uppercase tracking-wider text-accent-text">
                     <ScrollText className="h-3 w-3" aria-hidden="true" />
-                    <span>Shinobi Threat Scroll · {verdictKanji}</span>
+                    <span>Shinobi Threat Scroll</span>
                   </div>
                   <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5">
                     <h1 className="break-words font-display text-2xl font-bold tracking-normal text-fg sm:text-3xl">
@@ -1104,9 +1073,6 @@ export function TokenReportClient({
                       <span className="font-sans text-[10px] font-bold uppercase tracking-wider text-fg-subtle">
                         Immediate Sell-Back
                       </span>
-                      <TileHeaderActions>
-                        <InfoTip term="ROUND_TRIP_COST" />
-                      </TileHeaderActions>
                     </div>
                     <div
                       data-testid="round-trip-proceeds"
@@ -1230,7 +1196,6 @@ export function TokenReportClient({
                 <div className="min-w-0 space-y-2">
                   <div className="flex items-center gap-1.5 font-display text-xs font-bold text-fg">
                     <span>{GUARD_TERMS.MAX_SAFE_BUY} Thresholds</span>
-                    <InfoTip term="MAX_SAFE_BUY" />
                     <button
                       type="button"
                       data-testid="walkthrough-trigger-max-safe-buy"
@@ -1447,13 +1412,6 @@ export function TokenReportClient({
               </div>
             ) : null}
 
-            {/* Headband Section Divider: Jutsu Curve & Drain Stress Test */}
-            <HeadbandSectionDivider
-              kanji="術"
-              title="Jutsu Depth Curve & Chakra Drain Stress Test"
-              subtitle="Jupiter V2 Multi-Size Quotes · AMM Reserve Stress"
-            />
-
             {/* Round-Trip Cost Curve + Interactive LP Drain Stress Test */}
             <motion.div
               initial={isInstantMotion ? false : { opacity: 0, y: 8 }}
@@ -1482,13 +1440,6 @@ export function TokenReportClient({
               />
             </motion.div>
 
-            {/* Headband Section Divider: Whale Ambush Pressure */}
-            <HeadbandSectionDivider
-              kanji="影"
-              title="Whale Ambush & Top-Holder Dump Pressure"
-              subtitle="Simulated Simultaneous Top-Holder Exits"
-            />
-
             {/* Holder Dump Pressure Simulation */}
             <motion.section
               aria-label="Holder Dump Pressure"
@@ -1516,13 +1467,6 @@ export function TokenReportClient({
               />
             </motion.section>
 
-            {/* Headband Section Divider: Drain Scroll & Security Seals */}
-            <HeadbandSectionDivider
-              kanji="封"
-              title="Live Drain Scroll & Shinobi Security Seals"
-              subtitle="CoinGecko Onchain · Token Authorities · 24h Activity"
-            />
-
             {/* Live CoinGecko Drain Radar + Token Security Panel */}
             <motion.section
               aria-label="Live Drain Radar and Token Security"
@@ -1540,12 +1484,6 @@ export function TokenReportClient({
             >
               {/* Pool Drain Scroll */}
               <div className="manga-panel shinobi-scroll-card relative flex h-full min-w-0 flex-col justify-between gap-3.5 overflow-hidden rounded-xl border-2 border-border p-4 text-xs sm:p-5">
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute right-3 bottom-2 select-none font-display text-5xl font-bold text-accent/8"
-                >
-                  危
-                </span>
                 <div className="relative z-10 min-w-0 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex min-w-0 items-center gap-2 font-display text-sm font-bold text-fg">
@@ -1661,12 +1599,6 @@ export function TokenReportClient({
 
               {/* Token Security & Ambush Seals */}
               <div className="manga-panel shinobi-scroll-card relative flex h-full min-w-0 flex-col gap-3 overflow-hidden rounded-xl border-2 border-border p-4 text-xs sm:p-5">
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute right-3 bottom-2 select-none font-display text-5xl font-bold text-accent/8"
-                >
-                  封
-                </span>
                 <div className="relative z-10 flex flex-wrap items-center justify-between gap-2">
                   <div className="flex min-w-0 items-center gap-2 font-display text-sm font-bold text-fg">
                     <ShieldCheck

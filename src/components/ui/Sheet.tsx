@@ -8,7 +8,7 @@ import {
   useRef,
 } from 'react';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
-import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { AnimatePresence, motion, useIsPresent, useReducedMotion } from 'motion/react';
 
 export interface SheetProps {
   open: boolean;
@@ -43,8 +43,39 @@ function ScrollRoll({ position }: { position: 'top' | 'bottom' }) {
     <div
       aria-hidden="true"
       data-testid={`secret-scroll-roller-${position}`}
-      className="scroll-roll z-10 select-none"
+      className={`scroll-roll scroll-roll-${position} z-10 select-none`}
     />
+  );
+}
+
+/** How long the stylesheet takes to roll the scroll shut (--scroll-rollup-ms), in seconds. */
+const ROLL_UP_SECONDS = 0.3;
+
+/**
+ * The two rolls with the sheet between them. The stylesheet unrolls it from the centre when
+ * it mounts, and rolls it back up once it is dismissed: it stays mounted for the exit, and
+ * `data-closing` tells the stylesheet which way to play.
+ */
+export function ScrollFrame({
+  instant,
+  children,
+}: {
+  instant: boolean;
+  children: ReactNode;
+}) {
+  const isPresent = useIsPresent();
+
+  return (
+    <div
+      data-testid="secret-scroll-frame"
+      data-motion={instant ? 'off' : 'on'}
+      data-closing={isPresent ? undefined : 'true'}
+      className="scroll-frame"
+    >
+      <ScrollRoll position="top" />
+      {children}
+      <ScrollRoll position="bottom" />
+    </div>
   );
 }
 
@@ -59,8 +90,8 @@ export function SheetContent({
   ...rest
 }: SheetContentProps) {
   const prefersReducedMotion = useReducedMotion();
-  // Reduced motion (and tests): no unroll on open, and the dialog closes at once instead of
-  // waiting on exit animations.
+  // Reduced motion (and tests): the scroll opens already unrolled, and the dialog closes at
+  // once instead of waiting to be rolled shut.
   const isInstant = Boolean(prefersReducedMotion) || process.env.NODE_ENV === 'test';
   const previousFocusRef = useRef<HTMLElement | null>(null);
 
@@ -93,8 +124,12 @@ export function SheetContent({
               data-testid="sheet-backdrop"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
-              exit={isInstant ? undefined : { opacity: 0 }}
-              transition={isInstant ? { duration: 0.01 } : { duration: 0.28 }}
+              exit={
+                isInstant
+                  ? undefined
+                  : { opacity: 0, transition: { duration: 0.2, delay: ROLL_UP_SECONDS - 0.12 } }
+              }
+              transition={isInstant ? { duration: 0.01 } : { duration: 0.22 }}
               className="fixed inset-0 z-50 bg-[var(--hud-backdrop)] backdrop-blur-sm"
             />
           </DialogPrimitive.Overlay>
@@ -106,58 +141,45 @@ export function SheetContent({
               onCloseAutoFocus={handleCloseAutoFocus}
               {...rest}
             >
+              {/* The rolled-up scroll pops in, unrolls, and on dismissal is rolled shut
+                  before it is taken away. The unroll itself lives in scroll-modal.css. */}
               <motion.div
-                initial={isInstant ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: -10 }}
-                animate={isInstant ? { opacity: 1 } : { opacity: 1, scale: 1, y: 0 }}
-                exit={isInstant ? undefined : { opacity: 0, scale: 0.97, y: -6 }}
+                initial={isInstant ? { opacity: 0 } : { opacity: 0, scale: 0.9 }}
+                animate={isInstant ? { opacity: 1 } : { opacity: 1, scale: 1 }}
+                exit={
+                  isInstant
+                    ? undefined
+                    : {
+                        opacity: 0,
+                        scale: 0.94,
+                        transition: { duration: 0.13, delay: ROLL_UP_SECONDS - 0.03 },
+                      }
+                }
                 transition={
                   isInstant
                     ? { duration: 0.01 }
-                    : { duration: 0.3, ease: [0.22, 1, 0.36, 1] }
+                    : { duration: 0.16, ease: [0.22, 1, 0.36, 1] }
                 }
-                className={`pointer-events-auto relative flex w-full flex-col items-center outline-none ${size === 'narrow' ? 'max-w-2xl' : 'max-w-4xl'} ${className}`}
+                className={`pointer-events-auto relative flex w-full justify-center py-[calc(var(--scroll-roll-h)-var(--scroll-roll-overlap))] outline-none ${size === 'narrow' ? 'max-w-2xl' : 'max-w-4xl'} ${className}`}
               >
-                <ScrollRoll position="top" />
-
-                {/* The sheet unrolls between the two rolls */}
-                <motion.div
-                  data-testid="secret-scroll-body"
-                  initial={
-                    isInstant
-                      ? { maxHeight: '85vh', opacity: 1 }
-                      : { maxHeight: '0vh', opacity: 0.65 }
-                  }
-                  animate={{ maxHeight: '85vh', opacity: 1 }}
-                  exit={
-                    isInstant
-                      ? undefined
-                      : {
-                          maxHeight: '0vh',
-                          opacity: 0.4,
-                          transition: { duration: 0.42, ease: [0.4, 0, 0.2, 1] },
-                        }
-                  }
-                  transition={
-                    isInstant
-                      ? { duration: 0.01 }
-                      : { duration: 0.88, ease: [0.22, 1, 0.36, 1] }
-                  }
-                  className="scroll-sheet z-0 -my-1 overflow-hidden text-fg"
-                >
-                  <div aria-hidden="true" className="scroll-sheet-curl-top" />
-                  <div aria-hidden="true" className="scroll-sheet-curl-bottom" />
-
-                  {/* Scrollable content */}
+                <ScrollFrame instant={isInstant}>
                   <div
-                    ref={scrollViewportRef}
-                    data-testid="secret-scroll-viewport"
-                    className="max-h-[85vh] overflow-y-auto overscroll-contain px-[var(--scroll-pad-x)] pt-4 pb-7"
+                    data-testid="secret-scroll-body"
+                    className="scroll-sheet z-0 overflow-hidden text-fg"
                   >
-                    {children}
-                  </div>
-                </motion.div>
+                    <div aria-hidden="true" className="scroll-sheet-curl-top" />
+                    <div aria-hidden="true" className="scroll-sheet-curl-bottom" />
 
-                <ScrollRoll position="bottom" />
+                    {/* Scrollable content */}
+                    <div
+                      ref={scrollViewportRef}
+                      data-testid="secret-scroll-viewport"
+                      className="max-h-[85vh] overflow-y-auto overscroll-contain px-[var(--scroll-pad-x)] pt-4 pb-7"
+                    >
+                      {children}
+                    </div>
+                  </div>
+                </ScrollFrame>
               </motion.div>
             </DialogPrimitive.Content>
           </div>

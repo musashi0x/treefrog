@@ -113,11 +113,7 @@
 .wallet-adapter-modal-wrapper::before,
 .wallet-adapter-modal-wrapper::after {
   content: '';
-  position: absolute;
-  left: calc(-1 * var(--scroll-knob-w));
-  right: calc(-1 * var(--scroll-knob-w));
   z-index: 2;
-  pointer-events: none;
 }
 
 /* On phones the library leaves a 1rem gutter; widen it so the knobs stay on screen. */
@@ -127,12 +123,15 @@
   }
 }
 
-.wallet-adapter-modal-wrapper::before {
-  top: calc(0.25rem - var(--scroll-roll-h));
+/* The picker unrolls and rolls up like the app's own dialogs (scroll-modal.css). The
+   library adds this class a tick after mounting and removes it 150ms before unmounting,
+   which is all the time there is to roll it shut. */
+.wallet-adapter-modal-fade-in .wallet-adapter-modal-wrapper {
+  animation: scroll-unroll var(--scroll-unroll-ms) cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 
-.wallet-adapter-modal-wrapper::after {
-  bottom: calc(0.25rem - var(--scroll-roll-h));
+.wallet-adapter-modal:not(.wallet-adapter-modal-fade-in) .wallet-adapter-modal-wrapper {
+  animation: scroll-rollup 150ms cubic-bezier(0.5, 0, 0.9, 0.4) forwards;
 }
 
 .wallet-adapter-modal-title {

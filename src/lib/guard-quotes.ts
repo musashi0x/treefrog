@@ -31,7 +31,10 @@ const RETRY_DELAY_MS = 400;
 export async function quoteRoundTripsWithRetry(
   requests: readonly RoundTripQuoteRequest[],
 ): Promise<RoundTripQuoteBatch> {
-  const quotes = await quoteRoundTripsBatch(requests);
+  // One lane per size (capped by the client), so the whole curve takes one round trip.
+  const quotes = await quoteRoundTripsBatch(requests, {
+    concurrency: requests.length,
+  });
 
   const failedIdx = quotes.flatMap((quote, idx) =>
     quote.degradedError ? [idx] : [],

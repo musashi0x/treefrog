@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  type ComponentProps,
   type ReactNode,
   useCallback,
   useEffect,
@@ -148,6 +149,11 @@ export interface DiscoverySafetyBoardProps {
   /** Snapped preset size used for the quick verdict scans. */
   scanSizeUsd: number;
   buildHref: (mint: string) => string;
+  /** Extra handlers for a pool's link, e.g. to start its report when the visitor reaches for it. */
+  linkHandlers?: (mint: string) => Pick<
+    ComponentProps<typeof Link>,
+    'onPointerEnter' | 'onPointerLeave' | 'onFocus' | 'onBlur' | 'onPointerDown'
+  >;
   dimmed?: boolean;
 }
 
@@ -155,6 +161,7 @@ export function DiscoverySafetyBoard({
   pools,
   scanSizeUsd,
   buildHref,
+  linkHandlers,
   dimmed = false,
 }: DiscoverySafetyBoardProps) {
   const [results, setResults] = useState<Record<string, QuickVerdictResult>>({});
@@ -264,6 +271,7 @@ export function DiscoverySafetyBoard({
       >
         <Link
           href={buildHref(pool.mint)}
+          {...linkHandlers?.(pool.mint)}
           data-testid={`discovery-pool-${pool.mint}`}
           className={`shinobi-scroll-card group flex min-w-0 flex-1 items-center gap-3 rounded-lg border-2 px-3 py-2.5 transition-transform duration-150 hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70 ${
             isTrap

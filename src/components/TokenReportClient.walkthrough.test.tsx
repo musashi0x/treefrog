@@ -9,6 +9,7 @@ import {
   getDemoTokenGuardReport,
 } from '@/lib/demo-wallets';
 import { GUARD_TERMS, WALKTHROUGH_COPY } from '@/lib/copy';
+import { clearGuardReportCache, loadGuardReport } from '@/lib/guard-report-cache';
 import type { DumpPressureResponse, TokenGuardReportResponse } from '@/lib/types';
 import { Toaster } from '@/components/ui/Toaster';
 
@@ -41,6 +42,7 @@ beforeAll(async () => {
 afterEach(() => {
   globalThis.fetch = ORIGINAL_FETCH;
   routerReplace.mockClear();
+  clearGuardReportCache();
 });
 
 afterAll(() => {
@@ -133,6 +135,34 @@ function renderReport(
   );
   return { report, seenUrls, getDumpCallCount: () => dumpCallCount };
 }
+
+describe('TokenReportClient report loading', () => {
+  it('shows a report that was prefetched a moment ago without asking the server again', async () => {
+    const mint = DEMO_MINT_ADDRESSES.LIQFROG;
+    globalThis.fetch = (async () =>
+      Response.json(getDemoTokenGuardReport(mint, 1000))) as unknown as typeof fetch;
+    await loadGuardReport({ mint, buyUsd: 1000 });
+
+    const { seenUrls } = renderReport(mint);
+
+    expect(screen.getByTestId('guard-hero-card')).toBeTruthy();
+    await screen.findByTestId('walkthrough-trigger-round-trip-cost');
+    expect(seenUrls.filter((url) => url === '/api/guard/report')).toEqual([]);
+  });
+
+  it('asks the server again when the visitor presses refresh, even with a fresh report kept', async () => {
+    const mint = DEMO_MINT_ADDRESSES.LIQFROG;
+    const { seenUrls } = renderReport(mint);
+    await screen.findByTestId('guard-hero-card');
+    const before = seenUrls.filter((url) => url === '/api/guard/report').length;
+
+    fireEvent.click(screen.getByRole('button', { name: /refresh/i }));
+
+    await waitFor(() =>
+      expect(seenUrls.filter((url) => url === '/api/guard/report').length).toBe(before + 1),
+    );
+  });
+});
 
 describe('TokenReportClient calculation walkthrough', () => {
   it('opens the round-trip walkthrough focused on the clicked tile', async () => {

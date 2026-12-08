@@ -34,6 +34,7 @@ import {
 import { DiscoverySafetyBoard } from '@/components/ui/DiscoverySafetyBoard';
 import { ShinobiBackdrop } from '@/components/ui/ShinobiBackdrop';
 import { SonarScope } from '@/components/ui/SonarScope';
+import { useReportPrefetch } from '@/components/ui/useReportPrefetch';
 import {
   HudCorners,
   SpotlightCard,
@@ -176,9 +177,15 @@ function ShurikenIcon({ className = 'h-4 w-4' }: { className?: string }) {
   );
 }
 
+/** Wait for the typing or paste to settle before spending a report on it. */
+const MINT_PREFETCH_DEBOUNCE_MS = 250;
+
 export function LandingClient() {
   const router = useRouter();
-  const { connected, connecting } = useWallet();
+  const { connected, connecting, publicKey } = useWallet();
+  const reportPrefetch = useReportPrefetch(
+    connected && publicKey ? publicKey.toBase58() : undefined,
+  );
   const prefersReducedMotion = useReducedMotion();
   const isInstantMotion =
     Boolean(prefersReducedMotion) || process.env.NODE_ENV === 'test';
@@ -215,6 +222,18 @@ export function LandingClient() {
     if (!Number.isFinite(parsed) || parsed < 10) return buyUsd;
     return Math.min(1_000_000, Math.round(parsed));
   }, [buyUsd, customBuyInput]);
+
+  // A valid mint in the box means the visitor is about to press the button: start the
+  // report (and the page's code) now, so it is ready, or nearly, when they do.
+  useEffect(() => {
+    const candidate = mintInput.trim();
+    if (!isValidSolanaAddress(candidate)) return;
+    const timer = setTimeout(() => {
+      reportPrefetch.prefetchNow(candidate, effectiveBuyUsd);
+      router.prefetch(buildTokenPath(candidate, effectiveBuyUsd));
+    }, MINT_PREFETCH_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [mintInput, effectiveBuyUsd, reportPrefetch, router]);
 
   const scanSizeUsd = useMemo(
     () => snapScanSize(effectiveBuyUsd),
@@ -763,6 +782,7 @@ export function LandingClient() {
                 <Link
                   key={scenario.id}
                   href={buildTokenPath(scenario.mint, scenario.defaultBuyUsd)}
+                  {...reportPrefetch.intentHandlers(scenario.mint, scenario.defaultBuyUsd)}
                   data-testid={`demo-scenario-${scenario.id}`}
                   onMouseMove={updateSpotlightVars}
                   style={{ '--spot-rgb': spotRgbVar } as CSSProperties}
@@ -960,6 +980,7 @@ export function LandingClient() {
                 pools={safeDiscoveredPools}
                 scanSizeUsd={scanSizeUsd}
                 buildHref={(mint) => buildTokenPath(mint, effectiveBuyUsd)}
+                linkHandlers={(mint) => reportPrefetch.intentHandlers(mint, effectiveBuyUsd)}
                 dimmed={isLoadingDiscovery}
               />
             )}

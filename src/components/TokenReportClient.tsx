@@ -64,6 +64,7 @@ import { HudCorners, updateSpotlightVars } from '@/components/ui/SpotlightCard';
 import { ThemeSwitcher } from '@/components/ui/ThemeSwitcher';
 import { TreefrogLogo } from '@/components/ui/TreefrogLogo';
 import { useToast } from '@/components/ui/Toaster';
+import { useReportPrefetch } from '@/components/ui/useReportPrefetch';
 import { LpDrainStressTester } from '@/components/ui/WhatIfExitSlider';
 import {
   type DrawerMode,
@@ -100,6 +101,7 @@ import {
   type TrapVerdict,
 } from '@/lib/types';
 import { buildTokenPath, isValidSolanaAddress } from '@/lib/wallet-url';
+import { loadGuardReport, peekGuardReport } from '@/lib/guard-report-cache';
 import { panelSlamIn } from '@/lib/panel-motion';
 
 const emptySubscribe = () => () => {};
@@ -226,7 +228,16 @@ export function TokenReportClient({
   const [customBuyInput, setCustomBuyInput] = useState<string>('');
   const [mintInput, setMintInput] = useState<string>(mint);
   const [mintHint, setMintHint] = useState<string | null>(null);
-  const [report, setReport] = useState<TokenGuardReportResponse | null>(null);
+  // On a client-side navigation a kept report is on screen from the first frame. On a
+  // full page load nothing is kept yet, so server and browser render the same loader.
+  const [report, setReport] = useState<TokenGuardReportResponse | null>(
+    () =>
+      peekGuardReport({
+        mint,
+        buyUsd: initialPositionUsd,
+        ...(connected && publicKey ? { walletAddress: publicKey.toBase58() } : {}),
+      })?.report ?? null,
+  );
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [copiedLink, setCopiedLink] = useState<boolean>(false);
@@ -259,6 +270,7 @@ export function TokenReportClient({
 
   const activeWalletAddress =
     connected && publicKey ? publicKey.toBase58() : undefined;
+  const reportPrefetch = useReportPrefetch(activeWalletAddress);
 
   const fetchGuardReport = useCallback(
     async (
@@ -268,37 +280,31 @@ export function TokenReportClient({
       forceRefresh = false,
       signal?: AbortSignal,
     ) => {
-      setIsLoading(true);
+      const request = { mint: targetMint, buyUsd: targetBuyUsd, walletAddress };
       setError(null);
 
-      try {
-        const response = await fetch('/api/guard/report', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          signal,
-          body: JSON.stringify({
-            mint: targetMint,
-            buyUsd: targetBuyUsd,
-            ...(walletAddress ? { walletAddress } : {}),
-            ...(forceRefresh ? { forceRefresh: true } : {}),
-          }),
-        });
-
-        const payload = (await response.json()) as
-          | TokenGuardReportResponse
-          | ApiErrorResponse;
-
-        if (!response.ok || 'error' in payload) {
-          throw new Error(
-            'error' in payload
-              ? payload.error
-              : `Guard check failed (HTTP ${response.status}).`,
-          );
+      // A report loaded moments ago (prefetched from the landing page, or seen before a
+      // size change or back navigation) is shown at once. A stale one is shown too, and
+      // stays marked as refreshing until the new one lands.
+      if (!forceRefresh) {
+        const keptReport = peekGuardReport(request);
+        if (keptReport) {
+          setReport(keptReport.report);
+          if (keptReport.fresh) {
+            setIsLoading(false);
+            return;
+          }
         }
+      }
+      setIsLoading(true);
 
-        setReport(payload);
+      try {
+        const payload = await loadGuardReport(request, { forceRefresh });
+        if (!signal?.aborted) {
+          setReport(payload);
+        }
       } catch (err) {
-        if (err instanceof DOMException && err.name === 'AbortError') {
+        if (signal?.aborted) {
           return;
         }
         const message =
@@ -678,6 +684,7 @@ export function TokenReportClient({
                   data-testid={`report-size-${preset}`}
                   aria-pressed={isSelected}
                   onClick={() => handleSelectBuySize(preset)}
+                  {...(isSelected ? {} : reportPrefetch.intentHandlers(mint, preset))}
                   className={`num relative inline-flex h-8 items-center justify-center rounded-md border-2 px-2 font-mono text-xs font-bold transition sm:px-2.5 ${
                     isSelected
                       ? 'border-accent text-accent-text'

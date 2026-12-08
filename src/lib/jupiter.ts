@@ -10,7 +10,11 @@ import {
 
 export const DEFAULT_JUPITER_ORDER_URL = 'https://api.jup.ag/swap/v2/order';
 export const DEFAULT_JUPITER_CONCURRENCY = 4;
-export const MAX_JUPITER_CONCURRENCY = 5;
+/**
+ * Enough lanes for one report: its five curve anchors plus a custom size. With fewer,
+ * the last size waits for a lane and the report costs a second buy+sell round trip.
+ */
+export const MAX_JUPITER_CONCURRENCY = 6;
 export const DEFAULT_JUPITER_TIMEOUT_MS = 2500;
 export const DEFAULT_JUPITER_429_RETRY_DELAY_MS = 200;
 

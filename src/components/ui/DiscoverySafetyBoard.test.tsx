@@ -47,6 +47,29 @@ describe('DiscoverySafetyBoard', () => {
     globalThis.fetch = originalFetch;
   });
 
+  it('tells the page when a visitor reaches for a pool, so its report can start early', async () => {
+    globalThis.fetch = (async () =>
+      new Response(JSON.stringify(verdict('SAFE1', 'SAFE', 1.2)))) as unknown as typeof fetch;
+    const pressed: string[] = [];
+
+    render(
+      <DiscoverySafetyBoard
+        pools={[pool('SAFE1', 'SAFE')]}
+        scanSizeUsd={1000}
+        buildHref={(mint) => `/token/${mint}`}
+        linkHandlers={(mint) => ({ onPointerDown: () => pressed.push(mint) })}
+      />,
+    );
+
+    // The row moves to its verdict group once scored; press it after it has settled.
+    await waitFor(() =>
+      expect(screen.getByTestId('safety-row-SAFE1').getAttribute('data-status')).toBe('SAFE'),
+    );
+    fireEvent.pointerDown(screen.getByTestId('discovery-pool-SAFE1'));
+
+    expect(pressed).toEqual(['SAFE1']);
+  });
+
   it('groups pools progressively and retries unverified scans', async () => {
     const calls: string[] = [];
     let retryCount = 0;

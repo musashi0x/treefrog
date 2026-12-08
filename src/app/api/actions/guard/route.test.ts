@@ -237,4 +237,104 @@ describe('Solana Actions /api/actions/guard & /actions.json', () => {
     const trapErr = (await trapRes.json()) as ActionErrorResponse;
     expect(trapErr.message).toContain('TRAP_UNSELLABLE');
   });
+  it('POST refuses to build a Safe Buy when the sell-back check itself could not be completed', async () => {
+    process.env.COINGECKO_API_KEY = 'test-cg-key';
+    process.env.JUPITER_API_KEY = 'test-jup-key';
+
+    globalThis.fetch = (async (input: string | URL | Request) => {
+      const url = String(input);
+      if (url.includes('/onchain/simple/networks/solana/token_price/')) {
+        return new Response(
+          JSON.stringify({
+            data: { attributes: { token_prices: { [SOL_MINT]: '150' } } },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes('api.jup.ag/swap/v2/order')) {
+        const parsed = new URL(url);
+        if (parsed.searchParams.get('inputMint') === USDC_MINT) {
+          return new Response(
+            JSON.stringify({
+              inputMint: USDC_MINT,
+              outputMint: TEST_MINT,
+              inAmount: '250000000',
+              outAmount: '50000000000',
+              priceImpactPct: '0.01',
+              transaction: 'AQIDBAUGBwg=',
+            }),
+            { status: 200 },
+          );
+        }
+        // Jupiter is down for the sell-back quote: sellability is unknown, not proven.
+        return new Response(JSON.stringify({ error: 'internal error' }), { status: 500 });
+      }
+      return new Response('{}', { status: 404 });
+    }) as unknown as typeof fetch;
+
+    const res = await POST(
+      new NextRequest(
+        `https://treefrog.app/api/actions/guard?mint=${TEST_MINT}&usd=250&asset=USDC`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ account: TEST_ACCOUNT }),
+        },
+      ),
+    );
+
+    expect(res.status).toBe(503);
+    const body = (await res.json()) as { transaction?: string; message?: string };
+    expect(body.transaction).toBeUndefined();
+    expect(body.message).toContain('sell');
+  });
+  it('GET never builds links from a spoofed X-Forwarded-Host header', async () => {
+    const res = await GET(
+      new NextRequest(
+        `https://treefrog.app/api/actions/guard?mint=${DEMO_MINT_ADDRESSES.LIQFROG}&size=1000`,
+        { headers: { host: 'treefrog.app', 'x-forwarded-host': 'evil.example' } },
+      ),
+    );
+    const data = (await res.json()) as ActionGetResponse;
+
+    expect(JSON.stringify(data)).not.toContain('evil.example');
+    expect(data.icon.startsWith('https://treefrog.app/api/og')).toBe(true);
+    expect(data.links?.actions[0].href.startsWith('https://treefrog.app/')).toBe(true);
+  });
+
+  it('GET accepts a forwarded host only when it is the configured app host', async () => {
+    process.env.NEXT_PUBLIC_APP_URL = 'https://treefrog.app';
+    const res = await GET(
+      new NextRequest(
+        `http://10.0.0.5:3000/api/actions/guard?mint=${DEMO_MINT_ADDRESSES.LIQFROG}&size=1000`,
+        {
+          headers: {
+            host: '10.0.0.5:3000',
+            'x-forwarded-host': 'treefrog.app',
+            'x-forwarded-proto': 'https',
+          },
+        },
+      ),
+    );
+    const data = (await res.json()) as ActionGetResponse;
+
+    expect(data.icon.startsWith('https://treefrog.app/api/og')).toBe(true);
+  });
+
+  it('GET offers no "Buy Safe Max" button when no sampled size is safe', async () => {
+    const res = await GET(
+      new NextRequest(
+        `https://treefrog.app/api/actions/guard?mint=${DEMO_MINT_ADDRESSES.FROGWIF}&size=1000`,
+      ),
+    );
+    const data = (await res.json()) as ActionGetResponse;
+    const labels = (data.links?.actions ?? []).map((action) => action.label);
+
+    expect(data.title).toContain('No Safe Buy Size');
+    expect(data.label).not.toContain('Buy Safe Max');
+    expect(labels.some((label) => label.includes('Buy Safe Max'))).toBe(false);
+    expect(labels.some((label) => label.includes('Split Entry'))).toBe(false);
+    expect(labels).toHaveLength(1);
+    expect(data.links?.actions[0].href).toContain('usd={usd}');
+  });
 });

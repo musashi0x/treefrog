@@ -112,7 +112,7 @@ export async function buildGuardBlinkPayload(
   return {
     type: 'action',
     icon,
-    title: `${costSummary} · Max Safe Buy ${formatCompactUsd(maxSafeBuy.recommendedMaxBuyUsd)}`,
+    title: `${costSummary} · Max Safe Buy ${formatCompactUsd(safeMaxUsd)}`,
     description,
     label: safeMaxLabel,
     links: {

@@ -21,7 +21,13 @@ export interface RoundTripQuoteBatch {
   unavailable: boolean;
 }
 
-/** Quotes every size, retrying once the quotes that failed transiently. */
+/** Pause before the retry pass so a rate-limit window can reopen. */
+const RETRY_DELAY_MS = 400;
+
+/**
+ * Quotes every size. Quotes that failed transiently are retried once, after a short
+ * pause and one at a time, so the retry does not repeat the burst that failed.
+ */
 export async function quoteRoundTripsWithRetry(
   requests: readonly RoundTripQuoteRequest[],
 ): Promise<RoundTripQuoteBatch> {
@@ -31,7 +37,11 @@ export async function quoteRoundTripsWithRetry(
     quote.degradedError ? [idx] : [],
   );
   if (failedIdx.length > 0) {
-    const retried = await quoteRoundTripsBatch(failedIdx.map((idx) => requests[idx]));
+    await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
+    const retried = await quoteRoundTripsBatch(
+      failedIdx.map((idx) => requests[idx]),
+      { concurrency: 1 },
+    );
     failedIdx.forEach((idx, i) => {
       quotes[idx] = retried[i];
     });

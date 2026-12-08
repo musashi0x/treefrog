@@ -337,4 +337,17 @@ describe('Solana Actions /api/actions/guard & /actions.json', () => {
     expect(labels).toHaveLength(1);
     expect(data.links?.actions[0].href).toContain('usd={usd}');
   });
+  it('GET quotes the same Max Safe Buy amount in the title and on the button', async () => {
+    const res = await GET(
+      new NextRequest(
+        `https://treefrog.app/api/actions/guard?mint=${DEMO_MINT_ADDRESSES.DAMMDOG}&size=1000`,
+      ),
+    );
+    const data = (await res.json()) as ActionGetResponse;
+
+    // The 5% threshold is $58.77: never round a safety cap up.
+    expect(data.title).toContain('Max Safe Buy $58');
+    expect(data.links?.actions[0].label).toBe('Buy Safe Max ($58)');
+    expect(data.links?.actions[0].href).toContain('usd=58&');
+  });
 });

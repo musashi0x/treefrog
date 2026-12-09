@@ -9,6 +9,8 @@ import {
 } from 'react';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { AnimatePresence, motion, useIsPresent, useReducedMotion } from 'motion/react';
+import { findStackedModal, stackedModalAround } from './stacked-modal';
+import { StackedModalBridge } from './StackedModalBridge';
 
 export interface SheetProps {
   open: boolean;
@@ -87,6 +89,8 @@ export function SheetContent({
   children,
   className = '',
   onCloseAutoFocus,
+  onPointerDownOutside,
+  onEscapeKeyDown,
   ...rest
 }: SheetContentProps) {
   const prefersReducedMotion = useReducedMotion();
@@ -94,6 +98,7 @@ export function SheetContent({
   // once instead of waiting to be rolled shut.
   const isInstant = Boolean(prefersReducedMotion) || process.env.NODE_ENV === 'test';
   const previousFocusRef = useRef<HTMLElement | null>(null);
+  const contentRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (open && typeof document !== 'undefined') {
@@ -113,6 +118,26 @@ export function SheetContent({
       previousFocusRef.current.focus();
       previousFocusRef.current = null;
     }
+  };
+
+  type ContentProps = ComponentPropsWithoutRef<typeof DialogPrimitive.Content>;
+
+  // The wallet picker opens on top of this dialog. Choosing a wallet there, or closing
+  // the picker, is not a press on this dialog's backdrop, and its Escape is not ours.
+  const handlePointerDownOutside: ContentProps['onPointerDownOutside'] = (event) => {
+    if (stackedModalAround(event.target, contentRef.current)) {
+      event.preventDefault();
+      return;
+    }
+    onPointerDownOutside?.(event);
+  };
+
+  const handleEscapeKeyDown: ContentProps['onEscapeKeyDown'] = (event) => {
+    if (findStackedModal(contentRef.current)) {
+      event.preventDefault();
+      return;
+    }
+    onEscapeKeyDown?.(event);
   };
 
   return (
@@ -139,11 +164,14 @@ export function SheetContent({
               asChild
               forceMount
               onCloseAutoFocus={handleCloseAutoFocus}
+              onPointerDownOutside={handlePointerDownOutside}
+              onEscapeKeyDown={handleEscapeKeyDown}
               {...rest}
             >
               {/* The rolled-up scroll pops in, unrolls, and on dismissal is rolled shut
                   before it is taken away. The unroll itself lives in scroll-modal.css. */}
               <motion.div
+                ref={contentRef}
                 initial={isInstant ? { opacity: 0 } : { opacity: 0, scale: 0.9 }}
                 animate={isInstant ? { opacity: 1 } : { opacity: 1, scale: 1 }}
                 exit={
@@ -162,6 +190,7 @@ export function SheetContent({
                 }
                 className={`pointer-events-auto relative flex w-full justify-center py-[calc(var(--scroll-roll-h)-var(--scroll-roll-overlap))] outline-none ${size === 'narrow' ? 'max-w-2xl' : 'max-w-4xl'} ${className}`}
               >
+                <StackedModalBridge dialogRef={contentRef} />
                 <ScrollFrame instant={isInstant}>
                   <div
                     data-testid="secret-scroll-body"

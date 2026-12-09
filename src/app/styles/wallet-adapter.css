@@ -79,6 +79,13 @@
   color: var(--color-accent-text) !important;
 }
 
+/* Our dialogs switch presses off for the rest of the page while they are open. The picker
+   is mounted on <body>, so opened from inside a dialog it would inherit that and take no
+   presses at all, not even on its own close button. */
+.wallet-adapter-modal {
+  pointer-events: auto;
+}
+
 /* The wallet picker is framed as the same unrolled scroll as the app's own dialogs
    (see scroll-modal.css): a sheet of paper with silk borders, a roll above and below. */
 .wallet-adapter-modal-wrapper {

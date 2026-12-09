@@ -2,9 +2,23 @@
    SHARED MANGA / ANIME SHINOBI CSS CONTRACT
    ========================================================================== */
 
+/* These classes anchor their own decorations, so they are positioned by default. The
+   default sits in the components layer on purpose: outside a layer it would beat any
+   utility on the same element, and `headband-plate sticky` (the page header) or
+   `hanko-stamp absolute` (a stamp pinned to a corner) would quietly stay `relative`. */
+@layer components {
+  .manga-panel,
+  .shinobi-scroll-card,
+  .kunai-cta-btn,
+  .hanko-stamp,
+  .explosive-tag,
+  .headband-plate {
+    position: relative;
+  }
+}
+
 /* Bold 2px cel-shaded manga panel with hard offset drop-shadow & subtle halftone corner */
 .manga-panel {
-  position: relative;
   border: 2px solid var(--ink-border);
   background-color: var(--color-surface);
   background-image:
@@ -24,7 +38,6 @@
 
 /* Scroll-framed card with bold ink outline, warm/dark contrast top rod edge & offset shadow */
 .shinobi-scroll-card {
-  position: relative;
   border: 2px solid var(--ink-border);
   border-top-width: 3px;
   border-top-color: color-mix(in srgb, var(--color-accent) 72%, var(--ink-border));
@@ -66,7 +79,6 @@
 
 /* Bold anime primary CTA with 2px ink border, hard offset shadow, and a blade slash on hover */
 .kunai-cta-btn {
-  position: relative;
   overflow: hidden;
   border: 2px solid var(--ink-border);
   background-image: linear-gradient(
@@ -129,7 +141,6 @@
 
 /* Double-framed vermilion/status hanko kanji stamp */
 .hanko-stamp {
-  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 0.375rem;
@@ -170,7 +181,6 @@
 
 /* Ofuda / Explosive-tag warning badge styling with danger kanji frame */
 .explosive-tag {
-  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
@@ -231,7 +241,6 @@
 
 /* Metallic shinobi headband plate bar */
 .headband-plate {
-  position: relative;
   border: 2px solid var(--ink-border);
   background-image: linear-gradient(
     180deg,

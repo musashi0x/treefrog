@@ -6,7 +6,7 @@ import {
   useCallback,
   useContext,
   useEffect,
-  useState,
+  useSyncExternalStore,
 } from 'react';
 import {
   DEFAULT_THEME,
@@ -27,8 +27,31 @@ const ThemeContext = createContext<ThemeContextValue>({
   setTheme: () => {},
 });
 
+/*
+ * The `data-theme` attribute on <html> is the source of truth. THEME_INIT_SCRIPT
+ * sets it from localStorage before hydration, so reading it through
+ * useSyncExternalStore lets React hydrate with the server's default snapshot and
+ * then re-render with the stored theme, instead of failing hydration.
+ */
+const listeners = new Set<() => void>();
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+function getSnapshot(): ThemeId {
+  const fromDom = document.documentElement.dataset.theme;
+  return isValidTheme(fromDom) ? fromDom : DEFAULT_THEME;
+}
+
+function getServerSnapshot(): ThemeId {
+  return DEFAULT_THEME;
+}
+
 function applyThemeToDom(theme: ThemeId) {
-  if (typeof document === 'undefined') return;
   const root = document.documentElement;
   root.dataset.theme = theme;
   if (isDarkTheme(theme)) {
@@ -36,44 +59,39 @@ function applyThemeToDom(theme: ThemeId) {
   } else {
     root.classList.remove('dark');
   }
+  listeners.forEach((listener) => listener());
+}
+
+function readStoredTheme(): ThemeId {
+  try {
+    const stored = window.localStorage.getItem(THEME_STORAGE_KEY);
+    if (!stored) return DEFAULT_THEME;
+    const resolved = resolveTheme(stored);
+    if (resolved !== stored) {
+      window.localStorage.setItem(THEME_STORAGE_KEY, resolved);
+    }
+    return resolved;
+  } catch {
+    return DEFAULT_THEME;
+  }
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [theme, setThemeState] = useState<ThemeId>(() => {
-    if (typeof document !== 'undefined') {
-      const fromDom = document.documentElement.dataset.theme;
-      if (isValidTheme(fromDom)) return fromDom;
-    }
-    if (typeof window !== 'undefined') {
-      try {
-        const stored = window.localStorage.getItem(THEME_STORAGE_KEY);
-        if (stored) {
-          const resolved = resolveTheme(stored);
-          if (resolved !== stored) {
-            window.localStorage.setItem(THEME_STORAGE_KEY, resolved);
-          }
-          return resolved;
-        }
-      } catch {
-        // Ignore storage restrictions
-      }
-    }
-    return DEFAULT_THEME;
-  });
+  const theme = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
 
+  // Fallback for when the boot script did not run (e.g. storage blocked).
   useEffect(() => {
-    applyThemeToDom(theme);
-  }, [theme]);
+    if (!isValidTheme(document.documentElement.dataset.theme)) {
+      applyThemeToDom(readStoredTheme());
+    }
+  }, []);
 
   const setTheme = useCallback((next: ThemeId) => {
-    setThemeState(next);
     applyThemeToDom(next);
-    if (typeof window !== 'undefined') {
-      try {
-        window.localStorage.setItem(THEME_STORAGE_KEY, next);
-      } catch {
-        // Ignore storage restrictions
-      }
+    try {
+      window.localStorage.setItem(THEME_STORAGE_KEY, next);
+    } catch {
+      // Ignore storage restrictions
     }
   }, []);
 

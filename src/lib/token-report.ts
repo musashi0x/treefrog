@@ -10,22 +10,25 @@ import { getDemoTokenGuardReport } from '@/lib/demo-wallets';
 import { getEnv } from '@/lib/env';
 import {
   assessPriceCollapse,
-  buildCurveSampleSizes,
   buildSmartSplitEntryPlan,
   classifyTrapVerdict,
   computeCombinedBagImpact,
   computeExitRiskAssessment,
-  computeLpDrainStressSummary,
-  computeMaxSafeBuyThresholds,
-  computeRoundTripQuotePoint,
   roundTo,
   toPoolDrainSummary,
 } from '@/lib/exit-math';
-import { fetchWalletFungibleTokens } from '@/lib/helius';
+import { computeLpDrainStressSummary } from '@/lib/lp-drain-stress';
 import {
-  quoteRoundTripsBatch,
-  quoteTokenExitToUsd,
-} from '@/lib/jupiter';
+  anchorCurvePoints,
+  buildCurveSampleSizes,
+  computeMaxSafeBuyThresholds,
+} from '@/lib/guard-curve';
+import { fetchWalletFungibleTokens } from '@/lib/helius';
+import { buildLiveCurve, quoteRoundTripsWithRetry } from '@/lib/guard-quotes';
+import { TokenReportError, quoteUnavailableError } from '@/lib/token-report-error';
+
+export { TokenReportError };
+import { quoteTokenExitToUsd } from '@/lib/jupiter';
 import { getRedisCache } from '@/lib/redis';
 import {
   SOL_MINT,
@@ -35,23 +38,10 @@ import {
   type GuardCalcTrace,
   type OhlcvCandle,
   type PoolDrainSummary,
-  type RoundTripQuotePoint,
   type TokenGuardReportResponse,
 } from '@/lib/types';
 
 const GUARD_REPORT_TTL_SECONDS = 30;
-
-export class TokenReportError extends Error {
-  readonly statusCode: number;
-  readonly code: string;
-
-  constructor(message: string, statusCode: number, code: string) {
-    super(message);
-    this.name = 'TokenReportError';
-    this.statusCode = statusCode;
-    this.code = code;
-  }
-}
 
 function guardReportCacheKey(
   mint: string,
@@ -63,25 +53,14 @@ function guardReportCacheKey(
   return `guard:report:v1:${mint}:${cents}:${walletTag}`;
 }
 
-function rawAmountToUi(rawAmount: string, decimals: number): number {
-  try {
-    const raw = BigInt(rawAmount);
-    if (raw <= 0n) return 0;
-    const safeDecimals = Math.min(18, Math.max(0, Math.round(decimals)));
-    const ui = Number(raw) / 10 ** safeDecimals;
-    return Number.isFinite(ui) ? roundTo(ui, Math.min(9, Math.max(4, safeDecimals))) : 0;
-  } catch {
-    return 0;
-  }
-}
-
 async function computeLiveTokenGuardReport(params: {
   mint: string;
   buyUsd: number;
   walletAddress?: string;
   forceRefresh?: boolean;
+  background?: boolean;
 }): Promise<TokenGuardReportResponse> {
-  const { mint, buyUsd, walletAddress, forceRefresh = false } = params;
+  const { mint, buyUsd, walletAddress, forceRefresh = false, background = false } = params;
   const env = getEnv(process.env);
   const normalizedWallet = walletAddress?.trim() || undefined;
 
@@ -92,7 +71,7 @@ async function computeLiveTokenGuardReport(params: {
       fetchTokenPools(mint),
       fetchTokenInfo(mint),
       normalizedWallet && env.HELIUS_API_KEY
-        ? fetchWalletFungibleTokens(normalizedWallet).catch(() => null)
+        ? fetchWalletFungibleTokens(normalizedWallet, { alwaysIncludeMints: [mint] }).catch(() => null)
         : Promise.resolve(null),
     ]);
 
@@ -145,13 +124,17 @@ async function computeLiveTokenGuardReport(params: {
       : Promise.resolve(null),
     mint === USDC_MINT
       ? Promise.resolve([])
-      : quoteRoundTripsBatch(
+      : quoteRoundTripsWithRetry(
           sampleSizes.map((size) => ({
             mint,
             buyUsd: size,
             solPriceUsd,
           })),
-        ),
+          { waitForRateLimit: !background, fresh: forceRefresh },
+        ).then((batch) => {
+          if (batch.unavailable) throw quoteUnavailableError();
+          return batch.quotes;
+        }),
   ]);
 
   let primaryPool: PoolDrainSummary | undefined;
@@ -172,50 +155,11 @@ async function computeLiveTokenGuardReport(params: {
     primaryPool = toPoolDrainSummary(drainRadar);
   }
 
-  const curve: RoundTripQuotePoint[] = sampleSizes.map((sizeUsd, idx) => {
-    if (mint === USDC_MINT) {
-      const rawUsdc = Math.max(1, Math.round(sizeUsd * 1e6)).toString();
-      return computeRoundTripQuotePoint({
-        buyUsd: sizeUsd,
-        buyRouteAvailable: true,
-        sellRouteAvailable: true,
-        tokenOutRaw: rawUsdc,
-        tokenOutUi: roundTo(sizeUsd, 2),
-        entryImpactFraction: 0,
-        exitImpactFraction: 0,
-        sellProceedsUsd: sizeUsd,
-        quoteAsset: 'USDC',
-      });
-    }
-
-    const rt = roundTripQuotes[idx];
-    if (!rt) {
-      return computeRoundTripQuotePoint({
-        buyUsd: sizeUsd,
-        buyRouteAvailable: false,
-        sellRouteAvailable: false,
-        tokenOutRaw: '0',
-        tokenOutUi: 0,
-        entryImpactFraction: 1,
-        exitImpactFraction: 1,
-        sellProceedsUsd: 0,
-        quoteAsset: 'USDC',
-      });
-    }
-
-    return computeRoundTripQuotePoint({
-      buyUsd: sizeUsd,
-      buyRouteAvailable: rt.buyRouteFound,
-      sellRouteAvailable: rt.sellRouteFound && !rt.unsellable,
-      tokenOutRaw: rt.buyOutAmount,
-      tokenOutUi: rawAmountToUi(rt.buyOutAmount, decimals),
-      entryImpactFraction: rt.entryImpactPct,
-      exitImpactFraction: rt.exitImpactPct,
-      sellProceedsUsd: rt.sellOutUsd,
-      quoteAsset: rt.legAsset,
-      buyHops: rt.buyRouteHops,
-      sellHops: rt.sellRouteHops,
-    });
+  const curve = buildLiveCurve({
+    mint,
+    decimals,
+    sampleSizes,
+    quotes: roundTripQuotes,
   });
 
   // Find the curve point matching the requested buyUsd
@@ -244,7 +188,7 @@ async function computeLiveTokenGuardReport(params: {
     ...(sellOutRaw ? { sellOutRaw } : {}),
   };
 
-  const maxSafeBuy = computeMaxSafeBuyThresholds(curve);
+  const maxSafeBuy = computeMaxSafeBuyThresholds(anchorCurvePoints(curve));
 
   // Optional connected-wallet combined-bag impact via Helius
   let combinedBag: CombinedBagImpact | undefined;
@@ -275,6 +219,9 @@ async function computeLiveTokenGuardReport(params: {
                 preferredOutputMint:
                   quote.quoteAsset === 'SOL' ? SOL_MINT : USDC_MINT,
               });
+        if ('degradedError' in combinedSell && combinedSell.degradedError) {
+          throw quoteUnavailableError();
+        }
 
         combinedBag = computeCombinedBagImpact({
           walletAddress: normalizedWallet,
@@ -373,8 +320,13 @@ export async function generateTokenGuardReport(params: {
   buyUsd: number;
   walletAddress?: string;
   forceRefresh?: boolean;
+  /**
+   * Nobody is waiting on this report yet (a prefetch). It gives up at once when Jupiter
+   * is rate limiting, instead of queueing ahead of a visitor who is waiting.
+   */
+  background?: boolean;
 }): Promise<TokenGuardReportResponse> {
-  const { mint, buyUsd, walletAddress, forceRefresh = false } = params;
+  const { mint, buyUsd, walletAddress, forceRefresh = false, background = false } = params;
   const env = getEnv(process.env);
   const normalizedWallet = walletAddress?.trim() || undefined;
 
@@ -404,6 +356,7 @@ export async function generateTokenGuardReport(params: {
         buyUsd,
         walletAddress: normalizedWallet,
         forceRefresh,
+        background,
       }),
   });
 

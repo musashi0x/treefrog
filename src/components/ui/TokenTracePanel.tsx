@@ -221,12 +221,6 @@ export function TokenTracePanel({
       {/* Header + Tabs */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b-2 border-border pb-3.5">
         <div className="flex flex-wrap items-center gap-2">
-          <span
-            aria-hidden="true"
-            className="hanko-stamp inline-flex h-6 w-6 items-center justify-center rounded-sm border border-accent bg-accent/15 font-display text-xs font-black text-accent"
-          >
-            術
-          </span>
           <span className="font-display text-sm font-black uppercase tracking-wide text-fg">
             Jutsu Route Trace — {token.symbol}
           </span>
@@ -250,7 +244,7 @@ export function TokenTracePanel({
               onClick={() => handleTabClick('math')}
               className={`inline-flex h-7 w-7 items-center justify-center rounded-md border transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 ${
                 activeTab === 'math'
-                  ? 'border-accent/35 bg-accent/15 text-accent shadow-xs'
+                  ? 'border-accent/35 bg-accent/15 text-accent-text shadow-xs'
                   : 'border-transparent text-fg-muted hover:bg-surface-2/60 hover:text-fg'
               }`}
             >
@@ -265,7 +259,7 @@ export function TokenTracePanel({
               onClick={() => handleTabClick('what-if')}
               className={`inline-flex h-7 w-7 items-center justify-center rounded-md border transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 ${
                 activeTab === 'what-if'
-                  ? 'border-accent/35 bg-accent/15 text-accent shadow-xs'
+                  ? 'border-accent/35 bg-accent/15 text-accent-text shadow-xs'
                   : 'border-transparent text-fg-muted hover:bg-surface-2/60 hover:text-fg'
               }`}
             >
@@ -280,7 +274,7 @@ export function TokenTracePanel({
               onClick={() => handleTabClick('pool')}
               className={`inline-flex h-7 w-7 items-center justify-center rounded-md border transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 ${
                 activeTab === 'pool'
-                  ? 'border-accent/35 bg-accent/15 text-accent shadow-xs'
+                  ? 'border-accent/35 bg-accent/15 text-accent-text shadow-xs'
                   : 'border-transparent text-fg-muted hover:bg-surface-2/60 hover:text-fg'
               }`}
             >
@@ -315,7 +309,6 @@ export function TokenTracePanel({
             <div className="shinobi-scroll-card rounded-lg border-2 border-border bg-surface p-3">
               <div className="flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-fg-subtle">
-                  <span aria-hidden="true" className="hanko-stamp rounded-sm border border-border px-1 text-[9px] font-black text-accent">壱</span>
                   1. Displayed Spot Value
                 </span>
                 <span className="rounded border border-border bg-surface-2 px-1.5 py-0.5 text-[10px] font-semibold text-fg-muted">
@@ -335,10 +328,9 @@ export function TokenTracePanel({
             <div className="shinobi-scroll-card rounded-lg border-2 border-border bg-surface p-3">
               <div className="flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-fg-subtle">
-                  <span aria-hidden="true" className="hanko-stamp rounded-sm border border-border px-1 text-[9px] font-black text-accent">弐</span>
                   2. Executable Exit Quote
                 </span>
-                <span className="rounded border border-accent/40 bg-accent/10 px-1.5 py-0.5 text-[10px] font-semibold text-accent">
+                <span className="rounded border border-accent/40 bg-accent/10 px-1.5 py-0.5 text-[10px] font-semibold text-accent-text">
                   Jupiter Swap V2
                 </span>
               </div>
@@ -361,7 +353,6 @@ export function TokenTracePanel({
             <div className="shinobi-scroll-card rounded-lg border-2 border-border bg-surface p-3">
               <div className="flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-fg-subtle">
-                  <span aria-hidden="true" className="hanko-stamp rounded-sm border border-border px-1 text-[9px] font-black text-loss">参</span>
                   3. Slippage Impact
                 </span>
                 <span className="num text-[10px] font-bold text-loss">
@@ -719,7 +710,7 @@ export function TokenTracePanel({
               ) : (
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-surface px-3.5 py-3">
                   <span className="flex items-center gap-2 text-fg-muted">
-                    <Radar className="h-4 w-4 text-accent" aria-hidden="true" />
+                    <Radar className="h-4 w-4 text-accent-text" aria-hidden="true" />
                     Inspect full 24h price chart and on-chain LP add/remove history for this pool.
                   </span>
                   <div className="flex items-center gap-2">
@@ -729,7 +720,7 @@ export function TokenTracePanel({
                       rel="noopener noreferrer"
                       aria-label="Solscan"
                       title="View pool on Solscan"
-                      className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-border bg-bg text-fg-muted transition hover:border-accent/50 hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+                      className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-border bg-bg text-fg-muted transition hover:border-accent/50 hover:text-accent-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
                     >
                       <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
                     </a>
@@ -739,7 +730,7 @@ export function TokenTracePanel({
                         onClick={() => onInspectDrain(token, activePool)}
                         aria-label="Load Pool History"
                         title="Load Pool History"
-                        className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-accent/50 bg-accent/15 text-accent transition hover:bg-accent/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+                        className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-accent/50 bg-accent/15 text-accent-text transition hover:bg-accent/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
                       >
                         <Radar className="h-3.5 w-3.5" aria-hidden="true" />
                       </button>

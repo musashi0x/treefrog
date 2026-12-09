@@ -1,7 +1,6 @@
 'use client';
 
 import {
-  type CSSProperties,
   type FormEvent,
   type ReactNode,
   useCallback,
@@ -21,6 +20,7 @@ import {
   AlertTriangle,
   ArrowLeft,
   ArrowRight,
+  ArrowUpRight,
   Calculator,
   Check,
   Clock,
@@ -33,7 +33,6 @@ import {
   Share2,
   ShieldAlert,
   ShieldCheck,
-  Sparkles,
   Split,
   Wallet,
   X,
@@ -60,10 +59,12 @@ import {
   ScanningProgressBar,
 } from '@/components/ui/LoadingStates';
 import { RiskGauge } from '@/components/ui/RiskGauge';
+import { ShinobiBackdrop } from '@/components/ui/ShinobiBackdrop';
 import { HudCorners, updateSpotlightVars } from '@/components/ui/SpotlightCard';
 import { ThemeSwitcher } from '@/components/ui/ThemeSwitcher';
 import { TreefrogLogo } from '@/components/ui/TreefrogLogo';
 import { useToast } from '@/components/ui/Toaster';
+import { useReportPrefetch } from '@/components/ui/useReportPrefetch';
 import { LpDrainStressTester } from '@/components/ui/WhatIfExitSlider';
 import {
   type DrawerMode,
@@ -73,6 +74,7 @@ import {
   BRAND_NAME,
   GUARD_TERMS,
   TRAP_VERDICT_LABELS,
+  TRAP_VERDICT_NAMES,
   WALKTHROUGH_COPY,
 } from '@/lib/copy';
 import type {
@@ -99,6 +101,8 @@ import {
   type TrapVerdict,
 } from '@/lib/types';
 import { buildTokenPath, isValidSolanaAddress } from '@/lib/wallet-url';
+import { loadGuardReport, peekGuardReport } from '@/lib/guard-report-cache';
+import { panelSlamIn } from '@/lib/panel-motion';
 
 const emptySubscribe = () => () => {};
 
@@ -134,44 +138,13 @@ function TileHeaderActions({ children }: { children: ReactNode }) {
     <span className="flex items-center gap-1">
       <span
         aria-hidden="true"
-        className="pointer-events-none inline-flex items-center gap-0.5 text-[10px] font-semibold text-accent opacity-0 transition group-hover:opacity-100 group-focus-within:opacity-100"
+        className="pointer-events-none inline-flex items-center gap-0.5 text-[10px] font-semibold text-accent-text opacity-0 transition group-hover:opacity-100 group-focus-within:opacity-100"
       >
         {WALKTHROUGH_COPY.SEE_HOW}
         <ArrowRight className="h-2.5 w-2.5" />
       </span>
       <span className="relative z-10">{children}</span>
     </span>
-  );
-}
-
-function HeadbandSectionDivider({
-  kanji,
-  title,
-  subtitle,
-}: {
-  kanji: string;
-  title: string;
-  subtitle?: string;
-}) {
-  return (
-    <div className="headband-plate flex flex-wrap items-center justify-between gap-2 rounded-xl border-2 border-border px-4 py-2">
-      <div className="flex items-center gap-2.5">
-        <span
-          aria-hidden="true"
-          className="hanko-stamp inline-flex h-7 w-7 items-center justify-center rounded-md border border-accent/65 bg-accent/15 font-display text-xs font-bold text-accent"
-        >
-          {kanji}
-        </span>
-        <span className="font-display text-xs font-bold uppercase tracking-wider text-fg sm:text-sm">
-          {title}
-        </span>
-      </div>
-      {subtitle ? (
-        <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-fg-subtle">
-          {subtitle}
-        </span>
-      ) : null}
-    </div>
   );
 }
 
@@ -208,14 +181,14 @@ function getVerdictBannerStyle(verdict: TrapVerdict): {
       };
     case 'HIGH_RISK':
       return {
-        border: 'explosive-tag border-loss/65 bg-loss/12',
+        border: 'explosive-tag explosive-panel border-loss/65 bg-loss/12',
         badge:
           'hanko-stamp explosive-tag shinobi-seal-badge border-loss/75 bg-loss/18 text-loss',
         text: 'text-loss',
       };
     case 'TRAP_UNSELLABLE':
       return {
-        border: 'explosive-tag border-loss/80 bg-loss/16',
+        border: 'explosive-tag explosive-panel border-loss/80 bg-loss/16',
         badge:
           'hanko-stamp explosive-tag shinobi-seal-badge border-loss/85 bg-loss/22 text-loss',
         text: 'text-loss',
@@ -255,7 +228,16 @@ export function TokenReportClient({
   const [customBuyInput, setCustomBuyInput] = useState<string>('');
   const [mintInput, setMintInput] = useState<string>(mint);
   const [mintHint, setMintHint] = useState<string | null>(null);
-  const [report, setReport] = useState<TokenGuardReportResponse | null>(null);
+  // On a client-side navigation a kept report is on screen from the first frame. On a
+  // full page load nothing is kept yet, so server and browser render the same loader.
+  const [report, setReport] = useState<TokenGuardReportResponse | null>(
+    () =>
+      peekGuardReport({
+        mint,
+        buyUsd: initialPositionUsd,
+        ...(connected && publicKey ? { walletAddress: publicKey.toBase58() } : {}),
+      })?.report ?? null,
+  );
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [copiedLink, setCopiedLink] = useState<boolean>(false);
@@ -288,6 +270,7 @@ export function TokenReportClient({
 
   const activeWalletAddress =
     connected && publicKey ? publicKey.toBase58() : undefined;
+  const reportPrefetch = useReportPrefetch(activeWalletAddress);
 
   const fetchGuardReport = useCallback(
     async (
@@ -297,37 +280,31 @@ export function TokenReportClient({
       forceRefresh = false,
       signal?: AbortSignal,
     ) => {
-      setIsLoading(true);
+      const request = { mint: targetMint, buyUsd: targetBuyUsd, walletAddress };
       setError(null);
 
-      try {
-        const response = await fetch('/api/guard/report', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          signal,
-          body: JSON.stringify({
-            mint: targetMint,
-            buyUsd: targetBuyUsd,
-            ...(walletAddress ? { walletAddress } : {}),
-            ...(forceRefresh ? { forceRefresh: true } : {}),
-          }),
-        });
-
-        const payload = (await response.json()) as
-          | TokenGuardReportResponse
-          | ApiErrorResponse;
-
-        if (!response.ok || 'error' in payload) {
-          throw new Error(
-            'error' in payload
-              ? payload.error
-              : `Guard check failed (HTTP ${response.status}).`,
-          );
+      // A report loaded moments ago (prefetched from the landing page, or seen before a
+      // size change or back navigation) is shown at once. A stale one is shown too, and
+      // stays marked as refreshing until the new one lands.
+      if (!forceRefresh) {
+        const keptReport = peekGuardReport(request);
+        if (keptReport) {
+          setReport(keptReport.report);
+          if (keptReport.fresh) {
+            setIsLoading(false);
+            return;
+          }
         }
+      }
+      setIsLoading(true);
 
-        setReport(payload);
+      try {
+        const payload = await loadGuardReport(request, { forceRefresh });
+        if (!signal?.aborted) {
+          setReport(payload);
+        }
       } catch (err) {
-        if (err instanceof DOMException && err.name === 'AbortError') {
+        if (signal?.aborted) {
           return;
         }
         const message =
@@ -372,7 +349,13 @@ export function TokenReportClient({
     const runFetch = async (attempt: number) => {
       if (controller.signal.aborted) return;
       if (attempt === 0) {
-        setDumpPressureState({ status: 'loading' });
+        // Keep the last result for this token on screen while the new size loads. Swapping
+        // to the short loading card and back collapses the page for a moment.
+        setDumpPressureState((prev) =>
+          prev.status === 'ready' && prev.data.mint === report.mint
+            ? prev
+            : { status: 'loading' },
+        );
       }
       try {
         const refreshParam = dumpRefreshState.force ? '&refresh=1' : '';
@@ -551,23 +534,10 @@ export function TokenReportClient({
   return (
     <div
       data-verdict={displayedVerdict}
-      className="hud-verdict-bg flex min-h-screen w-full flex-col overflow-x-clip bg-bg text-fg"
+      className="relative flex min-h-screen w-full flex-col overflow-x-clip bg-bg text-fg"
     >
-      {/* Verdict-Reactive Chakra Atmosphere & Tactile Grain */}
-      <div
-        aria-hidden="true"
-        style={
-          {
-            '--hud-orb-primary': 'var(--verdict-rgb)',
-            '--hud-orb-secondary': 'var(--hud-accent-rgb)',
-          } as CSSProperties
-        }
-        className="hud-aurora-layer"
-      >
-        <div className="hud-aurora-orb-1" />
-        <div className="hud-aurora-orb-2" />
-        <div className="hud-noise-overlay" />
-      </div>
+      {/* The backdrop sits inside data-verdict, so its sun takes the verdict colour. */}
+      <ShinobiBackdrop />
 
       {/* Metallic Headband Top Navigation Bar */}
       <header className="headband-plate sticky top-0 z-40 w-full border-b-2 border-border bg-bg/92 backdrop-blur-xl">
@@ -596,7 +566,7 @@ export function TokenReportClient({
                   animate={isInstantMotion ? 'none' : 'idle'}
                 />
               </div>
-              <span className="truncate font-display text-base font-bold tracking-normal text-fg transition group-hover:text-accent">
+              <span className="truncate font-display text-base font-bold tracking-normal text-fg transition group-hover:text-accent-text">
                 {BRAND_NAME}
               </span>
             </Link>
@@ -608,7 +578,7 @@ export function TokenReportClient({
           >
             <div className="group flex h-9 w-full items-center gap-1.5 rounded-xl border-2 border-border bg-surface pl-3 pr-1 transition hover:border-fg-subtle focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/25">
               <Search
-                className="h-3.5 w-3.5 shrink-0 text-fg-subtle transition group-focus-within:text-accent"
+                className="h-3.5 w-3.5 shrink-0 text-fg-subtle transition group-focus-within:text-accent-text"
                 aria-hidden="true"
               />
               <input
@@ -699,10 +669,10 @@ export function TokenReportClient({
           <ScanningProgressBar
             active={isRefetching}
             label="Recalculating Shinobi Threat Scroll"
-            className="absolute inset-x-0 top-0 rounded-none"
+            overlay
           />
           <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-            <span className="font-display text-[10px] font-bold uppercase tracking-wider text-fg-subtle sm:text-[11px]">
+            <span className="font-sans text-[10px] font-bold uppercase tracking-wider text-fg-subtle sm:text-[11px]">
               Strike Size:
             </span>
             {GUARD_BUY_SIZE_PRESETS.map((preset) => {
@@ -714,9 +684,10 @@ export function TokenReportClient({
                   data-testid={`report-size-${preset}`}
                   aria-pressed={isSelected}
                   onClick={() => handleSelectBuySize(preset)}
+                  {...(isSelected ? {} : reportPrefetch.intentHandlers(mint, preset))}
                   className={`num relative inline-flex h-8 items-center justify-center rounded-md border-2 px-2 font-mono text-xs font-bold transition sm:px-2.5 ${
                     isSelected
-                      ? 'border-accent text-accent'
+                      ? 'border-accent text-accent-text'
                       : 'border-border bg-bg text-fg-muted hover:border-fg-subtle hover:text-fg'
                   }`}
                 >
@@ -765,7 +736,7 @@ export function TokenReportClient({
               </div>
               <button
                 type="submit"
-                className="inline-flex h-8 items-center justify-center rounded-md border-2 border-border bg-surface-2 px-2.5 font-display text-[11px] font-bold text-fg transition hover:border-accent hover:text-accent"
+                className="inline-flex h-8 items-center justify-center rounded-md border-2 border-border bg-surface-2 px-2.5 font-display text-[11px] font-bold text-fg transition hover:border-accent hover:text-accent-text"
               >
                 Set
               </button>
@@ -778,7 +749,7 @@ export function TokenReportClient({
               onClick={() => void handleCopyShareLink()}
               aria-label="Copy share link"
               title="Copy share link"
-              className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-md border-2 border-border bg-bg px-2.5 text-[11px] font-semibold text-fg-muted transition hover:border-accent hover:text-accent sm:text-xs"
+              className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-md border-2 border-border bg-bg px-2.5 text-[11px] font-semibold text-fg-muted transition hover:border-accent hover:text-accent-text sm:text-xs"
             >
               {copiedLink ? (
                 <Check className="h-3.5 w-3.5 text-gain" aria-hidden="true" />
@@ -793,7 +764,7 @@ export function TokenReportClient({
               target="_blank"
               rel="noopener noreferrer"
               aria-label="Share Pre-Trade Report on X"
-              className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-md border-2 border-border bg-bg px-2.5 text-[11px] font-semibold text-fg-muted transition hover:border-accent hover:text-accent sm:text-xs"
+              className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-md border-2 border-border bg-bg px-2.5 text-[11px] font-semibold text-fg-muted transition hover:border-accent hover:text-accent-text sm:text-xs"
             >
               <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Post on X</span>
@@ -802,9 +773,9 @@ export function TokenReportClient({
             <Link
               href={blinkPath}
               data-testid="open-safe-entry-blink"
-              className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-md border-2 border-accent/65 bg-accent/15 px-2.5 font-display text-[11px] font-bold text-accent transition hover:bg-accent/25 sm:text-xs"
+              className="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-md border-2 border-accent/65 bg-accent/15 px-2.5 font-display text-[11px] font-bold text-accent-text transition hover:bg-accent/25 sm:text-xs"
             >
-              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+              <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Summoning Blink</span>
             </Link>
 
@@ -819,7 +790,7 @@ export function TokenReportClient({
                 }));
               }}
               aria-label="Refresh Pre-Trade Guard check"
-              className="ml-auto inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border-2 border-border bg-bg text-fg-muted transition hover:border-accent hover:text-accent disabled:opacity-50 sm:ml-0"
+              className="ml-auto inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border-2 border-border bg-bg text-fg-muted transition hover:border-accent hover:text-accent-text disabled:opacity-50 sm:ml-0"
             >
               <RefreshCw
                 className={`h-3.5 w-3.5 ${isLoading ? 'animate-spin' : ''}`}
@@ -871,7 +842,7 @@ export function TokenReportClient({
                   <div>
                     <strong className="font-display text-sm font-bold uppercase tracking-wide">
                       {GUARD_TERMS.RECENTLY_DRAINED} — Active Chakra Drain
-                      Detected · 危
+                      Detected
                     </strong>
                     <p className="mt-0.5 text-fg-muted">
                       CoinGecko Onchain detected{' '}
@@ -885,8 +856,8 @@ export function TokenReportClient({
                     </p>
                   </div>
                 </div>
-                <span className="hanko-stamp shinobi-seal-badge rounded-sm border border-loss/80 bg-loss/22 px-2.5 py-0.5 font-display text-[10px] font-bold uppercase tracking-wider text-loss">
-                  Chakra Drained · 危
+                <span className="hanko-stamp shinobi-seal-badge rounded-sm border border-loss/80 bg-loss/22 px-2.5 py-0.5 font-sans text-[10px] font-bold uppercase tracking-wider text-loss">
+                  Chakra Drained
                 </span>
               </div>
             ) : null}
@@ -896,14 +867,8 @@ export function TokenReportClient({
               aria-label="Pre-Trade Round-Trip Summary"
               data-testid="guard-hero-card"
               aria-busy={isRefetching || undefined}
-              initial={isInstantMotion ? false : { opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{
-                duration: isInstantMotion ? 0 : 0.24,
-                ease: [0.22, 1, 0.36, 1],
-              }}
-              style={{ '--beam-rgb': 'var(--verdict-rgb)' } as CSSProperties}
-              className={`manga-panel shinobi-scroll-card manga-halftone chakra-aura-beam hud-verdict-hero hud-border-beam relative overflow-hidden rounded-xl border-2 p-5 sm:p-6 ${
+              {...panelSlamIn(isInstantMotion)}
+              className={`manga-panel shinobi-scroll-card manga-halftone hud-verdict-hero relative overflow-hidden rounded-xl border-2 p-5 sm:p-6 ${
                 isDangerVerdict ? 'manga-speedlines' : ''
               }`}
             >
@@ -911,7 +876,7 @@ export function TokenReportClient({
               <ScanningProgressBar
                 active={isRefetching}
                 label="Updating round-trip quote"
-                className="absolute inset-x-0 top-0 rounded-none"
+                overlay
               />
 
               {/* Background Kanji Threat Watermark */}
@@ -925,9 +890,9 @@ export function TokenReportClient({
               {/* Token Identity + Threat Seal Row */}
               <div className="relative z-10 flex flex-col gap-3 border-b-2 border-border/80 pb-4 sm:flex-row sm:items-start sm:justify-between">
                 <div className="min-w-0 flex-1 space-y-1.5">
-                  <div className="inline-flex items-center gap-1.5 rounded border border-border bg-bg/90 px-2 py-0.5 font-display text-[10px] font-bold uppercase tracking-wider text-accent">
+                  <div className="inline-flex items-center gap-1.5 rounded border border-border bg-bg/90 px-2 py-0.5 font-sans text-[10px] font-bold uppercase tracking-wider text-accent-text">
                     <ScrollText className="h-3 w-3" aria-hidden="true" />
-                    <span>Shinobi Threat Scroll · {verdictKanji}</span>
+                    <span>Shinobi Threat Scroll</span>
                   </div>
                   <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1.5">
                     <h1 className="break-words font-display text-2xl font-bold tracking-normal text-fg sm:text-3xl">
@@ -1001,16 +966,16 @@ export function TokenReportClient({
                         aria-hidden="true"
                       />
                     )}
-                    {TRAP_VERDICT_LABELS[displayedVerdict ?? report.verdict]}
+                    {TRAP_VERDICT_NAMES[displayedVerdict ?? report.verdict]}
                   </span>
                   <span className="inline-flex items-center gap-1 whitespace-nowrap font-mono text-[11px] text-fg-subtle">
                     {isRefetching ? (
                       <>
                         <RefreshCw
-                          className={`h-3 w-3 text-accent ${isInstantMotion ? '' : 'animate-spin'}`}
+                          className={`h-3 w-3 text-accent-text ${isInstantMotion ? '' : 'animate-spin'}`}
                           aria-hidden="true"
                         />
-                        <span className="text-accent">Updating…</span>
+                        <span className="text-accent-text">Updating…</span>
                       </>
                     ) : (
                       <>
@@ -1053,7 +1018,7 @@ export function TokenReportClient({
 
                   <div
                     data-testid="verdict-reason-banner"
-                    className={`rounded-xl border-2 px-3.5 py-2.5 text-xs ${verdictStyle.border}`}
+                    className={`rounded-xl border-2 px-3.5 py-2.5 text-xs lg:flex-1 ${verdictStyle.border}`}
                   >
                     <p className="font-semibold leading-relaxed text-fg">
                       {displayedReasons[0] ?? report.verdictLabel}
@@ -1072,13 +1037,15 @@ export function TokenReportClient({
                 </div>
 
                 {/* Right 2x2 Cel-Shaded Manga Metric Cards */}
-                <div className="grid min-w-0 items-stretch gap-3 sm:grid-cols-2 lg:col-span-8">
+                {/* Rows have a floor so this column, not the verdict text beside it, sets the height:
+                    a longer or shorter reason then no longer moves everything below. */}
+                <div className="grid min-w-0 items-stretch gap-3 sm:grid-cols-2 lg:auto-rows-[minmax(12rem,1fr)] lg:col-span-8">
                   <div
                     onMouseMove={updateSpotlightVars}
                     className="manga-panel manga-halftone hud-spotlight-card flex min-w-0 flex-col justify-between rounded-xl border-2 border-border bg-bg/92 p-3.5"
                   >
                     <div className="relative z-10 flex min-h-[1.25rem] items-center justify-between gap-2">
-                      <span className="font-display text-[10px] font-bold uppercase tracking-wider text-fg-subtle">
+                      <span className="font-sans text-[10px] font-bold uppercase tracking-wider text-fg-subtle">
                         Target Strike Size
                       </span>
                     </div>
@@ -1100,12 +1067,9 @@ export function TokenReportClient({
                       onOpen={openRoundTripWalkthrough}
                     />
                     <div className="relative z-10 flex min-h-[1.25rem] items-center justify-between gap-2">
-                      <span className="font-display text-[10px] font-bold uppercase tracking-wider text-fg-subtle">
+                      <span className="font-sans text-[10px] font-bold uppercase tracking-wider text-fg-subtle">
                         Immediate Sell-Back
                       </span>
-                      <TileHeaderActions>
-                        <InfoTip term="ROUND_TRIP_COST" />
-                      </TileHeaderActions>
                     </div>
                     <div
                       data-testid="round-trip-proceeds"
@@ -1139,7 +1103,7 @@ export function TokenReportClient({
                       onOpen={openRoundTripWalkthrough}
                     />
                     <div className="relative z-10 flex min-h-[1.25rem] items-center justify-between gap-2">
-                      <span className="font-display text-[10px] font-bold uppercase tracking-wider text-fg-subtle">
+                      <span className="font-sans text-[10px] font-bold uppercase tracking-wider text-fg-subtle">
                         {GUARD_TERMS.ROUND_TRIP_COST}
                       </span>
                       <TileHeaderActions>
@@ -1179,7 +1143,7 @@ export function TokenReportClient({
                       onOpen={openRoundTripWalkthrough}
                     />
                     <div className="relative z-10 flex min-h-[1.25rem] items-center justify-between gap-2">
-                      <span className="font-display text-[10px] font-bold uppercase tracking-wider text-fg-subtle">
+                      <span className="font-sans text-[10px] font-bold uppercase tracking-wider text-fg-subtle">
                         Entry + Exit Chakra Impact
                       </span>
                       <TileHeaderActions>
@@ -1229,7 +1193,6 @@ export function TokenReportClient({
                 <div className="min-w-0 space-y-2">
                   <div className="flex items-center gap-1.5 font-display text-xs font-bold text-fg">
                     <span>{GUARD_TERMS.MAX_SAFE_BUY} Thresholds</span>
-                    <InfoTip term="MAX_SAFE_BUY" />
                     <button
                       type="button"
                       data-testid="walkthrough-trigger-max-safe-buy"
@@ -1240,7 +1203,7 @@ export function TokenReportClient({
                           focus: 'msb-5',
                         })
                       }
-                      className="inline-flex h-5 items-center gap-0.5 rounded px-1 font-sans text-[11px] font-semibold text-accent underline decoration-dotted underline-offset-2 transition hover:bg-accent/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+                      className="inline-flex h-5 items-center gap-0.5 rounded px-1 font-sans text-[11px] font-semibold text-accent-text underline decoration-dotted underline-offset-2 transition hover:bg-accent/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
                     >
                       <Calculator className="h-3 w-3" aria-hidden="true" />
                       {WALKTHROUGH_COPY.HOW}
@@ -1283,7 +1246,7 @@ export function TokenReportClient({
                         }
                         className={`num inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg border-2 px-2.5 font-mono text-xs transition disabled:cursor-not-allowed disabled:opacity-60 ${
                           highlight
-                            ? 'border-accent bg-accent/15 text-accent hover:bg-accent/25'
+                            ? 'border-accent bg-accent/15 text-accent-text hover:bg-accent/25'
                             : 'border-border bg-bg text-fg-muted hover:border-fg-subtle hover:text-fg'
                         }`}
                       >
@@ -1307,7 +1270,7 @@ export function TokenReportClient({
                     disabled={isTrapped}
                     data-testid="cta-buy-safe-max"
                     onClick={() => setDrawerMode('safe-buy')}
-                    className="kunai-cta-btn hud-cta-btn inline-flex h-10 w-full items-center justify-center gap-2 whitespace-nowrap rounded-lg px-4 font-display text-xs font-bold tracking-wide text-accent-fg transition hover:brightness-110 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45 sm:w-auto"
+                    className="kunai-cta-btn inline-flex h-10 w-full items-center justify-center gap-2 whitespace-nowrap rounded-lg px-4 font-display text-xs font-bold tracking-wide text-accent-fg transition hover:brightness-110 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45 sm:w-auto"
                   >
                     <Zap className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                     <span>
@@ -1325,12 +1288,12 @@ export function TokenReportClient({
                     disabled={isTrapped}
                     data-testid="cta-split-entry"
                     onClick={() => setDrawerMode('split-entry')}
-                    className="inline-flex h-10 w-full items-center justify-center gap-2 whitespace-nowrap rounded-lg border-2 border-accent/70 bg-accent/12 px-4 font-display text-xs font-bold text-accent transition hover:bg-accent/22 disabled:cursor-not-allowed disabled:opacity-45 sm:w-auto"
+                    className="inline-flex h-10 w-full items-center justify-center gap-2 whitespace-nowrap rounded-lg border-2 border-accent/70 bg-accent/12 px-4 font-display text-xs font-bold text-accent-text transition hover:bg-accent/22 disabled:cursor-not-allowed disabled:opacity-45 sm:w-auto"
                   >
                     <Split className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                     <span>
                       Shadow Clone Split (
-                      {report.smartSplitEntry.recommendedSplits}x · 影分身)
+                      {report.smartSplitEntry.recommendedSplits}x)
                     </span>
                   </button>
                 </div>
@@ -1342,13 +1305,7 @@ export function TokenReportClient({
               <motion.section
                 aria-label="Connected Wallet Combined-Bag Impact"
                 data-testid="combined-bag-card"
-                initial={isInstantMotion ? false : { opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{
-                  duration: isInstantMotion ? 0 : 0.24,
-                  delay: isInstantMotion ? 0 : 0.04,
-                  ease: [0.22, 1, 0.36, 1],
-                }}
+                {...panelSlamIn(isInstantMotion, 0.04)}
                 className={`manga-panel shinobi-scroll-card rounded-xl border-2 border-accent/60 p-4 text-xs transition-opacity duration-200 ${
                   isRefetching ? 'opacity-70' : 'opacity-100'
                 }`}
@@ -1356,7 +1313,7 @@ export function TokenReportClient({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2 font-display text-sm font-bold text-fg">
                     <Wallet
-                      className="h-4 w-4 text-accent"
+                      className="h-4 w-4 text-accent-text"
                       aria-hidden="true"
                     />
                     <span>{GUARD_TERMS.COMBINED_BAG_IMPACT}</span>
@@ -1417,10 +1374,10 @@ export function TokenReportClient({
                   </div>
 
                   <div className="min-w-0 rounded-lg border-2 border-accent/60 bg-accent/10 px-3 py-2">
-                    <span className="text-[10px] font-bold uppercase tracking-wider text-accent">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-accent-text">
                       Safe Additional Strike
                     </span>
-                    <strong className="num mt-0.5 block truncate font-mono text-sm text-accent">
+                    <strong className="num mt-0.5 block truncate font-mono text-sm text-accent-text">
                       {formatUsd(report.combinedBag.maxSafeAdditionalBuyUsd)}
                     </strong>
                     <span className="block truncate text-[10px] text-fg-muted">
@@ -1433,7 +1390,7 @@ export function TokenReportClient({
               <div className="shinobi-scroll-card flex flex-wrap items-center justify-between gap-2 rounded-xl border-2 border-border bg-surface/85 px-4 py-2.5 text-xs text-fg-muted">
                 <div className="flex items-center gap-2">
                   <Wallet
-                    className="h-3.5 w-3.5 text-accent"
+                    className="h-3.5 w-3.5 text-accent-text"
                     aria-hidden="true"
                   />
                   <span>
@@ -1446,22 +1403,9 @@ export function TokenReportClient({
               </div>
             ) : null}
 
-            {/* Headband Section Divider: Jutsu Curve & Drain Stress Test */}
-            <HeadbandSectionDivider
-              kanji="術"
-              title="Jutsu Depth Curve & Chakra Drain Stress Test"
-              subtitle="Jupiter V2 Multi-Size Quotes · AMM Reserve Stress"
-            />
-
             {/* Round-Trip Cost Curve + Interactive LP Drain Stress Test */}
             <motion.div
-              initial={isInstantMotion ? false : { opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{
-                duration: isInstantMotion ? 0 : 0.26,
-                delay: isInstantMotion ? 0 : 0.07,
-                ease: [0.22, 1, 0.36, 1],
-              }}
+              {...panelSlamIn(isInstantMotion, 0.07)}
               className={`grid items-stretch gap-4 transition-opacity duration-200 lg:grid-cols-2 ${
                 isRefetching ? 'opacity-70' : 'opacity-100'
               }`}
@@ -1481,23 +1425,10 @@ export function TokenReportClient({
               />
             </motion.div>
 
-            {/* Headband Section Divider: Whale Ambush Pressure */}
-            <HeadbandSectionDivider
-              kanji="影"
-              title="Whale Ambush & Top-Holder Dump Pressure"
-              subtitle="Simulated Simultaneous Top-Holder Exits"
-            />
-
             {/* Holder Dump Pressure Simulation */}
             <motion.section
               aria-label="Holder Dump Pressure"
-              initial={isInstantMotion ? false : { opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{
-                duration: isInstantMotion ? 0 : 0.26,
-                delay: isInstantMotion ? 0 : 0.095,
-                ease: [0.22, 1, 0.36, 1],
-              }}
+              {...panelSlamIn(isInstantMotion, 0.095)}
               className={`transition-opacity duration-200 ${
                 isRefetching ? 'opacity-75' : 'opacity-100'
               }`}
@@ -1515,41 +1446,22 @@ export function TokenReportClient({
               />
             </motion.section>
 
-            {/* Headband Section Divider: Drain Scroll & Security Seals */}
-            <HeadbandSectionDivider
-              kanji="封"
-              title="Live Drain Scroll & Shinobi Security Seals"
-              subtitle="CoinGecko Onchain · Token Authorities · 24h Activity"
-            />
-
             {/* Live CoinGecko Drain Radar + Token Security Panel */}
             <motion.section
               aria-label="Live Drain Radar and Token Security"
               data-testid="drain-radar-security-panel"
-              initial={isInstantMotion ? false : { opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{
-                duration: isInstantMotion ? 0 : 0.26,
-                delay: isInstantMotion ? 0 : 0.12,
-                ease: [0.22, 1, 0.36, 1],
-              }}
-              className={`grid items-stretch gap-4 transition-opacity duration-200 lg:grid-cols-2 ${
+              {...panelSlamIn(isInstantMotion, 0.12)}
+              className={`grid items-start gap-4 transition-opacity duration-200 lg:grid-cols-2 ${
                 isRefetching ? 'opacity-75' : 'opacity-100'
               }`}
             >
               {/* Pool Drain Scroll */}
               <div className="manga-panel shinobi-scroll-card relative flex h-full min-w-0 flex-col justify-between gap-3.5 overflow-hidden rounded-xl border-2 border-border p-4 text-xs sm:p-5">
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute right-3 bottom-2 select-none font-display text-5xl font-bold text-accent/8"
-                >
-                  危
-                </span>
                 <div className="relative z-10 min-w-0 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex min-w-0 items-center gap-2 font-display text-sm font-bold text-fg">
                       <Radar
-                        className="h-4 w-4 shrink-0 text-accent"
+                        className="h-4 w-4 shrink-0 text-accent-text"
                         aria-hidden="true"
                       />
                       <span className="truncate">
@@ -1660,16 +1572,10 @@ export function TokenReportClient({
 
               {/* Token Security & Ambush Seals */}
               <div className="manga-panel shinobi-scroll-card relative flex h-full min-w-0 flex-col gap-3 overflow-hidden rounded-xl border-2 border-border p-4 text-xs sm:p-5">
-                <span
-                  aria-hidden="true"
-                  className="pointer-events-none absolute right-3 bottom-2 select-none font-display text-5xl font-bold text-accent/8"
-                >
-                  封
-                </span>
                 <div className="relative z-10 flex flex-wrap items-center justify-between gap-2">
                   <div className="flex min-w-0 items-center gap-2 font-display text-sm font-bold text-fg">
                     <ShieldCheck
-                      className="h-4 w-4 shrink-0 text-accent"
+                      className="h-4 w-4 shrink-0 text-accent-text"
                       aria-hidden="true"
                     />
                     <span className="truncate">
@@ -1727,7 +1633,7 @@ export function TokenReportClient({
                             <span className="flex shrink-0 items-center gap-1.5">
                               <span
                                 aria-hidden="true"
-                                className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-accent opacity-0 transition group-hover:opacity-100 group-focus-visible:opacity-100"
+                                className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-accent-text opacity-0 transition group-hover:opacity-100 group-focus-visible:opacity-100"
                               >
                                 {WALKTHROUGH_COPY.SEE_HOW}
                                 <ArrowRight className="h-2.5 w-2.5" />
@@ -1770,7 +1676,7 @@ export function TokenReportClient({
                       24h Pool Activity
                       <span
                         aria-hidden="true"
-                        className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-accent opacity-0 transition group-hover:opacity-100 group-focus-visible:opacity-100"
+                        className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-accent-text opacity-0 transition group-hover:opacity-100 group-focus-visible:opacity-100"
                       >
                         {WALKTHROUGH_COPY.SEE_HOW}
                         <ArrowRight className="h-2.5 w-2.5" />

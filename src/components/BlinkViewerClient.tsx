@@ -31,6 +31,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { decodeBase64ToBytes } from '@/components/SmartSplitDrawer';
+import { ShinobiBackdrop } from '@/components/ui/ShinobiBackdrop';
 import { ThemeSwitcher } from '@/components/ui/ThemeSwitcher';
 import { TreefrogLogo } from '@/components/ui/TreefrogLogo';
 import { useToast } from '@/components/ui/Toaster';
@@ -348,7 +349,8 @@ export function BlinkViewerClient({
   const isDisabledCard = Boolean(action?.disabled);
 
   return (
-    <div className="treefrog-canopy-bg flex min-h-screen w-full flex-col overflow-x-clip bg-bg text-fg">
+    <div className="relative flex min-h-screen w-full flex-col overflow-x-clip bg-bg text-fg">
+      <ShinobiBackdrop />
       {/* Metallic Headband Top Bar */}
       <header className="headband-plate sticky top-0 z-40 w-full border-b-2 border-border bg-bg/92 backdrop-blur-xl">
         <div className="mx-auto flex w-full max-w-4xl items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
@@ -408,12 +410,12 @@ export function BlinkViewerClient({
         </div>
       </header>
 
-      <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col justify-center gap-4 px-4 py-8 sm:px-6">
+      <main className="relative z-10 mx-auto flex w-full max-w-2xl flex-1 flex-col justify-center gap-4 px-4 py-8 sm:px-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="hanko-stamp inline-flex items-center gap-1.5 rounded-md border-2 border-accent/70 bg-accent/15 px-3 py-1 font-display text-[11px] font-bold uppercase tracking-wider text-accent">
+          <div className="hanko-stamp inline-flex items-center gap-1.5 rounded-md border-2 border-accent/70 bg-accent/15 px-3 py-1 font-sans text-[11px] font-bold uppercase tracking-wider text-accent-text">
             <ScrollText className="h-3.5 w-3.5" aria-hidden="true" />
             <span>
-              Shinobi Summoning Scroll · 召 · v{ACTION_SPEC_VERSION}
+              Shinobi Summoning Scroll · v{ACTION_SPEC_VERSION}
             </span>
           </div>
           <button
@@ -421,7 +423,7 @@ export function BlinkViewerClient({
             disabled={isLoading}
             onClick={triggerRefresh}
             aria-label="Refresh Blink card"
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg border-2 border-border bg-surface px-2.5 text-xs font-bold text-fg-muted transition hover:border-accent hover:text-accent disabled:opacity-50"
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg border-2 border-border bg-surface px-2.5 text-xs font-bold text-fg-muted transition hover:border-accent hover:text-accent-text disabled:opacity-50"
           >
             <RefreshCw
               className={`h-3.5 w-3.5 ${isLoading ? 'animate-spin' : ''}`}
@@ -442,7 +444,7 @@ export function BlinkViewerClient({
           {isLoading ? (
             <div className="flex flex-col items-center justify-center gap-3 px-6 py-16 text-center">
               <Loader2
-                className="h-7 w-7 animate-spin text-accent"
+                className="h-7 w-7 animate-spin text-accent-text"
                 aria-hidden="true"
               />
               <p className="font-display text-sm font-bold text-fg">
@@ -488,10 +490,10 @@ export function BlinkViewerClient({
                   className={`hanko-stamp absolute top-3 right-3 rounded border-2 px-2 py-0.5 font-display text-[10px] font-bold uppercase tracking-wider backdrop-blur-sm ${
                     isDisabledCard
                       ? 'explosive-tag border-loss/80 bg-loss/25 text-loss'
-                      : 'border-accent/80 bg-bg/85 text-accent'
+                      : 'border-accent/80 bg-bg/85 text-accent-text'
                   }`}
                 >
-                  {isDisabledCard ? '封 · SEALED' : '召 · SUMMON'}
+                  {isDisabledCard ? 'Sealed' : 'Summon'}
                 </span>
               </div>
 
@@ -504,7 +506,7 @@ export function BlinkViewerClient({
                     <span>·</span>
                     <span>Solana Mainnet</span>
                     <span>·</span>
-                    <span className="inline-flex items-center gap-1 text-accent">
+                    <span className="inline-flex items-center gap-1 text-accent-text">
                       <Sparkles className="h-3 w-3" aria-hidden="true" />
                       Blink Action
                     </span>
@@ -558,8 +560,8 @@ export function BlinkViewerClient({
                           data-testid={`blink-action-btn-${index}`}
                           className={`inline-flex min-h-10 items-center justify-center gap-2 rounded-xl px-4 py-2.5 font-display text-xs font-bold tracking-wide transition disabled:opacity-60 ${
                             index === 0
-                              ? 'kunai-cta-btn hud-cta-btn bg-accent text-accent-fg hover:brightness-110'
-                              : 'border-2 border-border bg-surface-2 text-fg hover:border-accent hover:text-accent'
+                              ? 'kunai-cta-btn bg-accent text-accent-fg hover:brightness-110'
+                              : 'border-2 border-border bg-surface-2 text-fg hover:border-accent hover:text-accent-text'
                           }`}
                         >
                           {isBusy ? (
@@ -617,7 +619,7 @@ export function BlinkViewerClient({
                           <button
                             type="submit"
                             disabled={Boolean(activeActionHref)}
-                            className="kunai-cta-btn inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl border-2 border-accent/65 bg-accent/18 px-4 font-display text-xs font-bold text-accent transition hover:bg-accent/28 disabled:opacity-60"
+                            className="kunai-cta-btn inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl border-2 border-accent/65 bg-accent/18 px-4 font-display text-xs font-bold text-accent-text transition hover:bg-accent/28 disabled:opacity-60"
                           >
                             {isBusy ? (
                               <Loader2
@@ -686,7 +688,7 @@ export function BlinkViewerClient({
                       type="button"
                       onClick={() => void handleCopy('uri', solanaActionUri)}
                       data-testid="copy-solana-action-uri"
-                      className="inline-flex h-8 items-center gap-1.5 rounded-lg border-2 border-border bg-bg px-2.5 text-[11px] font-bold text-fg-muted transition hover:border-accent hover:text-accent"
+                      className="inline-flex h-8 items-center gap-1.5 rounded-lg border-2 border-border bg-bg px-2.5 text-[11px] font-bold text-fg-muted transition hover:border-accent hover:text-accent-text"
                     >
                       {copiedTarget === 'uri' ? (
                         <Check
@@ -707,7 +709,7 @@ export function BlinkViewerClient({
                       type="button"
                       onClick={() => void handleCopy('page', blinkPageUrl)}
                       data-testid="copy-blink-page-link"
-                      className="inline-flex h-8 items-center gap-1.5 rounded-lg border-2 border-border bg-bg px-2.5 text-[11px] font-bold text-fg-muted transition hover:border-accent hover:text-accent"
+                      className="inline-flex h-8 items-center gap-1.5 rounded-lg border-2 border-border bg-bg px-2.5 text-[11px] font-bold text-fg-muted transition hover:border-accent hover:text-accent-text"
                     >
                       {copiedTarget === 'page' ? (
                         <Check
@@ -729,7 +731,7 @@ export function BlinkViewerClient({
                     href={actionPath}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex h-8 items-center gap-1 rounded-lg px-2 font-mono text-[11px] font-semibold text-fg-subtle transition hover:text-accent"
+                    className="inline-flex h-8 items-center gap-1 rounded-lg px-2 font-mono text-[11px] font-semibold text-fg-subtle transition hover:text-accent-text"
                   >
                     <Code2 className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Action JSON</span>

@@ -30,7 +30,9 @@ export function WalletProviders({ children }: WalletProvidersProps) {
 
   return (
     <ConnectionProvider endpoint={endpoint}>
-      <WalletProvider wallets={wallets} autoConnect={false}>
+      {/* autoConnect only reconnects a wallet the visitor connected before (the adapter
+          remembers its name and reconnects silently), so a reload keeps them signed in. */}
+      <WalletProvider wallets={wallets} autoConnect>
         <WalletModalProvider>{children}</WalletModalProvider>
       </WalletProvider>
     </ConnectionProvider>

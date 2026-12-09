@@ -102,4 +102,22 @@ describe('HolderDumpPressurePanel', () => {
     expect(screen.getByTestId('dump-walkthrough-stage').getAttribute('data-step')).toBe('3');
     expect(screen.getByTestId('dump-walkthrough-stage').textContent).toContain('c =');
   });
+
+  it('states the projected drop once and offers a single way into the full walkthrough', () => {
+    const lp = scenario('active-lp-drain');
+    const data = getDemoDumpPressure(lp.mint, lp.defaultBuyUsd)!;
+
+    render(
+      <HolderDumpPressurePanel
+        symbol="DRAIN"
+        state={{ status: 'ready', data }}
+        onOpenWalkthrough={() => {}}
+      />,
+    );
+
+    // The selected cohort tab and the result line already carry the number.
+    expect(screen.queryByTestId('dump-pressure-badge')).toBeNull();
+    expect(screen.getByTestId('dump-pressure-walkthrough')).toBeTruthy();
+    expect(screen.queryByText(/Full proof/)).toBeNull();
+  });
 });

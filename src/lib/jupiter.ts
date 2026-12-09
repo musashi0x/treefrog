@@ -1,5 +1,7 @@
 import { getEnv } from './env';
 import { isTrappedExit, roundTo } from './exit-math';
+import { rateLimitRetryDelayMs } from './jupiter-rate-limit';
+import { insufficientFundsMessage, isInsufficientFundsReply } from './swap-funds';
 import {
   SOL_MINT,
   TRAPPED_PRICE_IMPACT_THRESHOLD,
@@ -10,7 +12,11 @@ import {
 
 export const DEFAULT_JUPITER_ORDER_URL = 'https://api.jup.ag/swap/v2/order';
 export const DEFAULT_JUPITER_CONCURRENCY = 4;
-export const MAX_JUPITER_CONCURRENCY = 5;
+/**
+ * Enough lanes for one report: its five curve anchors plus a custom size. With fewer,
+ * the last size waits for a lane and the report costs a second buy+sell round trip.
+ */
+export const MAX_JUPITER_CONCURRENCY = 6;
 export const DEFAULT_JUPITER_TIMEOUT_MS = 2500;
 export const DEFAULT_JUPITER_429_RETRY_DELAY_MS = 200;
 
@@ -19,6 +25,7 @@ export type JupiterErrorCode =
   | 'RATE_LIMITED'
   | 'TIMEOUT'
   | 'ILLIQUID_TRAPPED'
+  | 'INSUFFICIENT_FUNDS'
   | 'INVALID_TX'
   | 'UPSTREAM_ERROR';
 
@@ -52,6 +59,8 @@ export interface JupiterClientOptions {
   timeoutMs?: number;
   retryDelayMs?: number;
   maxRetries429?: number;
+  /** How long a rate-limited request may wait for the limiter's window to reopen. Default 0. */
+  maxRateLimitWaitMs?: number;
   concurrency?: number;
   fetchFn?: FetchLike;
 }
@@ -259,6 +268,8 @@ function isNoRoutePayload(data: JupiterOrderApiResponse, status: number): boolea
     msg.includes('no route') ||
     msg.includes('could_not_find_any_route') ||
     msg.includes('route_not_found') ||
+    // Jupiter's HTTP 400 answer when no router can quote the pair/size at all.
+    msg.includes('failed to get quotes') ||
     msg.includes('insufficient liquidity')
   ) {
     return true;
@@ -332,9 +343,13 @@ async function fetchJupiterOrderRaw(
     }
 
     if (response.status === 429) {
-      if (attempt < maxRetries429) {
+      const retryDelay = rateLimitRetryDelayMs(response.headers, {
+        maxWaitMs: options.maxRateLimitWaitMs ?? 0,
+        fallbackMs: retryDelayMs,
+      });
+      if (attempt < maxRetries429 && retryDelay !== null) {
         attempt += 1;
-        await sleep(retryDelayMs);
+        await sleep(retryDelay);
         continue;
       }
       throw new JupiterApiError(
@@ -918,6 +933,16 @@ export async function buildUnsignedSwapTx(
 
     if (isNoRoutePayload(data, status)) {
       return null;
+    }
+
+    // The wallet's problem, not an upstream fault: say what is short instead of a bare 502.
+    if (isInsufficientFundsReply(data)) {
+      throw new JupiterApiError(
+        insufficientFundsMessage({ inputMint: params.inputMint, amountRaw: params.amount }),
+        'INSUFFICIENT_FUNDS',
+        422,
+        { inputMint: params.inputMint, amount: params.amount },
+      );
     }
 
     if (!ok || data.errorCode || data.error) {

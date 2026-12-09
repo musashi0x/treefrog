@@ -8,8 +8,8 @@ import {
   SlidersHorizontal,
   Split,
 } from 'lucide-react';
-import { TRAP_VERDICT_LABELS } from '@/lib/copy';
-import { computeLpDrainStressScenario } from '@/lib/exit-math';
+import { TRAP_VERDICT_NAMES } from '@/lib/copy';
+import { computeLpDrainStressScenario } from '@/lib/lp-drain-stress';
 import {
   formatCompactUsd,
   formatTokenBalance,
@@ -73,7 +73,7 @@ export function WhatIfExitSlider({
       ? 'border-loss/60 bg-loss/15 text-loss shadow-xs shadow-loss/15'
       : severity === 'warn'
         ? 'border-warn/60 bg-warn/15 text-warn shadow-xs shadow-warn/15'
-        : 'border-accent bg-accent/15 text-accent shadow-xs shadow-accent/15';
+        : 'border-accent bg-accent/15 text-accent-text shadow-xs shadow-accent/15';
   const fillPct = Math.min(100, Math.max(0, ((sellPct - 10) / 90) * 100));
 
   return (
@@ -83,13 +83,7 @@ export function WhatIfExitSlider({
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 font-display font-black uppercase tracking-wide text-fg">
-          <span
-            aria-hidden="true"
-            className="hanko-stamp inline-flex h-5 w-5 items-center justify-center rounded-sm border border-accent bg-accent/12 text-[10px] font-black text-accent"
-          >
-            術
-          </span>
-          <SlidersHorizontal className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
+          <SlidersHorizontal className="h-3.5 w-3.5 text-accent-text" aria-hidden="true" />
           <span>Shadow Split &ldquo;What-If&rdquo; Exit Simulator</span>
         </div>
         <span
@@ -229,7 +223,7 @@ export function WhatIfExitSlider({
           </span>
           <strong
             className={`num mt-0.5 block ${
-              sim.savedVsDumpUsd > 0 ? 'text-accent' : 'text-fg-muted'
+              sim.savedVsDumpUsd > 0 ? 'text-accent-text' : 'text-fg-muted'
             }`}
             data-testid="what-if-savings"
           >
@@ -252,7 +246,7 @@ export function WhatIfExitSlider({
             onClick={onOpenSmartSplit}
             aria-label="Compare 1x / 4x / 10x in Smart Split"
             title="Compare 1x / 4x / 10x in Smart Split"
-            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-accent/50 bg-accent/15 text-accent transition hover:bg-accent/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-accent/50 bg-accent/15 text-accent-text transition hover:bg-accent/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
           >
             <Split className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -310,12 +304,6 @@ export function LpDrainStressTester({
         className="manga-panel shinobi-scroll-card flex h-full flex-col justify-between rounded-xl border-2 border-border bg-surface p-4 text-xs sm:p-5"
       >
         <div className="flex items-center gap-2 font-display font-black uppercase tracking-wide text-fg">
-          <span
-            aria-hidden="true"
-            className="hanko-stamp inline-flex h-5 w-5 items-center justify-center rounded-sm border border-border text-[10px] font-black text-fg-subtle"
-          >
-            封
-          </span>
           <Droplets className="h-4 w-4 text-fg-subtle" aria-hidden="true" />
           <span>Chakra Drain Stress Test</span>
         </div>
@@ -366,12 +354,6 @@ export function LpDrainStressTester({
       <div>
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2">
-            <span
-              aria-hidden="true"
-              className="hanko-stamp inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-sm border border-warn bg-warn/15 font-display text-xs font-black text-warn"
-            >
-              封
-            </span>
             <Droplets className="h-4 w-4 shrink-0 text-warn" aria-hidden="true" />
             <h3 className="font-display text-sm font-black uppercase tracking-wide text-fg">
               Chakra Drain Stress Test
@@ -384,7 +366,7 @@ export function LpDrainStressTester({
             {scenario.becomesTrapped ? (
               <ShieldAlert className="h-3 w-3" aria-hidden="true" />
             ) : null}
-            {drainPct}% LP Drained · {TRAP_VERDICT_LABELS[scenario.verdict]}
+            {drainPct}% LP Drained · {TRAP_VERDICT_NAMES[scenario.verdict]}
           </span>
         </div>
 
@@ -432,7 +414,7 @@ export function LpDrainStressTester({
               type="range"
               min={0}
               max={90}
-              step={5}
+              step={1}
               value={drainPct}
               onChange={(e) => setDrainPct(Number(e.target.value))}
               aria-label={`Simulate LP liquidity drain percentage for ${symbol}`}

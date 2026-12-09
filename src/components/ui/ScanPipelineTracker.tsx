@@ -129,7 +129,7 @@ export function ScanPipelineTracker({
         <div className="headband-plate relative z-10 mb-3 flex flex-wrap items-center justify-between gap-2 rounded-md border-2 border-border px-2.5 py-1.5 text-xs">
           <span className="inline-flex items-center gap-2 font-display font-black text-fg">
             <ShurikenSpinner
-              className="h-3.5 w-3.5 text-accent"
+              className="h-3.5 w-3.5 text-accent-text"
               spin={!skipAnimation}
             />
             Hand-Seal Weaving: Tracing 4 Chakra Sources
@@ -161,7 +161,7 @@ export function ScanPipelineTracker({
                     <span
                       className={`relative z-10 flex h-7 w-7 items-center justify-center rounded-md border-2 text-[11px] font-black transition-colors ${
                         isCurrent
-                          ? 'border-accent bg-accent/20 text-accent shadow-[0_0_12px_rgb(var(--hud-accent-rgb)/0.45)]'
+                          ? 'border-accent bg-accent/20 text-accent-text shadow-[0_0_12px_rgb(var(--hud-accent-rgb)/0.45)]'
                           : isDone
                             ? 'border-gain bg-gain/18 text-gain'
                             : 'border-border bg-bg text-fg-subtle'
@@ -169,7 +169,7 @@ export function ScanPipelineTracker({
                     >
                       {isCurrent ? (
                         <ShurikenSpinner
-                          className="h-3.5 w-3.5 text-accent"
+                          className="h-3.5 w-3.5 text-accent-text"
                           spin={!skipAnimation}
                         />
                       ) : isDone ? (
@@ -209,7 +209,7 @@ export function ScanPipelineTracker({
                   <span className="shrink-0 sm:hidden">
                     {isCurrent ? (
                       <ShurikenSpinner
-                        className="h-3.5 w-3.5 text-accent"
+                        className="h-3.5 w-3.5 text-accent-text"
                         spin={!skipAnimation}
                       />
                     ) : isDone ? (
@@ -226,7 +226,7 @@ export function ScanPipelineTracker({
                       id={stage.id}
                       className={`h-3.5 w-3.5 ${
                         isCurrent
-                          ? 'text-accent'
+                          ? 'text-accent-text'
                           : isDone
                             ? 'text-gain'
                             : 'text-fg-subtle'
@@ -281,7 +281,7 @@ export function ScanPipelineTracker({
           onClick={() => setExpanded((prev) => !prev)}
           aria-expanded={expanded}
           data-testid="toggle-pipeline-trace"
-          className="inline-flex items-center gap-1 rounded-md border-2 border-border bg-surface-2 px-2 py-0.5 text-[11px] font-bold text-fg-muted shadow-[2px_2px_0_0_var(--hud-shadow)] transition hover:border-accent hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+          className="inline-flex items-center gap-1 rounded-md border-2 border-border bg-surface-2 px-2 py-0.5 text-[11px] font-bold text-fg-muted shadow-[2px_2px_0_0_var(--hud-shadow)] transition hover:border-accent hover:text-accent-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
         >
           <Database className="h-3 w-3" aria-hidden="true" />
           <span>{expanded ? 'Seal Trace' : 'Unseal Trace'}</span>
@@ -362,7 +362,7 @@ export function ScanPipelineTracker({
                       {formatDuration(stage.durationMs)}
                     </span>
                   </div>
-                  <p className="mt-1 text-[11px] font-bold text-accent">
+                  <p className="mt-1 text-[11px] font-bold text-accent-text">
                     {stage.provider}
                   </p>
                   <p className="mt-0.5 text-[11px] text-fg-muted">

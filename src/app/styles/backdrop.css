@@ -1,0 +1,175 @@
+/* ==========================================================================
+   INK-WASH PAGE BACKDROP
+   A fixed sumi-e landscape behind every page: a flat cel-shaded sun, stepped
+   bands of mist, two mountain ridges, a cedar treeline and a few falling leaves.
+   The artwork in /public/backdrop is alpha-only and used as masks, so each
+   theme (and the report's verdict colour) paints it.
+   ========================================================================== */
+
+.ink-backdrop {
+  /* Set here, not on :root, so the sun follows the verdict colour of the page it sits in. */
+  --backdrop-sun: rgb(var(--verdict-rgb) / 0.2);
+  --backdrop-sun-rim: rgb(var(--verdict-rgb) / 0.34);
+  --backdrop-mist: color-mix(in srgb, var(--color-fg) 6%, transparent);
+  --backdrop-ridge-far: color-mix(in srgb, var(--color-surface-2) 78%, rgb(var(--verdict-rgb)));
+  --backdrop-ridge-near: color-mix(in srgb, var(--color-surface-2) 88%, var(--color-fg-subtle));
+  --backdrop-treeline: color-mix(in srgb, var(--color-bg) 55%, #000);
+  --backdrop-leaf: color-mix(in srgb, var(--color-gain) 62%, var(--color-bg));
+  --backdrop-haze: rgb(var(--verdict-rgb) / 0.1);
+  --backdrop-grain-opacity: 0.04;
+  --backdrop-grain-blend: overlay;
+
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  /* Night sky that warms toward the horizon. */
+  background-image: linear-gradient(
+    180deg,
+    transparent 0%,
+    transparent 46%,
+    var(--backdrop-haze) 100%
+  );
+}
+
+/* Crimson Eclipse: a blood moon and maple-red leaves. */
+[data-theme='sage'] .ink-backdrop {
+  --backdrop-sun: rgb(var(--hud-loss-rgb) / 0.2);
+  --backdrop-sun-rim: rgb(var(--hud-loss-rgb) / 0.36);
+  --backdrop-leaf: color-mix(in srgb, var(--color-loss) 58%, var(--color-bg));
+}
+
+/* Scroll: ink on parchment, so the nearest layer is the darkest and mist is bare paper. */
+[data-theme='scroll'] .ink-backdrop {
+  --backdrop-sun: rgb(var(--verdict-rgb) / 0.26);
+  --backdrop-sun-rim: rgb(var(--verdict-rgb) / 0.4);
+  --backdrop-mist: color-mix(in srgb, var(--color-surface) 82%, transparent);
+  --backdrop-ridge-far: color-mix(in srgb, var(--color-fg) 15%, transparent);
+  --backdrop-ridge-near: color-mix(in srgb, var(--color-fg) 24%, transparent);
+  --backdrop-treeline: color-mix(in srgb, var(--color-fg) 36%, transparent);
+  --backdrop-leaf: color-mix(in srgb, var(--color-gain) 78%, var(--color-fg));
+  --backdrop-haze: rgb(var(--verdict-rgb) / 0.07);
+  --backdrop-grain-opacity: 0.05;
+  --backdrop-grain-blend: multiply;
+}
+
+/* A flat disc with a hard two-tone edge, the way a sun is inked on a cel. */
+.ink-backdrop-sun {
+  position: absolute;
+  top: clamp(4.5rem, 11vh, 8rem);
+  right: clamp(-9rem, -6vw, -3rem);
+  width: clamp(15rem, 34vw, 30rem);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle at 50% 50%,
+    var(--backdrop-sun) 0,
+    var(--backdrop-sun) 91%,
+    var(--backdrop-sun-rim) 91.5%,
+    var(--backdrop-sun-rim) 100%
+  );
+  transition: background 320ms ease;
+}
+
+/* Kasumi drifts across the sun. One tile wider than the screen, so the loop never shows. */
+@keyframes ink-backdrop-mist-drift {
+  to {
+    transform: translate3d(-112.5rem, 0, 0);
+  }
+}
+
+.ink-backdrop-mist {
+  position: absolute;
+  top: clamp(5rem, 15vh, 10rem);
+  left: 0;
+  width: calc(100% + 112.5rem);
+  height: 18.75rem;
+  background-color: var(--backdrop-mist);
+  mask: url('/backdrop/mist.svg') 0 0 / 112.5rem 18.75rem repeat-x;
+  animation: ink-backdrop-mist-drift 240s linear infinite;
+}
+
+.ink-backdrop-ridge,
+.ink-backdrop-treeline {
+  position: absolute;
+  right: 0;
+  left: 0;
+  mask-repeat: repeat-x;
+  mask-size: auto 100%;
+}
+
+.ink-backdrop-ridge-far {
+  bottom: clamp(3rem, 8vh, 6rem);
+  height: clamp(12rem, 40vh, 26rem);
+  background-color: var(--backdrop-ridge-far);
+  mask-image: url('/backdrop/ridge-far.svg');
+  mask-position: 18% 100%;
+}
+
+.ink-backdrop-ridge-near {
+  bottom: clamp(1rem, 3vh, 2.5rem);
+  height: clamp(9rem, 28vh, 18rem);
+  background-color: var(--backdrop-ridge-near);
+  mask-image: url('/backdrop/ridge-near.svg');
+  mask-position: 64% 100%;
+}
+
+.ink-backdrop-treeline {
+  bottom: 0;
+  height: clamp(4rem, 10vh, 7rem);
+  background-color: var(--backdrop-treeline);
+  mask-image: url('/backdrop/treeline.svg');
+  mask-position: 30% 100%;
+}
+
+/* Leaves: the outer element falls on a straight diagonal, the blade inside sways and turns. */
+@keyframes ink-backdrop-leaf-fall {
+  from {
+    transform: translate3d(0, -12vh, 0);
+  }
+  to {
+    transform: translate3d(var(--leaf-drift, -16vw), 112vh, 0);
+  }
+}
+
+@keyframes ink-backdrop-leaf-sway {
+  from {
+    transform: translate3d(-1.1rem, 0, 0) rotate(-38deg);
+  }
+  to {
+    transform: translate3d(1.1rem, 0, 0) rotate(64deg);
+  }
+}
+
+.ink-backdrop-leaves {
+  position: absolute;
+  inset: 0;
+}
+
+.ink-backdrop-leaf {
+  position: absolute;
+  top: 0;
+  left: var(--leaf-x, 50%);
+  animation: ink-backdrop-leaf-fall var(--leaf-fall, 26s) linear var(--leaf-delay, 0s) infinite;
+}
+
+.ink-backdrop-leaf-blade {
+  display: block;
+  width: var(--leaf-size, 1rem);
+  aspect-ratio: 1;
+  background-color: var(--backdrop-leaf);
+  mask: url('/backdrop/leaf.svg') center / contain no-repeat;
+  animation: ink-backdrop-leaf-sway var(--leaf-sway, 4.5s) ease-in-out var(--leaf-delay, 0s)
+    infinite alternate;
+}
+
+/* Paper tooth over the whole scene. */
+.ink-backdrop-grain {
+  position: absolute;
+  inset: 0;
+  opacity: var(--backdrop-grain-opacity);
+  mix-blend-mode: var(--backdrop-grain-blend);
+  background-image: url('/scroll/paper-fiber.svg');
+  background-size: 400px 400px;
+}

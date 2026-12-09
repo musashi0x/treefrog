@@ -211,12 +211,6 @@ export function ExitImpactCurveChart({
     >
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
         <div className="flex flex-wrap items-center gap-2">
-          <span
-            aria-hidden="true"
-            className="hanko-stamp inline-flex h-5 w-5 items-center justify-center rounded-sm border border-accent bg-accent/12 font-display text-[10px] font-black text-accent"
-          >
-            衝
-          </span>
           <span className="font-display font-black uppercase tracking-wide text-fg">
             Exit-Size Price Impact Curve
           </span>
@@ -233,8 +227,8 @@ export function ExitImpactCurveChart({
               !displayNode.routeAvailable || displayNode.clampedImpact >= 0.2
                 ? 'explosive-tag border-loss bg-loss/15 text-loss'
                 : hoveredNode
-                  ? 'border-accent bg-accent/15 text-accent'
-                  : 'border-border bg-surface text-accent'
+                  ? 'border-accent bg-accent/15 text-accent-text'
+                  : 'border-border bg-surface text-accent-text'
             }`}
           >
             {displayNode.sellPct}% chunk
@@ -706,12 +700,6 @@ export function RoundTripCurveChart({
     >
       <div className="mb-2 flex flex-wrap items-start justify-between gap-2 text-xs">
         <div className="flex min-w-0 items-start gap-2">
-          <span
-            aria-hidden="true"
-            className="hanko-stamp mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-sm border border-accent bg-accent/12 font-display text-xs font-black text-accent"
-          >
-            術
-          </span>
           <div className="min-w-0">
             <h3 className="font-display text-sm font-black uppercase tracking-wide text-fg">
               Jutsu Round-Trip Cost Curve (Buy → Sell)
@@ -1021,7 +1009,7 @@ export function RoundTripCurveChart({
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-2 text-[11px] text-fg-muted">
           <span>
             5% Safe Cap:{' '}
-            <strong className="num font-mono text-accent">
+            <strong className="num font-mono text-accent-text">
               {maxSafeBuy.at5Pct.exceedsSampledMax
                 ? `≥ ${formatCompactUsd(maxSafeBuy.at5Pct.maxBuyUsd)}`
                 : formatUsd(maxSafeBuy.at5Pct.maxBuyUsd)}

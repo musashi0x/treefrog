@@ -1,4 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { act } from 'react';
+import { hydrateRoot, type Root } from 'react-dom/client';
+import { renderToString } from 'react-dom/server';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { ThemeProvider } from '@/components/ThemeProvider';
 import { ThemeSwitcher } from '@/components/ui/ThemeSwitcher';
@@ -48,6 +51,41 @@ describe('ThemeSwitcher & ThemeProvider', () => {
     expect(document.documentElement.dataset.theme).toBe('scroll');
     expect(document.documentElement.classList.contains('dark')).toBe(false);
     expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe('scroll');
+  });
+
+  it('hydrates server HTML without a mismatch when a non-default theme is stored', async () => {
+    const tree = (
+      <ThemeProvider>
+        <ThemeSwitcher />
+      </ThemeProvider>
+    );
+
+    // The server has no localStorage, so it always renders the default theme.
+    const container = document.createElement('div');
+    container.innerHTML = renderToString(tree);
+    document.body.appendChild(container);
+
+    // In the browser, the inline boot script applies the stored theme before hydration.
+    window.localStorage.setItem(THEME_STORAGE_KEY, 'scroll');
+    new Function(THEME_INIT_SCRIPT)();
+
+    const recoverableErrors: unknown[] = [];
+    let root: Root | undefined;
+    await act(async () => {
+      root = hydrateRoot(container, tree, {
+        onRecoverableError: (error) => recoverableErrors.push(error),
+      });
+    });
+
+    expect(recoverableErrors).toEqual([]);
+    expect(
+      container.querySelector('[data-testid="theme-option-scroll"]')?.getAttribute('aria-pressed'),
+    ).toBe('true');
+    expect(document.documentElement.dataset.theme).toBe('scroll');
+    expect(document.documentElement.classList.contains('dark')).toBe(false);
+
+    act(() => root?.unmount());
+    container.remove();
   });
 
   it('migrates legacy localStorage theme values without flashing', () => {

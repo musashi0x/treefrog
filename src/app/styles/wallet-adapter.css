@@ -27,7 +27,7 @@
 .wallet-adapter-button-trigger:hover:not([disabled]) {
   background-color: var(--color-surface-2) !important;
   border-color: var(--color-accent) !important;
-  color: var(--color-accent) !important;
+  color: var(--color-accent-text) !important;
   box-shadow:
     3px 3px 0 0 var(--manga-shadow),
     0 0 16px -4px rgb(var(--hud-accent-rgb) / 0.36) !important;
@@ -43,7 +43,7 @@
 }
 
 .wallet-adapter-button-trigger.wallet-adapter-icon-only:hover:not([disabled]) {
-  color: var(--color-accent) !important;
+  color: var(--color-accent-text) !important;
 }
 
 .wallet-adapter-dropdown-list {
@@ -76,16 +76,69 @@
 
 .wallet-adapter-dropdown-list-item:not([disabled]):hover {
   background-color: var(--color-surface-2) !important;
-  color: var(--color-accent) !important;
+  color: var(--color-accent-text) !important;
 }
 
+/* Our dialogs switch presses off for the rest of the page while they are open. The picker
+   is mounted on <body>, so opened from inside a dialog it would inherit that and take no
+   presses at all, not even on its own close button. */
+.wallet-adapter-modal {
+  pointer-events: auto;
+}
+
+/* The wallet picker is framed as the same unrolled scroll as the app's own dialogs
+   (see scroll-modal.css): a sheet of paper with silk borders, a roll above and below. */
 .wallet-adapter-modal-wrapper {
-  background-color: var(--color-surface) !important;
-  border: 2px solid var(--ink-border) !important;
-  box-shadow: 6px 6px 0 0 var(--manga-shadow) !important;
-  border-radius: var(--radius-panel) !important;
+  background-color: var(--scroll-paper) !important;
+  background-image:
+    url('/scroll/brocade.svg'),
+    url('/scroll/brocade.svg'),
+    linear-gradient(
+      90deg,
+      var(--scroll-silk) 0,
+      var(--scroll-silk) var(--scroll-silk-w),
+      transparent var(--scroll-silk-w),
+      transparent calc(100% - var(--scroll-silk-w)),
+      var(--scroll-silk) calc(100% - var(--scroll-silk-w)),
+      var(--scroll-silk) 100%
+    ),
+    url('/scroll/paper-fiber.svg') !important;
+  background-position: left top, right top, 0 0, 0 0 !important;
+  background-size: 12px auto, 12px auto, auto, 400px 400px !important;
+  background-repeat: repeat-y, repeat-y, no-repeat, repeat !important;
+  background-blend-mode: normal, normal, normal, overlay !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow:
+    0 2px 5px rgb(0 0 0 / 0.28),
+    0 34px 64px -22px var(--scroll-cast-shadow) !important;
+  padding-block: 0.75rem 1rem !important;
   color: var(--color-fg) !important;
   font-family: var(--font-sans) !important;
+}
+
+.wallet-adapter-modal-wrapper::before,
+.wallet-adapter-modal-wrapper::after {
+  content: '';
+  z-index: 2;
+}
+
+/* On phones the library leaves a 1rem gutter; widen it so the knobs stay on screen. */
+@media (max-width: 480px) {
+  .wallet-adapter-modal-wrapper {
+    margin-inline: calc(var(--scroll-knob-w) - 0.75rem) !important;
+  }
+}
+
+/* The picker unrolls and rolls up like the app's own dialogs (scroll-modal.css). The
+   library adds this class a tick after mounting and removes it 150ms before unmounting,
+   which is all the time there is to roll it shut. */
+.wallet-adapter-modal-fade-in .wallet-adapter-modal-wrapper {
+  animation: scroll-unroll var(--scroll-unroll-ms) cubic-bezier(0.16, 1, 0.3, 1) backwards;
+}
+
+.wallet-adapter-modal:not(.wallet-adapter-modal-fade-in) .wallet-adapter-modal-wrapper {
+  animation: scroll-rollup 150ms cubic-bezier(0.5, 0, 0.9, 0.4) forwards;
 }
 
 .wallet-adapter-modal-title {
@@ -99,6 +152,15 @@
   border: 1.5px solid var(--ink-border) !important;
 }
 
+/* The library paints the close icon #777 and turns it white on hover; follow the theme instead. */
+.wallet-adapter-modal-button-close svg {
+  fill: currentColor !important;
+}
+
+.wallet-adapter-modal-button-close:hover {
+  color: var(--color-fg) !important;
+}
+
 .wallet-adapter-modal-list .wallet-adapter-button {
   background-color: var(--color-surface-2) !important;
   color: var(--color-fg) !important;
@@ -106,6 +168,69 @@
   border-radius: 0.5rem !important;
 }
 
-.wallet-adapter-modal-list .wallet-adapter-button:hover {
-  background-color: var(--color-border) !important;
+/* Lift the option like a manga panel; --color-border is ink-black in the Scroll theme, so never use it as a fill. */
+.wallet-adapter-modal-list .wallet-adapter-button:hover:not([disabled]) {
+  background-color: var(--color-surface) !important;
+  color: var(--color-fg) !important;
+  border-color: var(--color-accent) !important;
+  box-shadow: 3px 3px 0 0 var(--color-accent) !important;
+}
+
+/* The library leaves "More options" white, which disappears on the Scroll theme's parchment. */
+.wallet-adapter-modal-list-more {
+  color: var(--color-fg-muted) !important;
+  font-family: var(--font-sans) !important;
+  font-weight: 600 !important;
+}
+
+.wallet-adapter-modal-list-more svg {
+  fill: currentColor !important;
+}
+
+.wallet-adapter-modal-list-more:hover {
+  color: var(--color-fg) !important;
+}
+
+/* The library draws white focus rings, invisible on the Scroll theme's parchment. */
+.wallet-adapter-button:not([disabled]):focus-visible,
+.wallet-adapter-modal-button-close:focus-visible,
+.wallet-adapter-modal-list-more:focus-visible {
+  outline: 2px solid var(--color-accent-text) !important;
+  outline-offset: 2px !important;
+}
+
+/* Modal chrome: theme backdrop, app fonts, and an inset list so options don't touch the frame. */
+.wallet-adapter-modal-overlay {
+  background: var(--hud-backdrop) !important;
+}
+
+.wallet-adapter-modal-wrapper .wallet-adapter-button {
+  font-family: var(--font-sans) !important;
+}
+
+.wallet-adapter-modal-list {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 0.5rem !important;
+  padding: 0 1.25rem 0.5rem !important;
+  box-sizing: border-box !important;
+}
+
+.wallet-adapter-modal-list .wallet-adapter-button {
+  font-size: 0.9375rem !important;
+  font-weight: 600 !important;
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease,
+    box-shadow 150ms ease !important;
+}
+
+/* "No wallet installed" state: the library's purple CTA becomes the theme's kunai button. */
+.wallet-adapter-modal-middle-button {
+  background-color: var(--color-accent) !important;
+  color: var(--color-accent-fg) !important;
+  border: 2px solid var(--ink-border) !important;
+  box-shadow: 3px 3px 0 0 var(--manga-shadow) !important;
+  font-family: var(--font-sans) !important;
+  font-weight: 700 !important;
 }

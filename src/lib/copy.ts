@@ -39,6 +39,15 @@ export const GUARD_TERM_DEFINITIONS: Record<GuardTermKey, string> = {
     'A buy route exists but selling back returns no viable route or exceeds 95% impact — a Genjutsu Trap that seals capital on entry.',
 };
 
+/** Verdict names without the kanji seal, for UI badges that already show the kanji in their own chip. */
+export const TRAP_VERDICT_NAMES: Record<TrapVerdict, string> = {
+  SAFE: 'Clear Path',
+  CAUTION: 'Tread Lightly',
+  HIGH_RISK: 'High Danger',
+  TRAP_UNSELLABLE: 'Genjutsu Trap',
+};
+
+/** Full verdict labels with the kanji seal, for API responses, share text and OG cards. */
 export const TRAP_VERDICT_LABELS: Record<TrapVerdict, string> = {
   SAFE: 'Clear Path · 忍',
   CAUTION: 'Tread Lightly · 警',
@@ -168,6 +177,23 @@ export const WALKTHROUGH_COPY = {
       `${lowUsd} + (${tol} − ${lowPct}) ÷ (${highPct} − ${lowPct}) × (${highUsd} − ${lowUsd}) = ${result}`,
     firstExceeds: (tol: string, usd: string, pct: string) =>
       `Even the smallest strike we tested (${usd}) loses ${pct}, which exceeds ${tol}. No buy size is safe at this tolerance.`,
+    extrapolatedBelowMin: (
+      tol: string,
+      lowUsd: string,
+      lowPct: string,
+      highUsd: string,
+      highPct: string,
+    ) =>
+      `Even the smallest strike we tested (${lowUsd}) loses ${lowPct}, above ${tol}. Loss shrinks with size, so we follow the line through ${lowUsd} (${lowPct}) and ${highUsd} (${highPct}) back down to ${tol}. This is a cautious estimate, not a tested size.`,
+    extrapolatedBelowMinFormula: (
+      lowUsd: string,
+      lowPct: string,
+      tol: string,
+      highPct: string,
+      highUsd: string,
+      resultUsd: string,
+    ) =>
+      `${lowUsd} − (${lowPct} − ${tol}) ÷ (${highPct} − ${lowPct}) × (${highUsd} − ${lowUsd}) = ${resultUsd}`,
     trappedNext: (usd: string, nextUsd: string) =>
       `${usd} stays within tolerance, but at ${nextUsd} the token becomes a Genjutsu Trap (unsellable), so we cap at ${usd}.`,
     exceedsSampledMax: (tol: string, usd: string, pct: string) =>

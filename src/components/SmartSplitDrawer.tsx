@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { Address } from '@/components/ui/Address';
 import { InfoTip } from '@/components/ui/InfoTip';
+import { SafeStrikeWarning } from '@/components/ui/SafeStrikeWarning';
 import {
   Sheet,
   SheetClose,
@@ -30,7 +31,13 @@ import {
   SheetTitle,
 } from '@/components/ui/Sheet';
 import { useToast } from '@/components/ui/Toaster';
-import { GUARD_TERMS, TRAP_VERDICT_LABELS } from '@/lib/copy';
+import { GUARD_TERMS, TRAP_VERDICT_NAMES } from '@/lib/copy';
+import { estimateCurveLoss } from '@/lib/exit-math';
+import {
+  resolveSafeStrikeCap,
+  resolveSolPriceUsd,
+  usdToInputAmountRaw,
+} from '@/lib/safe-strike';
 import { formatUsd } from '@/lib/trace-utils';
 import {
   SOL_MINT,
@@ -52,7 +59,6 @@ interface TrancheExecutionState {
 }
 
 const SLIPPAGE_PRESETS_BPS = [50, 100, 200, 500] as const;
-const DEFAULT_FALLBACK_SOL_USD = 180;
 
 export function decodeBase64ToBytes(base64: string): Uint8Array {
   if (typeof Buffer !== 'undefined') {
@@ -73,34 +79,13 @@ function createInitialTranches(count: 1 | 4 | 10): TrancheExecutionState[] {
   }));
 }
 
-function computeInputAmountRaw(
-  usdAmount: number,
-  inputAsset: GuardInputAsset,
-  solPriceUsd: number,
-): string {
-  const safeUsd = Math.max(1, usdAmount);
-  if (inputAsset === 'SOL') {
-    const safeSolPrice =
-      solPriceUsd > 0 ? solPriceUsd : DEFAULT_FALLBACK_SOL_USD;
-    const lamports = Math.max(
-      1,
-      Math.round((safeUsd / safeSolPrice) * 1_000_000_000),
-    );
-    return String(lamports);
-  }
-  const usdcRaw = Math.max(1, Math.round(safeUsd * 1_000_000));
-  return String(usdcRaw);
-}
-
 function formatInputAssetAmount(
   usdAmount: number,
   inputAsset: GuardInputAsset,
-  solPriceUsd: number,
+  solPriceUsd: number | null,
 ): string {
-  if (inputAsset === 'SOL') {
-    const safeSolPrice =
-      solPriceUsd > 0 ? solPriceUsd : DEFAULT_FALLBACK_SOL_USD;
-    const solAmt = usdAmount / safeSolPrice;
+  if (inputAsset === 'SOL' && solPriceUsd) {
+    const solAmt = usdAmount / solPriceUsd;
     return `${solAmt.toFixed(solAmt >= 1 ? 3 : 4)} SOL (~${formatUsd(usdAmount)})`;
   }
   return `${formatUsd(usdAmount)} USDC`;
@@ -160,7 +145,7 @@ export function SmartSplitDrawer({
   report,
   mode,
   onClose,
-  solPriceUsd = DEFAULT_FALLBACK_SOL_USD,
+  solPriceUsd: solPriceOverride,
 }: SmartSplitDrawerProps) {
   const { connection } = useConnection();
   const { publicKey, connected, sendTransaction } = useWallet();
@@ -169,16 +154,13 @@ export function SmartSplitDrawer({
   const isTrapBlocked =
     report.verdict === 'TRAP_UNSELLABLE' || report.quote.trapped;
 
-  const safeMax5Usd = report.maxSafeBuy.at5Pct.maxBuyUsd;
-  const defaultSafeBuyUsd =
-    safeMax5Usd > 0 && safeMax5Usd < report.buyUsd
-      ? safeMax5Usd
-      : report.buyUsd;
+  const solPriceUsd = resolveSolPriceUsd(report, solPriceOverride);
+  const safeStrikeCap = useMemo(() => resolveSafeStrikeCap(report), [report]);
 
   const [activeMode, setActiveMode] = useState<DrawerMode>(mode);
   const [inputAsset, setInputAsset] = useState<GuardInputAsset>('USDC');
   const [slippageBps, setSlippageBps] = useState<number>(100);
-  const [safeBuyUsd, setSafeBuyUsd] = useState<number>(defaultSafeBuyUsd);
+  const [safeBuyUsd, setSafeBuyUsd] = useState<number>(safeStrikeCap.defaultUsd);
   const [selectedSplits, setSelectedSplits] = useState<1 | 4 | 10>(
     mode === 'safe-buy' ? 1 : report.smartSplitEntry.recommendedSplits,
   );
@@ -220,6 +202,12 @@ export function SmartSplitDrawer({
     activeMode === 'safe-buy' ? safeBuyUsd : report.buyUsd;
   const effectiveTrancheCount: 1 | 4 | 10 =
     activeMode === 'safe-buy' ? 1 : selectedSplits;
+  // Safe Strike signs the size picked in the drawer, which is rarely the report's
+  // target size, so its cost is read off the curve at that size.
+  const estimatedLossPct =
+    activeMode === 'safe-buy'
+      ? estimateCurveLoss(report.curve, safeBuyUsd).roundTripLossPct
+      : selectedOption.estimatedRoundTripLossPct;
 
   const completedCount = tranches.filter(
     (t) => t.status === 'completed',
@@ -260,11 +248,16 @@ export function SmartSplitDrawer({
     setExecError(null);
 
     try {
-      const amountRaw = computeInputAmountRaw(
+      const amountRaw = usdToInputAmountRaw(
         effectiveTrancheUsd,
         inputAsset,
         solPriceUsd,
       );
+      if (!amountRaw) {
+        throw new Error(
+          'Live SOL price is unavailable, so a SOL amount cannot be computed. Pay with USDC instead.',
+        );
+      }
       const inputMint = inputAsset === 'SOL' ? SOL_MINT : USDC_MINT;
 
       const response = await fetch('/api/exit/swap-tx', {
@@ -354,11 +347,11 @@ export function SmartSplitDrawer({
         usd: report.maxSafeBuy.at2Pct.maxBuyUsd,
       });
     }
-    if (report.maxSafeBuy.at5Pct.maxBuyUsd > 0) {
+    if (safeStrikeCap.capUsd > 0) {
       pills.push({
         id: 'safe-5',
-        label: `5% Safe Max (${formatUsd(report.maxSafeBuy.at5Pct.maxBuyUsd)})`,
-        usd: report.maxSafeBuy.at5Pct.maxBuyUsd,
+        label: `5% Safe Max (${formatUsd(safeStrikeCap.capUsd)})`,
+        usd: safeStrikeCap.capUsd,
       });
     }
     if (report.maxSafeBuy.at10Pct.maxBuyUsd > 0) {
@@ -374,18 +367,12 @@ export function SmartSplitDrawer({
       usd: report.buyUsd,
     });
     return pills;
-  }, [report]);
+  }, [report, safeStrikeCap]);
 
   return (
     <Sheet open={true} onOpenChange={(open) => !open && onClose()}>
-      <SheetContent
-        open={true}
-        flush
-        data-testid="smart-split-drawer"
-        className="max-h-[92dvh] border-l-2 border-border bg-surface text-fg md:h-full md:max-h-none"
-      >
-        {/* Metallic Headband Header: Shadow Clone Split (Kage Bunshin · 影分身) */}
-        <div className="headband-plate flex shrink-0 items-start justify-between gap-3 border-b-2 border-border px-4 py-3.5 sm:px-5 sm:py-4">
+      <SheetContent open={true} size="narrow" data-testid="smart-split-drawer">
+        <div className="scroll-sheet-header flex items-start justify-between gap-3">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border-2 border-[rgb(var(--hud-chakra-rgb,56_189_248)/0.65)] bg-[rgb(var(--hud-chakra-rgb,56_189_248)/0.16)] text-[var(--color-chakra,#38bdf8)]">
@@ -396,9 +383,6 @@ export function SmartSplitDrawer({
                 )}
               </span>
               <div className="min-w-0">
-                <span className="block font-mono text-[10px] font-bold uppercase tracking-wider text-[var(--color-chakra,#38bdf8)]">
-                  Kage Bunshin · 影分身
-                </span>
                 <SheetTitle className="break-words font-display text-base font-bold leading-snug text-fg">
                   {activeMode === 'safe-buy'
                     ? `Safe Strike Cap · ${report.token.symbol}`
@@ -424,8 +408,7 @@ export function SmartSplitDrawer({
           </SheetClose>
         </div>
 
-        {/* Scrollable Body */}
-        <div className="min-h-0 flex-1 space-y-3.5 overflow-y-auto px-4 pt-3.5 pb-6 sm:space-y-4 sm:px-5 sm:pt-4">
+        <div className="space-y-3.5 pt-4 sm:space-y-4">
           {/* Token Summary Strip */}
           <div className="manga-panel flex flex-wrap items-center justify-between gap-2 rounded-lg border-2 border-border bg-bg px-3 py-2 text-xs sm:px-3.5 sm:py-2.5">
             <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -452,7 +435,7 @@ export function SmartSplitDrawer({
                       : 'border-gain/65 bg-gain/14 text-gain'
                 }`}
               >
-                {TRAP_VERDICT_LABELS[report.verdict]}
+                {TRAP_VERDICT_NAMES[report.verdict]}
               </span>
             </div>
           </div>
@@ -462,7 +445,7 @@ export function SmartSplitDrawer({
             <div
               data-testid="trap-blocked-banner"
               role="alert"
-              className="manga-panel explosive-tag space-y-3 rounded-xl border-2 border-loss/75 bg-loss/12 p-4 text-xs"
+              className="manga-panel explosive-tag explosive-panel space-y-3 rounded-xl border-2 border-loss/75 bg-loss/12 p-4 text-xs"
             >
               <div className="flex items-start gap-2.5">
                 <ShieldAlert
@@ -471,7 +454,7 @@ export function SmartSplitDrawer({
                 />
                 <div className="space-y-1">
                   <h3 className="font-display text-sm font-bold text-loss">
-                    Jutsu Sealed — {GUARD_TERMS.UNSELLABLE_TRAP} · 封
+                    Jutsu Sealed — {GUARD_TERMS.UNSELLABLE_TRAP}
                   </h3>
                   <p className="leading-relaxed text-fg-muted">
                     {report.verdictReasons[0] ??
@@ -506,7 +489,7 @@ export function SmartSplitDrawer({
                     onClick={() => handleModeSwitch('safe-buy')}
                     className={`inline-flex flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-2.5 py-1.5 text-[11px] font-bold transition sm:flex-initial sm:px-3 sm:text-xs ${
                       activeMode === 'safe-buy'
-                        ? 'bg-accent/18 text-accent'
+                        ? 'bg-accent/18 text-accent-text'
                         : 'text-fg-muted hover:text-fg'
                     }`}
                   >
@@ -531,7 +514,8 @@ export function SmartSplitDrawer({
                       className="h-3.5 w-3.5 shrink-0"
                       aria-hidden="true"
                     />
-                    Shadow Clones (1x / 4x / 10x)
+                    Shadow Clones
+                    <span className="hidden sm:inline">(1x / 4x / 10x)</span>
                   </button>
                 </div>
 
@@ -551,10 +535,16 @@ export function SmartSplitDrawer({
                         type="button"
                         data-testid={`input-asset-${asset}`}
                         aria-pressed={inputAsset === asset}
+                        disabled={asset === 'SOL' && !solPriceUsd}
+                        title={
+                          asset === 'SOL' && !solPriceUsd
+                            ? 'Live SOL price unavailable — pay with USDC'
+                            : undefined
+                        }
                         onClick={() => setInputAsset(asset)}
-                        className={`rounded-md px-2.5 py-1 font-mono text-[11px] font-bold transition ${
+                        className={`rounded-md px-2.5 py-1 font-mono text-[11px] font-bold transition disabled:cursor-not-allowed disabled:opacity-40 ${
                           inputAsset === asset
-                            ? 'bg-surface-2 text-accent'
+                            ? 'bg-surface-2 text-accent-text'
                             : 'text-fg-muted hover:text-fg'
                         }`}
                       >
@@ -572,7 +562,7 @@ export function SmartSplitDrawer({
                     <span className="font-display font-bold text-fg">
                       Select Safe Strike Size
                     </span>
-                    <span className="num min-w-0 break-words font-mono font-bold text-accent">
+                    <span className="num min-w-0 break-words font-mono font-bold text-accent-text">
                       {formatInputAssetAmount(
                         safeBuyUsd,
                         inputAsset,
@@ -596,7 +586,7 @@ export function SmartSplitDrawer({
                           }}
                           className={`num rounded-md border-2 px-2.5 py-1 font-mono text-[11px] font-bold transition ${
                             active
-                              ? 'border-accent bg-accent/18 text-accent'
+                              ? 'border-accent bg-accent/18 text-accent-text'
                               : 'border-border bg-surface text-fg-muted hover:border-fg-subtle hover:text-fg'
                           }`}
                         >
@@ -726,7 +716,7 @@ export function SmartSplitDrawer({
                       onClick={() => setSlippageBps(bps)}
                       className={`num rounded border px-2 py-0.5 font-mono text-[11px] font-bold transition ${
                         slippageBps === bps
-                          ? 'border-accent bg-accent/18 text-accent'
+                          ? 'border-accent bg-accent/18 text-accent-text'
                           : 'border-transparent text-fg-muted hover:text-fg'
                       }`}
                     >
@@ -739,7 +729,7 @@ export function SmartSplitDrawer({
               {/* Execution Area */}
               {!connected || !publicKey ? (
                 <div className="shinobi-scroll-card flex flex-col items-center gap-2.5 rounded-xl border-2 border-border bg-bg p-4 text-center sm:gap-3 sm:p-5">
-                  <Wallet className="h-6 w-6 text-accent" aria-hidden="true" />
+                  <Wallet className="h-6 w-6 text-accent-text" aria-hidden="true" />
                   <div className="space-y-1">
                     <p className="font-display text-sm font-bold text-fg">
                       Connect your Solana wallet to sign
@@ -819,7 +809,7 @@ export function SmartSplitDrawer({
                   {reviewingTrancheIdx !== null ? (
                     <div
                       data-testid="pre-sign-confirmation"
-                      className="manga-panel chakra-aura-beam space-y-3 rounded-xl border-2 border-[rgb(var(--hud-chakra-rgb,56_189_248)/0.65)] bg-bg p-4 text-xs shadow-[0_0_26px_-10px_rgb(var(--hud-chakra-rgb,56_189_248)/0.4)]"
+                      className="manga-panel space-y-3 rounded-xl border-2 border-[rgb(var(--hud-chakra-rgb,56_189_248)/0.65)] bg-bg p-4 text-xs shadow-[0_0_26px_-10px_rgb(var(--hud-chakra-rgb,56_189_248)/0.4)]"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="font-display text-sm font-bold text-fg">
@@ -858,21 +848,27 @@ export function SmartSplitDrawer({
                             Est. {GUARD_TERMS.ROUND_TRIP_COST}
                           </span>
                           <strong
+                            data-testid="pre-sign-est-cost"
                             className={`num mt-0.5 block font-mono text-xs leading-snug ${
-                              selectedOption.estimatedRoundTripLossPct >= 15
+                              estimatedLossPct >= 15
                                 ? 'text-loss'
-                                : selectedOption.estimatedRoundTripLossPct >= 5
+                                : estimatedLossPct > 5
                                   ? 'text-warn'
                                   : 'text-gain'
                             }`}
                           >
-                            {selectedOption.estimatedRoundTripLossPct.toFixed(
-                              1,
-                            )}
-                            %
+                            {`${estimatedLossPct.toFixed(1)}%`}
                           </strong>
                         </div>
                       </div>
+
+                      {activeMode === 'safe-buy' ? (
+                        <SafeStrikeWarning
+                          strikeUsd={safeBuyUsd}
+                          cap={safeStrikeCap}
+                          symbol={report.token.symbol}
+                        />
+                      ) : null}
 
                       {report.verdict === 'HIGH_RISK' ? (
                         <div className="explosive-tag flex items-start gap-2 rounded-lg border-2 border-warn/60 bg-warn/12 px-3 py-2 text-[11px] font-medium text-warn">
@@ -894,7 +890,7 @@ export function SmartSplitDrawer({
                           onClick={() =>
                             void handleExecuteTranche(reviewingTrancheIdx)
                           }
-                          className="kunai-cta-btn hud-cta-btn inline-flex min-w-0 flex-1 items-center justify-center gap-2 rounded-lg bg-accent px-4 py-2.5 font-display text-xs font-bold tracking-wide text-accent-fg transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60"
+                          className="kunai-cta-btn inline-flex min-w-0 flex-1 items-center justify-center gap-2 rounded-lg bg-accent px-4 py-2.5 font-display text-xs font-bold tracking-wide text-accent-fg transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60"
                         >
                           {isSigning ? (
                             <>
@@ -933,7 +929,7 @@ export function SmartSplitDrawer({
                         setExecError(null);
                         setReviewingTrancheIdx(nextPendingIndex);
                       }}
-                      className="kunai-cta-btn hud-cta-btn inline-flex w-full items-center justify-center gap-2 rounded-lg bg-accent px-4 py-2.5 font-display text-xs font-bold tracking-wide text-accent-fg transition hover:brightness-110"
+                      className="kunai-cta-btn inline-flex w-full items-center justify-center gap-2 rounded-lg bg-accent px-4 py-2.5 font-display text-xs font-bold tracking-wide text-accent-fg transition hover:brightness-110"
                     >
                       {tranches[nextPendingIndex]?.status === 'rejected' ? (
                         <>

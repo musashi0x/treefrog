@@ -51,12 +51,6 @@ export function OhlcvSparkline({ candles }: { candles: OhlcvCandle[] }) {
       >
         <div className="flex items-center justify-between gap-2 text-[11px]">
           <div className="flex items-center gap-1.5">
-            <span
-              aria-hidden="true"
-              className="hanko-stamp inline-flex h-4 w-4 items-center justify-center rounded-sm border border-border font-display text-[9px] font-black text-fg-subtle"
-            >
-              波
-            </span>
             <span className="font-display font-bold uppercase tracking-wide text-fg-muted">
               24h Pool Price
             </span>
@@ -151,12 +145,6 @@ export function OhlcvSparkline({ candles }: { candles: OhlcvCandle[] }) {
     >
       <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
         <div className="flex items-center gap-1.5">
-          <span
-            aria-hidden="true"
-            className="hanko-stamp inline-flex h-4 w-4 items-center justify-center rounded-sm border border-accent/60 bg-accent/10 font-display text-[9px] font-black text-accent"
-          >
-            波
-          </span>
           <span className="font-display font-bold uppercase tracking-wide text-fg">
             24h Pool Price
           </span>
@@ -365,12 +353,6 @@ export function LiquidityEventTimeline({
       >
         <div className="flex items-center justify-between gap-2 text-[11px]">
           <span className="inline-flex items-center gap-1.5 font-display font-bold uppercase tracking-wide text-fg">
-            <span
-              aria-hidden="true"
-              className="hanko-stamp inline-flex h-4 w-4 items-center justify-center rounded-sm border border-accent/60 bg-accent/10 text-[9px] font-black text-accent"
-            >
-              流
-            </span>
             Liquidity Events (24h)
           </span>
           {isReserveDropWarning ? (
@@ -432,7 +414,7 @@ export function LiquidityEventTimeline({
               href={`https://solscan.io/account/${encodeURIComponent(poolAddress)}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="mt-1 inline-flex items-center gap-1 text-[11px] font-medium text-fg-muted transition hover:text-accent"
+              className="mt-1 inline-flex items-center gap-1 text-[11px] font-medium text-fg-muted transition hover:text-accent-text"
             >
               Inspect pool on Solscan
               <ExternalLink className="h-3 w-3" aria-hidden="true" />
@@ -460,12 +442,6 @@ export function LiquidityEventTimeline({
       <div>
         <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
           <span className="inline-flex min-w-0 items-center gap-1.5 font-display font-bold uppercase tracking-wide text-fg">
-            <span
-              aria-hidden="true"
-              className="hanko-stamp inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-sm border border-accent/60 bg-accent/10 text-[9px] font-black text-accent"
-            >
-              流
-            </span>
             Liquidity Events (24h)
           </span>
           <div className="num flex flex-wrap items-center gap-2 whitespace-nowrap">
@@ -543,7 +519,7 @@ export function LiquidityEventTimeline({
                       target="_blank"
                       rel="noopener noreferrer"
                       aria-label="View liquidity event on Solscan"
-                      className="text-fg-subtle transition hover:text-accent"
+                      className="text-fg-subtle transition hover:text-accent-text"
                     >
                       <ExternalLink className="h-3 w-3" aria-hidden="true" />
                     </a>

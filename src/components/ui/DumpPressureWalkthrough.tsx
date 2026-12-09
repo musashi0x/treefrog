@@ -8,7 +8,6 @@ import {
   ChevronRight,
   Pause,
   Play,
-  Sparkles,
 } from 'lucide-react';
 import {
   formatCompactUsd,
@@ -22,7 +21,6 @@ export interface DumpPressureWalkthroughProps {
   symbol: string;
   data: DumpPressureResponse;
   scenario: DumpCohortScenario;
-  onOpenFullSheet?: () => void;
 }
 
 const TOTAL_STAGES = 4;
@@ -249,7 +247,6 @@ export function DumpPressureWalkthrough({
   symbol,
   data,
   scenario,
-  onOpenFullSheet,
 }: DumpPressureWalkthroughProps) {
   const prefersReducedMotion = useReducedMotion();
   const isInstant =
@@ -297,25 +294,21 @@ export function DumpPressureWalkthrough({
   const tabs = [
     {
       num: '01',
-      kanji: '壱',
       title: 'Cohort Sells',
       metric: `${scenario.walletCount}w · ${formatCompactUsd(scenario.dumpValueAtSpotUsd)}`,
     },
     {
       num: '02',
-      kanji: '弐',
       title: 'Pool Drains',
       metric: `${formatCompactUsd(scenario.effectiveDepthUsd)} → ${formatCompactUsd(scenario.postDumpDepthUsd)}`,
     },
     {
       num: '03',
-      kanji: '参',
       title: 'AMM Re-Prices',
       metric: `${(scenario.postDumpPriceFactor * 100).toFixed(1)}% spot`,
     },
     {
       num: '04',
-      kanji: '肆',
       title: 'Your Exit',
       metric: `−${scenario.exitValueDropPct.toFixed(1)}%`,
     },
@@ -528,13 +521,6 @@ export function DumpPressureWalkthrough({
       {/* Header & Controls */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <span
-            aria-hidden="true"
-            className="hanko-stamp inline-flex h-5 w-5 items-center justify-center rounded-sm border border-accent bg-accent/12 font-display text-[10px] font-black text-accent"
-          >
-            術
-          </span>
-          <Sparkles className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
           <span className="font-display text-xs font-black uppercase tracking-wide text-fg">
             Shinobi Technique Scroll · Proof
           </span>
@@ -549,7 +535,7 @@ export function DumpPressureWalkthrough({
               type="button"
               data-testid="dump-walkthrough-play"
               onClick={togglePlay}
-              className="inline-flex h-7 items-center gap-1 rounded-md border border-accent/45 bg-accent/10 px-2 text-[10px] font-semibold text-accent transition hover:bg-accent/20"
+              className="inline-flex h-7 items-center gap-1 rounded-md border border-accent/45 bg-accent/10 px-2 text-[10px] font-semibold text-accent-text transition hover:bg-accent/20"
             >
               {isPlaying ? (
                 <>
@@ -585,16 +571,6 @@ export function DumpPressureWalkthrough({
           >
             <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
-
-          {onOpenFullSheet ? (
-            <button
-              type="button"
-              onClick={onOpenFullSheet}
-              className="ml-1 hidden rounded-md border border-border bg-surface px-2 py-1 text-[10px] font-semibold text-fg-muted transition hover:border-accent/50 hover:text-accent sm:inline-flex"
-            >
-              Full proof →
-            </button>
-          ) : null}
         </div>
       </div>
 
@@ -624,16 +600,8 @@ export function DumpPressureWalkthrough({
               }`}
             >
               <div className="flex w-full items-center justify-between gap-1 text-[10px] font-bold">
-                <span className={active ? 'text-accent' : 'text-fg-subtle'}>
+                <span className={active ? 'text-accent-text' : 'text-fg-subtle'}>
                   {tab.num} · {tab.title}
-                </span>
-                <span
-                  aria-hidden="true"
-                  className={`font-display text-[10px] font-black ${
-                    active ? 'text-accent' : 'text-fg-subtle/70'
-                  }`}
-                >
-                  {tab.kanji}
                 </span>
               </div>
               <span className="num mt-0.5 truncate font-mono text-[10px] font-bold text-fg">

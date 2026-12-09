@@ -2,9 +2,23 @@
    SHARED MANGA / ANIME SHINOBI CSS CONTRACT
    ========================================================================== */
 
+/* These classes anchor their own decorations, so they are positioned by default. The
+   default sits in the components layer on purpose: outside a layer it would beat any
+   utility on the same element, and `headband-plate sticky` (the page header) or
+   `hanko-stamp absolute` (a stamp pinned to a corner) would quietly stay `relative`. */
+@layer components {
+  .manga-panel,
+  .shinobi-scroll-card,
+  .kunai-cta-btn,
+  .hanko-stamp,
+  .explosive-tag,
+  .headband-plate {
+    position: relative;
+  }
+}
+
 /* Bold 2px cel-shaded manga panel with hard offset drop-shadow & subtle halftone corner */
 .manga-panel {
-  position: relative;
   border: 2px solid var(--ink-border);
   background-color: var(--color-surface);
   background-image:
@@ -24,7 +38,6 @@
 
 /* Scroll-framed card with bold ink outline, warm/dark contrast top rod edge & offset shadow */
 .shinobi-scroll-card {
-  position: relative;
   border: 2px solid var(--ink-border);
   border-top-width: 3px;
   border-top-color: color-mix(in srgb, var(--color-accent) 72%, var(--ink-border));
@@ -64,42 +77,8 @@
   background-repeat: no-repeat, no-repeat;
 }
 
-/* Vibrant animated chakra flame border beam */
-.chakra-aura-beam {
-  position: relative;
-}
-
-.chakra-aura-beam::before {
-  content: '';
-  pointer-events: none;
-  position: absolute;
-  inset: -1px;
-  z-index: 2;
-  border-radius: inherit;
-  padding: 2px;
-  background: conic-gradient(
-    from var(--beam-angle),
-    transparent 0%,
-    transparent 52%,
-    rgb(var(--hud-chakra-rgb) / 0.92) 70%,
-    rgb(var(--hud-accent-rgb) / 0.96) 84%,
-    rgb(var(--hud-gold-rgb) / 0.95) 94%,
-    transparent 100%
-  );
-  -webkit-mask:
-    linear-gradient(#000 0 0) content-box,
-    linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask:
-    linear-gradient(#000 0 0) content-box,
-    linear-gradient(#000 0 0);
-  mask-composite: exclude;
-  animation: hud-beam-spin 3.8s linear infinite;
-}
-
-/* Bold anime primary CTA with 2px ink border, hard offset shadow, diagonal kunai slash hover sheen */
+/* Bold anime primary CTA with 2px ink border, hard offset shadow, and a blade slash on hover */
 .kunai-cta-btn {
-  position: relative;
   overflow: hidden;
   border: 2px solid var(--ink-border);
   background-image: linear-gradient(
@@ -140,14 +119,20 @@
   inset: -45% auto -45% -75%;
   width: 52%;
   transform: skewX(-28deg) translateX(-120%);
+  /* Two hard-edged highlights, a wide cut and a thin one behind it: a drawn slash, not a gloss. */
   background: linear-gradient(
     90deg,
     transparent 0%,
-    rgb(255 255 255 / 0.52) 48%,
-    rgb(var(--hud-chakra-rgb) / 0.35) 62%,
-    transparent 100%
+    transparent 22%,
+    rgb(255 255 255 / 0.62) 22%,
+    rgb(255 255 255 / 0.62) 46%,
+    transparent 46%,
+    transparent 58%,
+    rgb(255 255 255 / 0.4) 58%,
+    rgb(255 255 255 / 0.4) 66%,
+    transparent 66%
   );
-  transition: transform 520ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 300ms cubic-bezier(0.3, 0, 0.1, 1);
 }
 
 .kunai-cta-btn:hover:not(:disabled)::after {
@@ -156,7 +141,6 @@
 
 /* Double-framed vermilion/status hanko kanji stamp */
 .hanko-stamp {
-  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 0.375rem;
@@ -197,7 +181,6 @@
 
 /* Ofuda / Explosive-tag warning badge styling with danger kanji frame */
 .explosive-tag {
-  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
@@ -210,13 +193,16 @@
     3px 3px 0 0 var(--manga-shadow);
 }
 
-/* Keep scroll step cards stacked vertically even when styled with explosive-tag danger border */
-.shinobi-scroll-card.explosive-tag {
+/* explosive-tag is an inline row made for small tags. Cards and banners that borrow its
+   danger border must stack their content, or two paragraphs end up side by side. */
+.shinobi-scroll-card.explosive-tag,
+.explosive-tag.explosive-panel {
   display: block;
   color: var(--color-fg);
 }
 
-/* Spinning shuriken keyframe */
+/* Spinning shuriken. Stepped, not smooth: twelve drawings a turn, the way a spin is
+   animated on a cel. */
 @keyframes shuriken-spin-kf {
   from {
     transform: rotate(0deg);
@@ -227,7 +213,7 @@
 }
 
 .shuriken-spin {
-  animation: shuriken-spin-kf 1.4s linear infinite;
+  animation: shuriken-spin-kf 1.2s steps(12) infinite;
 }
 
 /* Summoning smoke-puff entrance animation */
@@ -253,9 +239,8 @@
   animation: summoning-poof-kf 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-/* Metallic shinobi headband plate bar with side rivets */
+/* Metallic shinobi headband plate bar */
 .headband-plate {
-  position: relative;
   border: 2px solid var(--ink-border);
   background-image: linear-gradient(
     180deg,
@@ -267,27 +252,4 @@
     0 3px 0 0 var(--manga-shadow),
     inset 0 1px 0 0 var(--hud-specular),
     inset 0 -1px 0 0 rgb(var(--hud-accent-rgb) / 0.24);
-}
-
-.headband-plate::before,
-.headband-plate::after {
-  content: '';
-  pointer-events: none;
-  position: absolute;
-  top: 50%;
-  width: 6px;
-  height: 6px;
-  border-radius: 9999px;
-  transform: translateY(-50%);
-  background: radial-gradient(circle at 35% 35%, var(--color-fg-muted), var(--color-border));
-  border: 1px solid var(--ink-border);
-  opacity: 0.7;
-}
-
-.headband-plate::before {
-  left: 0.5rem;
-}
-
-.headband-plate::after {
-  right: 0.5rem;
 }

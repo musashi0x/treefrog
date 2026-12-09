@@ -20,7 +20,7 @@ export function SonarScope({ instant = false }: { instant?: boolean }) {
     >
       {/* Top Shinobi Headband Plate Telemetry Bar */}
       <div className="headband-plate relative z-10 flex items-center justify-between gap-2 rounded-md border-2 border-border px-2.5 py-1.5">
-        <div className="inline-flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-wider text-accent">
+        <div className="inline-flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-wider text-accent-text">
           <span
             className={`h-2 w-2 rounded-full bg-accent ring-2 ring-accent/30 ${
               skipMotion ? '' : 'animate-pulse'
@@ -28,9 +28,6 @@ export function SonarScope({ instant = false }: { instant?: boolean }) {
           />
           SUMMONING SEAL · ACTIVE
         </div>
-        <span className="num font-mono text-[10px] font-bold text-fg-muted">
-          口寄せ · 360°
-        </span>
       </div>
 
       {/* Summoning Seal & Chakra Eye Scanner */}
@@ -202,13 +199,13 @@ export function SonarScope({ instant = false }: { instant?: boolean }) {
         ) : null}
 
         {/* Cardinal Sealing Kanji (封 Seal · 忍 Shinobi · 術 Jutsu · 蛙 Toad) */}
-        <span className="hanko-stamp font-display pointer-events-none absolute top-1.5 left-1/2 -translate-x-1/2 rounded border border-accent/60 bg-bg/95 px-1 py-0.5 text-[10px] font-black leading-none text-accent">
+        <span className="hanko-stamp font-display pointer-events-none absolute top-1.5 left-1/2 -translate-x-1/2 rounded border border-accent/60 bg-bg/95 px-1 py-0.5 text-[10px] font-black leading-none text-accent-text">
           封
         </span>
         <span className="hanko-stamp font-display pointer-events-none absolute top-1/2 right-1.5 -translate-y-1/2 rounded border border-warn/60 bg-bg/95 px-1 py-0.5 text-[10px] font-black leading-none text-warn">
           忍
         </span>
-        <span className="hanko-stamp font-display pointer-events-none absolute bottom-1.5 left-1/2 -translate-x-1/2 rounded border border-accent/60 bg-bg/95 px-1 py-0.5 text-[10px] font-black leading-none text-accent">
+        <span className="hanko-stamp font-display pointer-events-none absolute bottom-1.5 left-1/2 -translate-x-1/2 rounded border border-accent/60 bg-bg/95 px-1 py-0.5 text-[10px] font-black leading-none text-accent-text">
           術
         </span>
         <span className="hanko-stamp font-display pointer-events-none absolute top-1/2 left-1.5 -translate-y-1/2 rounded border border-warn/60 bg-bg/95 px-1 py-0.5 text-[10px] font-black leading-none text-warn">
@@ -231,7 +228,7 @@ export function SonarScope({ instant = false }: { instant?: boolean }) {
       {/* Bottom Shinobi Scroll Footer */}
       <div className="relative z-10 flex items-center justify-between border-t-2 border-border/80 pt-2 font-mono text-[10px] font-bold text-fg-subtle">
         <span className="text-fg-muted">CHAKRA EYE · SCANNER</span>
-        <span className="num text-accent">JUPITER V2 · LIVE</span>
+        <span className="num text-accent-text">JUPITER V2 · LIVE</span>
       </div>
     </SpotlightCard>
   );

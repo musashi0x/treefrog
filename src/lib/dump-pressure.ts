@@ -106,21 +106,30 @@ export async function loadDumpPressureInputs(
   deps: DumpPressureDeps,
 ): Promise<DumpPressureInputsResult> {
   const { mint, decimals, spotPriceUsd } = params;
-  let holdersResult: TopHoldersResult;
-  let traders: CoinGeckoTopTrader[];
-  let pools: TokenPoolInfo[];
-  try {
-    [holdersResult, traders, pools] = await Promise.all([
-      deps.fetchHolders(mint),
-      deps.fetchTraders(mint),
-      deps.fetchPools(mint).catch(() => [] as TokenPoolInfo[]),
-    ]);
-  } catch (error) {
-    if (error instanceof CoinGeckoHolderDataError && error.code === 'PLAN_UNAVAILABLE') {
-      return { ok: false, reason: 'PLAN_UNAVAILABLE' };
-    }
-    return { ok: false, reason: 'UPSTREAM_ERROR' };
+  // All three are required: without the pool list, pool vaults would be counted as
+  // whales that can dump. Settle every call so a plan gate is reported as such even
+  // when another call happens to fail first.
+  const [holdersSettled, tradersSettled, poolsSettled] = await Promise.allSettled([
+    deps.fetchHolders(mint),
+    deps.fetchTraders(mint),
+    deps.fetchPools(mint),
+  ]);
+  if (
+    holdersSettled.status === 'rejected' ||
+    tradersSettled.status === 'rejected' ||
+    poolsSettled.status === 'rejected'
+  ) {
+    const planGated = [holdersSettled, tradersSettled, poolsSettled].some(
+      (settled) =>
+        settled.status === 'rejected' &&
+        settled.reason instanceof CoinGeckoHolderDataError &&
+        settled.reason.code === 'PLAN_UNAVAILABLE',
+    );
+    return { ok: false, reason: planGated ? 'PLAN_UNAVAILABLE' : 'UPSTREAM_ERROR' };
   }
+  const holdersResult: TopHoldersResult = holdersSettled.value;
+  const traders: CoinGeckoTopTrader[] = tradersSettled.value;
+  const pools: TokenPoolInfo[] = poolsSettled.value;
 
   const holders = excludeNonDumpingHolders({
     holders: holdersResult.holders,

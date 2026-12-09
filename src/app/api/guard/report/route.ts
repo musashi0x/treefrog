@@ -31,11 +31,19 @@ const guardReportRequestSchema = z
       )
       .optional(),
     forceRefresh: z.boolean().optional(),
+    /** 'prefetch': nobody is waiting on this report yet, so it must not queue on a rate limit. */
+    intent: z.enum(['prefetch']).optional(),
   })
   .refine(
     (data) => data.buyUsd !== undefined || data.positionUsd !== undefined,
     { message: 'buyUsd is required.', path: ['buyUsd'] },
   );
+
+/**
+ * A visitor's report waits for Jupiter's rate-limit window to reopen (about 10s at most)
+ * rather than failing, so the function needs room for that on top of the usual work.
+ */
+export const maxDuration = 30;
 
 function errorResponse(
   status: number,
@@ -78,6 +86,7 @@ export async function POST(request: NextRequest) {
       buyUsd,
       walletAddress,
       forceRefresh: parsed.data.forceRefresh,
+      background: parsed.data.intent === 'prefetch',
     });
     return NextResponse.json(report, { status: 200 });
   } catch (err) {

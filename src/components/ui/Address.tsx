@@ -93,7 +93,7 @@ export function Address({
           rel="noopener noreferrer"
           aria-label={`View ${displayName} on Solscan`}
           title="Unseal on Solscan"
-          className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded border-2 border-border bg-surface-2 text-fg-subtle shadow-[2px_2px_0_0_var(--hud-shadow)] transition hover:border-accent hover:text-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+          className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded border-2 border-border bg-surface-2 text-fg-subtle shadow-[2px_2px_0_0_var(--hud-shadow)] transition hover:border-accent hover:text-accent-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
         >
           <ExternalLink className="h-3 w-3" aria-hidden="true" />
         </a>

@@ -1,5 +1,6 @@
 import { getEnv } from './env';
 import { assessPriceCollapse, roundTo } from './exit-math';
+import { computeLiquidityDrawdownUsd } from './liquidity-flow';
 import {
   CACHE_TTLS,
   RedisCacheClient,
@@ -699,20 +700,14 @@ export async function assessPoolDrain(
         const payload = (await response.json()) as { data?: RawLiquidityEvent[] };
         const events = parseLiquidityEvents(payload.data ?? [], nowMs());
         const removeEvents = events.filter((e) => e.type === 'remove');
-        const addEvents = events.filter((e) => e.type === 'add');
         const recentRemoveCount = removeEvents.length;
         const recentRemoveTotalUsd = roundTo(
           removeEvents.reduce((sum, e) => sum + e.amountUsd, 0),
           2,
         );
-        const recentAddTotalUsd = roundTo(
-          addEvents.reduce((sum, e) => sum + e.amountUsd, 0),
-          2,
-        );
-        const netRemoveTotalUsd = Math.max(
-          0,
-          roundTo(recentRemoveTotalUsd - recentAddTotalUsd, 2),
-        );
+        // Drawdown from the window's liquidity peak, not "removes minus adds":
+        // an add followed by a pull must not cancel out.
+        const netRemoveTotalUsd = roundTo(computeLiquidityDrawdownUsd(events), 2);
         const maxSingleRemoveUsd = removeEvents.reduce(
           (max, e) => Math.max(max, e.amountUsd),
           0,

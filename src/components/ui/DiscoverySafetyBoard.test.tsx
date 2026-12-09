@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it } from 'bun:test';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { DiscoverySafetyBoard } from './DiscoverySafetyBoard';
-import { TRAP_VERDICT_LABELS } from '@/lib/copy';
 import type {
   DiscoveredSolanaPool,
   QuickVerdictResult,
@@ -46,6 +45,29 @@ describe('DiscoverySafetyBoard', () => {
 
   afterEach(() => {
     globalThis.fetch = originalFetch;
+  });
+
+  it('tells the page when a visitor reaches for a pool, so its report can start early', async () => {
+    globalThis.fetch = (async () =>
+      new Response(JSON.stringify(verdict('SAFE1', 'SAFE', 1.2)))) as unknown as typeof fetch;
+    const pressed: string[] = [];
+
+    render(
+      <DiscoverySafetyBoard
+        pools={[pool('SAFE1', 'SAFE')]}
+        scanSizeUsd={1000}
+        buildHref={(mint) => `/token/${mint}`}
+        linkHandlers={(mint) => ({ onPointerDown: () => pressed.push(mint) })}
+      />,
+    );
+
+    // The row moves to its verdict group once scored; press it after it has settled.
+    await waitFor(() =>
+      expect(screen.getByTestId('safety-row-SAFE1').getAttribute('data-status')).toBe('SAFE'),
+    );
+    fireEvent.pointerDown(screen.getByTestId('discovery-pool-SAFE1'));
+
+    expect(pressed).toEqual(['SAFE1']);
   });
 
   it('groups pools progressively and retries unverified scans', async () => {
@@ -93,7 +115,7 @@ describe('DiscoverySafetyBoard', () => {
     expect(within(safe).getByTestId('safety-row-SAFE1')).toBeTruthy();
     expect(screen.getByTestId('safety-badge-SAFE1').textContent).toContain('C-Rank');
     expect(screen.getByTestId('safety-badge-SAFE1').textContent).toContain(
-      TRAP_VERDICT_LABELS.SAFE,
+      'Clear Path',
     );
 
     const avoid = screen.getByTestId('safety-group-avoid');
@@ -104,11 +126,11 @@ describe('DiscoverySafetyBoard', () => {
     ]);
     expect(screen.getByTestId('safety-badge-TRAP1').textContent).toContain('S-Rank');
     expect(screen.getByTestId('safety-badge-TRAP1').textContent).toContain(
-      TRAP_VERDICT_LABELS.TRAP_UNSELLABLE,
+      'Genjutsu Trap',
     );
     expect(screen.getByTestId('safety-badge-RISK1').textContent).toContain('A-Rank');
     expect(screen.getByTestId('safety-badge-RISK1').textContent).toContain(
-      TRAP_VERDICT_LABELS.HIGH_RISK,
+      'High Danger',
     );
 
     expect(

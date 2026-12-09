@@ -53,22 +53,13 @@ function PanelShell({ children, testId }: { children: React.ReactNode; testId: s
   );
 }
 
-function PanelTitle({ badge }: { badge?: React.ReactNode }) {
+function PanelTitle() {
   return (
-    <div className="flex flex-wrap items-start justify-between gap-2">
-      <div className="flex min-w-0 items-center gap-2">
-        <span
-          aria-hidden="true"
-          className="hanko-stamp inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-sm border border-warn bg-warn/15 font-display text-xs font-black text-warn"
-        >
-          危
-        </span>
-        <Users className="h-4 w-4 shrink-0 text-warn" aria-hidden="true" />
-        <h3 className="font-display text-sm font-black uppercase tracking-wide text-fg">
-          Whale Ambush Pressure
-        </h3>
-      </div>
-      {badge}
+    <div className="flex min-w-0 items-center gap-2">
+      <Users className="h-4 w-4 shrink-0 text-warn" aria-hidden="true" />
+      <h3 className="font-display text-sm font-black uppercase tracking-wide text-fg">
+        Whale Ambush Pressure
+      </h3>
     </div>
   );
 }
@@ -143,18 +134,7 @@ export function HolderDumpPressurePanel({
 
   return (
     <PanelShell testId="holder-dump-pressure-panel">
-      <PanelTitle
-        badge={
-          scenario && !scenario.empty ? (
-            <span
-              data-testid="dump-pressure-badge"
-              className={`num inline-flex shrink-0 items-center rounded-md border px-2 py-0.5 text-[11px] font-semibold ${SEVERITY_BADGE[severity]}`}
-            >
-              {scenario.label} dump · −{drop.toFixed(0)}% exit
-            </span>
-          ) : null
-        }
-      />
+      <PanelTitle />
       <p className="mt-1 text-xs text-fg-muted">
         What is your {symbol} exit worth if the biggest wallets sell <em>before</em> you?
       </p>
@@ -235,7 +215,7 @@ export function HolderDumpPressurePanel({
                 type="button"
                 data-testid="dump-pressure-walkthrough"
                 onClick={() => onOpenWalkthrough(cohortId)}
-                className="kunai-cta-btn rounded-md border-2 border-accent bg-accent/15 px-2.5 py-1 text-[11px] font-bold text-accent transition hover:bg-accent/25"
+                className="kunai-cta-btn rounded-md border-2 border-accent bg-accent/15 px-2.5 py-1 text-[11px] font-bold text-accent-text transition hover:bg-accent/25"
               >
                 Unseal Jutsu Math
               </button>
@@ -246,7 +226,6 @@ export function HolderDumpPressurePanel({
             symbol={symbol}
             data={data}
             scenario={scenario}
-            onOpenFullSheet={onOpenWalkthrough ? () => onOpenWalkthrough(cohortId) : undefined}
           />
         </div>
       ) : null}

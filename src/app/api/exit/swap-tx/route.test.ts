@@ -216,4 +216,50 @@ describe('POST /api/exit/swap-tx (Safe Buy & Swap Tx Builder)', () => {
     expect(liveTrapErr.code).toBe('TRAP_UNSELLABLE');
     expect(liveTrapErr.details?.verdict).toBe('TRAP_UNSELLABLE');
   });
+  it('refuses to build a buy when the sell-back check itself could not be completed', async () => {
+    globalThis.fetch = (async (input: string | URL | Request) => {
+      const url = String(input);
+      if (url.includes('/token_price/')) {
+        return new Response(
+          JSON.stringify({
+            data: { attributes: { token_prices: { [SOL_MINT]: '180' } } },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes('api.jup.ag/swap/v2/order')) {
+        const parsed = new URL(url);
+        if (parsed.searchParams.get('inputMint') === USDC_MINT) {
+          return new Response(
+            JSON.stringify({
+              inputMint: USDC_MINT,
+              outputMint: TARGET_MINT,
+              inAmount: '500000000',
+              outAmount: '5000000000',
+              priceImpactPct: '0.012',
+              transaction: Buffer.from('unsigned-buy-tx').toString('base64'),
+            }),
+            { status: 200 },
+          );
+        }
+        // Jupiter is down for the sell-back quote: sellability is unknown, not proven.
+        return new Response(JSON.stringify({ error: 'internal error' }), { status: 500 });
+      }
+      return new Response('{}', { status: 404 });
+    }) as unknown as typeof fetch;
+
+    const res = await POST(
+      makeRequest({
+        userPublicKey: VALID_USER,
+        targetMint: TARGET_MINT,
+        inputAsset: 'USDC',
+        amountRaw: '500000000',
+      }),
+    );
+
+    expect(res.status).toBe(503);
+    const body = (await res.json()) as ApiErrorResponse & Partial<SwapTxResponse>;
+    expect(body.code).toBe('SELL_CHECK_UNAVAILABLE');
+    expect(body.unsignedTransactionBase64).toBeUndefined();
+  });
 });

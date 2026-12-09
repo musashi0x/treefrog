@@ -9,6 +9,7 @@ import {
   getDemoTokenGuardReport,
 } from '@/lib/demo-wallets';
 import { GUARD_TERMS, WALKTHROUGH_COPY } from '@/lib/copy';
+import { clearGuardReportCache, loadGuardReport } from '@/lib/guard-report-cache';
 import type { DumpPressureResponse, TokenGuardReportResponse } from '@/lib/types';
 import { Toaster } from '@/components/ui/Toaster';
 
@@ -41,6 +42,7 @@ beforeAll(async () => {
 afterEach(() => {
   globalThis.fetch = ORIGINAL_FETCH;
   routerReplace.mockClear();
+  clearGuardReportCache();
 });
 
 afterAll(() => {
@@ -134,6 +136,34 @@ function renderReport(
   return { report, seenUrls, getDumpCallCount: () => dumpCallCount };
 }
 
+describe('TokenReportClient report loading', () => {
+  it('shows a report that was prefetched a moment ago without asking the server again', async () => {
+    const mint = DEMO_MINT_ADDRESSES.LIQFROG;
+    globalThis.fetch = (async () =>
+      Response.json(getDemoTokenGuardReport(mint, 1000))) as unknown as typeof fetch;
+    await loadGuardReport({ mint, buyUsd: 1000 });
+
+    const { seenUrls } = renderReport(mint);
+
+    expect(screen.getByTestId('guard-hero-card')).toBeTruthy();
+    await screen.findByTestId('walkthrough-trigger-round-trip-cost');
+    expect(seenUrls.filter((url) => url === '/api/guard/report')).toEqual([]);
+  });
+
+  it('asks the server again when the visitor presses refresh, even with a fresh report kept', async () => {
+    const mint = DEMO_MINT_ADDRESSES.LIQFROG;
+    const { seenUrls } = renderReport(mint);
+    await screen.findByTestId('guard-hero-card');
+    const before = seenUrls.filter((url) => url === '/api/guard/report').length;
+
+    fireEvent.click(screen.getByRole('button', { name: /refresh/i }));
+
+    await waitFor(() =>
+      expect(seenUrls.filter((url) => url === '/api/guard/report').length).toBe(before + 1),
+    );
+  });
+});
+
 describe('TokenReportClient calculation walkthrough', () => {
   it('opens the round-trip walkthrough focused on the clicked tile', async () => {
     renderReport(DEMO_MINT_ADDRESSES.LIQFROG);
@@ -166,6 +196,8 @@ describe('TokenReportClient calculation walkthrough', () => {
     const infoTips = screen.getAllByRole('button', {
       name: new RegExp(`About ${GUARD_TERMS.ROUND_TRIP_COST}`),
     });
+    // One definition per term: the sell-back tile does not repeat the round-trip tooltip.
+    expect(infoTips).toHaveLength(1);
     fireEvent.click(infoTips[0]);
     expect(screen.queryByTestId('calc-walkthrough-sheet')).toBeNull();
     expect(screen.queryByTestId('walkthrough-trigger-target-buy-size')).toBeNull();
@@ -296,5 +328,31 @@ describe('TokenReportClient calculation walkthrough', () => {
 
     await screen.findByTestId('holder-dump-pressure-panel');
     expect(getDumpCallCount()).toBe(2);
+  }, 15_000);
+
+  it('keeps the last dump-pressure result on screen while a new size loads', async () => {
+    renderReport(DEMO_MINT_ADDRESSES.LIQFROG, 1000);
+    await screen.findByTestId('holder-dump-pressure-panel');
+
+    // Hold the next dump-pressure answer back so the in-between state can be observed.
+    const respond = globalThis.fetch;
+    let requested = false;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.includes('/api/guard/dump-pressure') && url.includes('size=5000')) {
+        requested = true;
+        await new Promise((resolve) => setTimeout(resolve, 150));
+      }
+      return respond(input, init);
+    }) as typeof fetch;
+
+    fireEvent.click(screen.getByRole('button', { name: '$5,000' }));
+    await waitFor(() => expect(requested).toBe(true));
+    await new Promise((resolve) => setTimeout(resolve, 40));
+
+    // Swapping to the short loading card and back collapses the page by a few hundred
+    // pixels for a moment, which reads as the whole report jumping.
+    expect(screen.queryAllByTestId('dump-pressure-loading')).toHaveLength(0);
+    expect(screen.queryAllByTestId('holder-dump-pressure-panel')).toHaveLength(1);
   }, 15_000);
 });

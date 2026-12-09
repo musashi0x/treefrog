@@ -1,6 +1,5 @@
 import { TERMS, TRAP_VERDICT_LABELS } from './copy';
 import {
-  GUARD_CURVE_ANCHOR_USD,
   SOL_MINT,
   TRAPPED_PRICE_IMPACT_THRESHOLD,
   USDC_MINT,
@@ -16,10 +15,6 @@ import {
   type ExitRiskFactor,
   type ExitRiskLevel,
   type GuardInputAsset,
-  type LpDrainStressScenario,
-  type LpDrainStressSummary,
-  type MaxSafeBuyThreshold,
-  type MaxSafeBuyThresholds,
   type OhlcvCandle,
   type PoolDrainSummary,
   type PortfolioDataSource,
@@ -1446,199 +1441,6 @@ export function computeRoundTripQuotePoint(
   };
 }
 
-/**
- * Returns up to 5 sorted, unique positive USD sample sizes for the round-trip curve,
- * always including the user's requested `buyUsd` while staying within the 5-point Jupiter budget.
- */
-export function buildCurveSampleSizes(buyUsd: number): number[] {
-  const anchors: number[] = [...GUARD_CURVE_ANCHOR_USD];
-  const safeBuy =
-    Number.isFinite(buyUsd) && buyUsd > 0 ? roundTo(buyUsd, 2) : 0;
-
-  if (safeBuy <= 0) {
-    return anchors;
-  }
-  if (anchors.some((a) => Math.abs(a - safeBuy) < 0.01)) {
-    return anchors;
-  }
-
-  // Replace the closest non-extreme anchor (or closest overall) so we keep 5 points total
-  let replaceIdx = 0;
-  let bestDist = Number.POSITIVE_INFINITY;
-  for (let i = 0; i < anchors.length; i += 1) {
-    const dist = Math.abs(anchors[i] - safeBuy);
-    if (dist < bestDist) {
-      bestDist = dist;
-      replaceIdx = i;
-    }
-  }
-  anchors[replaceIdx] = safeBuy;
-  return anchors.sort((a, b) => a - b);
-}
-
-/**
- * Piecewise-linear interpolation of Max Safe Buy USD for a given round-trip loss tolerance (%).
- * Clamps to $0 if the smallest point is trapped or already exceeds the tolerance;
- * marks `exceedsSampledMax = true` when even the largest sampled point stays <= tolerance.
- */
-export type MaxSafeBuyTraceReason =
-  /** Tolerance falls between two sampled points: linear interpolation. */
-  | 'interpolated'
-  /** Smallest sampled size already loses more than the tolerance. */
-  | 'first-exceeds'
-  /** Next sampled size is trapped/unsellable, so we stop at the previous size. */
-  | 'trapped-next'
-  /** Every sampled size stays within tolerance: threshold >= largest sample. */
-  | 'exceeds-sampled-max'
-  /** No sampled size has a viable sell route (or no samples at all). */
-  | 'no-route';
-
-export interface MaxSafeBuyTraceBracketPoint {
-  buyUsd: number;
-  lossPct: number;
-}
-
-export interface MaxSafeBuyTrace {
-  maxBuyUsd: number;
-  exceedsSampledMax: boolean;
-  reason: MaxSafeBuyTraceReason;
-  /** Lower bracket point (last sample within tolerance). */
-  lower?: MaxSafeBuyTraceBracketPoint;
-  /** Upper bracket point (first sample above tolerance / trapped). */
-  upper?: MaxSafeBuyTraceBracketPoint;
-  /** Interpolation ratio (0..1) when reason is 'interpolated'. */
-  ratio?: number;
-}
-
-/**
- * Same algorithm as `interpolateMaxSafeBuyUsd`, but also returns the bracketing
- * sample points and the reason, so the UI can explain the derivation step by step.
- */
-export function interpolateMaxSafeBuyUsdWithTrace(
-  curve: readonly RoundTripQuotePoint[],
-  tolerancePct: number,
-): MaxSafeBuyTrace {
-  const valid = curve
-    .filter((pt) => Number.isFinite(pt.buyUsd) && pt.buyUsd > 0)
-    .sort((a, b) => a.buyUsd - b.buyUsd);
-
-  if (valid.length === 0 || !Number.isFinite(tolerancePct) || tolerancePct < 0) {
-    return { maxBuyUsd: 0, exceedsSampledMax: false, reason: 'no-route' };
-  }
-
-  if (valid.every((pt) => pt.trapped || !pt.sellRouteAvailable)) {
-    return { maxBuyUsd: 0, exceedsSampledMax: false, reason: 'no-route' };
-  }
-
-  const effectiveLoss = (pt: RoundTripQuotePoint): number =>
-    pt.trapped || !pt.sellRouteAvailable ? 100 : pt.roundTripLossPct;
-  const toPoint = (pt: RoundTripQuotePoint): MaxSafeBuyTraceBracketPoint => ({
-    buyUsd: pt.buyUsd,
-    lossPct: effectiveLoss(pt),
-  });
-
-  const first = valid[0];
-  const firstLoss = effectiveLoss(first);
-  if (first.trapped || !first.sellRouteAvailable || firstLoss > tolerancePct) {
-    return {
-      maxBuyUsd: 0,
-      exceedsSampledMax: false,
-      reason: 'first-exceeds',
-      upper: toPoint(first),
-    };
-  }
-
-  for (let i = 1; i < valid.length; i += 1) {
-    const prev = valid[i - 1];
-    const curr = valid[i];
-    const prevLoss = effectiveLoss(prev);
-    const currLoss = effectiveLoss(curr);
-
-    if (curr.trapped || !curr.sellRouteAvailable) {
-      return {
-        maxBuyUsd: roundTo(prev.buyUsd, 2),
-        exceedsSampledMax: false,
-        reason: 'trapped-next',
-        lower: toPoint(prev),
-        upper: toPoint(curr),
-      };
-    }
-
-    if (currLoss > tolerancePct) {
-      const span = currLoss - prevLoss;
-      if (span <= 0) {
-        return {
-          maxBuyUsd: roundTo(prev.buyUsd, 2),
-          exceedsSampledMax: false,
-          reason: 'interpolated',
-          lower: toPoint(prev),
-          upper: toPoint(curr),
-          ratio: 0,
-        };
-      }
-      const ratio = Math.min(1, Math.max(0, (tolerancePct - prevLoss) / span));
-      const interpolated = prev.buyUsd + ratio * (curr.buyUsd - prev.buyUsd);
-      return {
-        maxBuyUsd: roundTo(Math.max(0, interpolated), 2),
-        exceedsSampledMax: false,
-        reason: 'interpolated',
-        lower: toPoint(prev),
-        upper: toPoint(curr),
-        ratio,
-      };
-    }
-  }
-
-  const last = valid[valid.length - 1];
-  return {
-    maxBuyUsd: roundTo(last.buyUsd, 2),
-    exceedsSampledMax: true,
-    reason: 'exceeds-sampled-max',
-    lower: toPoint(last),
-  };
-}
-
-export function interpolateMaxSafeBuyUsd(
-  curve: readonly RoundTripQuotePoint[],
-  tolerancePct: number,
-): { maxBuyUsd: number; exceedsSampledMax: boolean } {
-  const { maxBuyUsd, exceedsSampledMax } = interpolateMaxSafeBuyUsdWithTrace(
-    curve,
-    tolerancePct,
-  );
-  return { maxBuyUsd, exceedsSampledMax };
-}
-
-export function computeMaxSafeBuyThresholds(
-  curve: readonly RoundTripQuotePoint[],
-): MaxSafeBuyThresholds {
-  const sampledMaxUsd = curve.reduce(
-    (max, pt) => (Number.isFinite(pt.buyUsd) && pt.buyUsd > max ? pt.buyUsd : max),
-    0,
-  );
-
-  const build = (tolerancePct: 2 | 5 | 10): MaxSafeBuyThreshold => {
-    const res = interpolateMaxSafeBuyUsd(curve, tolerancePct);
-    return {
-      tolerancePct,
-      maxBuyUsd: res.maxBuyUsd,
-      exceedsSampledMax: res.exceedsSampledMax,
-    };
-  };
-
-  const at2Pct = build(2);
-  const at5Pct = build(5);
-  const at10Pct = build(10);
-
-  return {
-    at2Pct,
-    at5Pct,
-    at10Pct,
-    recommendedMaxBuyUsd: at5Pct.maxBuyUsd,
-    sampledMaxUsd: roundTo(sampledMaxUsd, 2),
-  };
-}
-
 const VERDICT_RANK: Record<TrapVerdict, number> = {
   SAFE: 0,
   CAUTION: 1,
@@ -1760,203 +1562,6 @@ export function classifyTrapVerdict(params: {
   };
 }
 
-export interface LpDrainStressInput {
-  positionUsd: number;
-  baselineReserveUsd: number;
-  baselineExitImpactPct: number; // 0..100
-  baselineProceedsUsd: number;
-  baselineRoundTripLossPct: number; // 0..100
-  baselineTrapped?: boolean;
-  drainPct: number; // 0..90
-}
-
-/**
- * Pure AMM constant-product LP drain stress simulator.
- * For drain fraction d in [0, 0.9], effective reserve scales to R' = R * (1 - d),
- * and stressed AMM exit impact scales with positionUsd / (positionUsd + R' / 2),
- * bounded to [baselineExitImpact, 1].
- */
-export function computeLpDrainStressScenario(
-  input: LpDrainStressInput,
-): LpDrainStressScenario {
-  const safePosition =
-    Number.isFinite(input.positionUsd) && input.positionUsd > 0
-      ? roundTo(input.positionUsd, 2)
-      : 0;
-  const safeReserve =
-    Number.isFinite(input.baselineReserveUsd) && input.baselineReserveUsd > 0
-      ? roundTo(input.baselineReserveUsd, 2)
-      : 0;
-  const safeDrainPct = Number.isFinite(input.drainPct)
-    ? roundTo(Math.min(90, Math.max(0, input.drainPct)), 1)
-    : 0;
-  const d = safeDrainPct / 100;
-
-  const postDrainReserveUsd = roundTo(safeReserve * (1 - d), 2);
-  const baselineExitFrac = Math.min(
-    1,
-    Math.max(
-      0,
-      Number.isFinite(input.baselineExitImpactPct)
-        ? input.baselineExitImpactPct / 100
-        : 0,
-    ),
-  );
-  const baselineProceeds = Math.max(
-    0,
-    Number.isFinite(input.baselineProceedsUsd) ? input.baselineProceedsUsd : 0,
-  );
-  const baselineLossPct = Math.min(
-    100,
-    Math.max(
-      0,
-      Number.isFinite(input.baselineRoundTripLossPct)
-        ? input.baselineRoundTripLossPct
-        : 0,
-    ),
-  );
-
-  if (safePosition <= 0 || safeReserve <= 0) {
-    return {
-      drainPct: safeDrainPct,
-      baselineReserveUsd: safeReserve,
-      postDrainReserveUsd,
-      projectedExitImpactPct: roundTo(baselineExitFrac * 100, 2),
-      additionalSlippagePct: 0,
-      projectedProceedsUsd: roundTo(baselineProceeds, 2),
-      projectedRoundTripLossUsd: roundTo(
-        Math.max(0, safePosition - baselineProceeds),
-        2,
-      ),
-      projectedRoundTripLossPct: roundTo(baselineLossPct, 2),
-      verdict: input.baselineTrapped ? 'TRAP_UNSELLABLE' : 'SAFE',
-      becomesHighImpact: false,
-      becomesTrapped: Boolean(input.baselineTrapped),
-    };
-  }
-
-  let stressedExitFrac = baselineExitFrac;
-  if (d > 0) {
-    const singleSideReserve = postDrainReserveUsd / 2;
-    const ammStressedImpact =
-      singleSideReserve > 0
-        ? safePosition / (safePosition + singleSideReserve)
-        : 1;
-    stressedExitFrac = Math.min(
-      1,
-      Math.max(baselineExitFrac, ammStressedImpact),
-    );
-  }
-
-  const becomesTrapped =
-    Boolean(input.baselineTrapped) ||
-    stressedExitFrac > TRAPPED_PRICE_IMPACT_THRESHOLD;
-
-  const projectedExitImpactPct = roundTo(stressedExitFrac * 100, 2);
-  const additionalSlippagePct = roundTo(
-    Math.max(0, projectedExitImpactPct - baselineExitFrac * 100),
-    2,
-  );
-
-  let projectedProceedsUsd: number;
-  let projectedRoundTripLossUsd: number;
-  let projectedRoundTripLossPct: number;
-
-  if (becomesTrapped) {
-    projectedProceedsUsd = 0;
-    projectedRoundTripLossUsd = safePosition;
-    projectedRoundTripLossPct = 100;
-  } else if (d === 0 || additionalSlippagePct === 0) {
-    projectedProceedsUsd = roundTo(baselineProceeds, 2);
-    projectedRoundTripLossUsd = Math.max(
-      0,
-      roundTo(safePosition - projectedProceedsUsd, 2),
-    );
-    projectedRoundTripLossPct = roundTo(baselineLossPct, 2);
-  } else {
-    const scaleFactor =
-      baselineExitFrac < 1
-        ? (1 - stressedExitFrac) / (1 - baselineExitFrac)
-        : 0;
-    projectedProceedsUsd = roundTo(
-      Math.max(0, baselineProceeds * Math.min(1, Math.max(0, scaleFactor))),
-      2,
-    );
-    projectedRoundTripLossUsd = Math.max(
-      0,
-      roundTo(safePosition - projectedProceedsUsd, 2),
-    );
-    projectedRoundTripLossPct = roundTo(
-      Math.min(
-        100,
-        Math.max(0, ((safePosition - projectedProceedsUsd) / safePosition) * 100),
-      ),
-      2,
-    );
-  }
-
-  const verdict: TrapVerdict = becomesTrapped
-    ? 'TRAP_UNSELLABLE'
-    : projectedRoundTripLossPct >= 15
-      ? 'HIGH_RISK'
-      : projectedRoundTripLossPct >= 5
-        ? 'CAUTION'
-        : 'SAFE';
-
-  const becomesHighImpact =
-    !becomesTrapped &&
-    (projectedRoundTripLossPct >= 15 || projectedExitImpactPct >= 15);
-
-  return {
-    drainPct: safeDrainPct,
-    baselineReserveUsd: safeReserve,
-    postDrainReserveUsd,
-    projectedExitImpactPct,
-    additionalSlippagePct,
-    projectedProceedsUsd,
-    projectedRoundTripLossUsd,
-    projectedRoundTripLossPct,
-    verdict,
-    becomesHighImpact,
-    becomesTrapped,
-  };
-}
-
-export function computeLpDrainStressSummary(params: {
-  positionUsd: number;
-  baselineReserveUsd?: number;
-  quote: RoundTripQuotePoint;
-}): LpDrainStressSummary {
-  const reserve = params.baselineReserveUsd ?? 0;
-  if (!Number.isFinite(reserve) || reserve <= 0) {
-    return {
-      available: false,
-      unavailableReason: 'Pool depth unavailable for stress test',
-      baselineReserveUsd: 0,
-      presets: [],
-    };
-  }
-
-  const presetDrains: readonly number[] = [25, 50, 75];
-  const presets = presetDrains.map((drainPct) =>
-    computeLpDrainStressScenario({
-      positionUsd: params.positionUsd,
-      baselineReserveUsd: reserve,
-      baselineExitImpactPct: params.quote.exitImpactPct,
-      baselineProceedsUsd: params.quote.roundTripProceedsUsd,
-      baselineRoundTripLossPct: params.quote.roundTripLossPct,
-      baselineTrapped: params.quote.trapped,
-      drainPct,
-    }),
-  );
-
-  return {
-    available: true,
-    baselineReserveUsd: roundTo(reserve, 2),
-    presets,
-  };
-}
-
 export function computeCombinedBagImpact(params: {
   walletAddress: string;
   existingRawBalance: string;
@@ -2042,7 +1647,11 @@ export function computeCombinedBagImpact(params: {
   };
 }
 
-function interpolateCurveLossPct(
+/**
+ * Estimated entry impact and round-trip loss for a buy of `buyUsd`, read off the
+ * sampled curve: linear between samples, flat above the largest one.
+ */
+export function estimateCurveLoss(
   curve: readonly RoundTripQuotePoint[],
   buyUsd: number,
 ): { entryImpactPct: number; roundTripLossPct: number; routeAvailable: boolean } {
@@ -2059,10 +1668,28 @@ function interpolateCurveLossPct(
     if (first.trapped) {
       return { entryImpactPct: first.entryImpactPct, roundTripLossPct: 100, routeAvailable: false };
     }
+    // Below the smallest sample. Scaling the loss with size alone lets it fade to
+    // zero and ignores swap fees; the line through the first two samples keeps that
+    // floor (loss is concave in size, so the line errs on the high side). Use the
+    // larger of the two, capped at the first sample.
     const scale = buyUsd / first.buyUsd;
+    const second = valid[1];
+    const alongFirstSegment = (a: number, b: number | undefined): number => {
+      const proportional = a * scale;
+      if (b === undefined || !second || second.trapped) return proportional;
+      const onLine =
+        a - ((first.buyUsd - buyUsd) * (b - a)) / (second.buyUsd - first.buyUsd);
+      return Math.min(a, Math.max(proportional, onLine));
+    };
     return {
-      entryImpactPct: roundTo(first.entryImpactPct * scale, 2),
-      roundTripLossPct: roundTo(first.roundTripLossPct * scale, 2),
+      entryImpactPct: roundTo(
+        alongFirstSegment(first.entryImpactPct, second?.entryImpactPct),
+        2,
+      ),
+      roundTripLossPct: roundTo(
+        alongFirstSegment(first.roundTripLossPct, second?.roundTripLossPct),
+        2,
+      ),
       routeAvailable: true,
     };
   }
@@ -2143,7 +1770,7 @@ export function buildSmartSplitEntryPlan(params: {
       };
     }
 
-    const est = interpolateCurveLossPct(params.curve, trancheBuyUsd);
+    const est = estimateCurveLoss(params.curve, trancheBuyUsd);
     const estimatedProceedsUsd = est.routeAvailable
       ? roundTo(safeTargetUsd * (1 - est.roundTripLossPct / 100), 2)
       : 0;

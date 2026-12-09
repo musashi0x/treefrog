@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { fetchTokenSpotPrices } from '@/lib/coingecko';
 import { getGuardDemoScenario } from '@/lib/demo-wallets';
 import { getEnv } from '@/lib/env';
+import { buildGuardBlinkPayload, formatCompactUsd } from '@/lib/guard-blink';
 import {
   JupiterApiError,
   buildUnsignedSwapTx,
@@ -13,10 +14,8 @@ import {
   type ActionGetResponse,
   type ActionPostResponse,
 } from '@/lib/solana-actions';
-import {
-  TokenReportError,
-  generateTokenGuardReport,
-} from '@/lib/token-report';
+import { resolvePublicOrigin } from '@/lib/request-origin';
+import { TokenReportError } from '@/lib/token-report';
 import { SOL_MINT, USDC_MINT } from '@/lib/types';
 import {
   DEFAULT_TOKEN_POSITION_USD,
@@ -24,147 +23,12 @@ import {
   parseTokenPositionUsd,
 } from '@/lib/wallet-url';
 
-function formatCompactUsd(amount: number): string {
-  if (!Number.isFinite(amount) || amount <= 0) return '$0';
-  if (amount >= 1) {
-    return new Intl.NumberFormat('en-US', {
-      style: 'currency',
-      currency: 'USD',
-      maximumFractionDigits: 0,
-    }).format(amount);
-  }
-  return new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency: 'USD',
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 4,
-  }).format(amount);
-}
-
 function actionError(status: number, message: string) {
   const body: ActionErrorResponse = { message };
   return NextResponse.json(body, {
     status,
     headers: ACTIONS_CORS_HEADERS,
   });
-}
-
-function resolveOrigin(request: NextRequest): string {
-  const host =
-    request.headers.get('x-forwarded-host') ?? request.headers.get('host');
-  const forwardedProto = request.headers.get('x-forwarded-proto');
-  const fallbackProto =
-    host && /^(localhost|127\.0\.0\.1)(:\d+)?$/i.test(host)
-      ? 'http'
-      : request.nextUrl.protocol.replace(/:$/, '') || 'https';
-  const proto = forwardedProto ?? fallbackProto;
-  if (host) {
-    return `${proto}://${host}`;
-  }
-  return request.nextUrl.origin;
-}
-
-async function buildGuardBlinkPayload(
-  origin: string,
-  mint: string,
-  sizeUsd: number,
-): Promise<ActionGetResponse> {
-  const icon = `${origin}/api/og?mint=${encodeURIComponent(mint)}&size=${sizeUsd}`;
-
-  if (mint === USDC_MINT) {
-    return {
-      type: 'action',
-      icon,
-      title: `USDC: 0.0% Round-Trip Cost (${formatCompactUsd(sizeUsd)})`,
-      description:
-        'USDC is already the $1.00 quote asset with zero round-trip slippage.',
-      label: 'Already USDC',
-      disabled: true,
-    };
-  }
-
-  const report = await generateTokenGuardReport({
-    mint,
-    buyUsd: sizeUsd,
-  });
-
-  const { token, quote, maxSafeBuy, verdict, verdictLabel, verdictReasons, smartSplitEntry, primaryPool } =
-    report;
-
-  if (verdict === 'TRAP_UNSELLABLE' || smartSplitEntry.blocked) {
-    const reason =
-      verdictReasons[0] ??
-      'Token is unsellable / trapped with $0 executable exit.';
-    return {
-      type: 'action',
-      icon,
-      title: `${token.symbol}: TRAP_UNSELLABLE ($0 Executable Exit)`,
-      description: `WARNING: ${reason} Simulated ${formatCompactUsd(sizeUsd)} buy has 100% Round-Trip Cost ($0 recoverable).`,
-      label: 'Blocked — Unsellable Trap',
-      disabled: true,
-      error: {
-        message: `${token.symbol} is unsellable / trapped ($0 executable exit). One-click buy is blocked.`,
-      },
-    };
-  }
-
-  const safeMaxUsd = Math.max(
-    10,
-    Math.round(
-      maxSafeBuy.recommendedMaxBuyUsd > 0
-        ? maxSafeBuy.recommendedMaxBuyUsd
-        : Math.min(sizeUsd, 250),
-    ),
-  );
-  const split4TrancheUsd = Math.max(
-    10,
-    Math.round(smartSplitEntry.options[1]?.trancheBuyUsd || sizeUsd / 4),
-  );
-
-  const drainNote = primaryPool?.isDrained
-    ? ' · Drain Radar: ACTIVE LP DRAIN'
-    : primaryPool
-      ? ` · Pool Reserve ${formatCompactUsd(primaryPool.reserveInUsd)}`
-      : '';
-
-  const title = `${token.symbol}: ${quote.roundTripLossPct.toFixed(1)}% Round-Trip Cost · Max Safe Buy ${formatCompactUsd(maxSafeBuy.recommendedMaxBuyUsd)}`;
-  const description = `${verdictLabel} on ${formatCompactUsd(sizeUsd)} buy (Entry ${quote.entryImpactPct.toFixed(1)}% + Exit ${quote.exitImpactPct.toFixed(1)}%)${drainNote}`;
-  const encodedMint = encodeURIComponent(mint);
-
-  return {
-    type: 'action',
-    icon,
-    title,
-    description,
-    label: `Buy Safe Max (${formatCompactUsd(safeMaxUsd)})`,
-    links: {
-      actions: [
-        {
-          type: 'transaction',
-          label: `Buy Safe Max (${formatCompactUsd(safeMaxUsd)})`,
-          href: `${origin}/api/actions/guard?mint=${encodedMint}&usd=${safeMaxUsd}&asset=USDC`,
-        },
-        {
-          type: 'transaction',
-          label: `Split Entry (4x · ${formatCompactUsd(split4TrancheUsd)}/tranche)`,
-          href: `${origin}/api/actions/guard?mint=${encodedMint}&usd=${split4TrancheUsd}&splits=4&asset=USDC`,
-        },
-        {
-          type: 'transaction',
-          label: 'Custom Safe Buy ($)',
-          href: `${origin}/api/actions/guard?mint=${encodedMint}&usd={usd}&asset=USDC`,
-          parameters: [
-            {
-              name: 'usd',
-              label: 'Buy size in USDC ($10 - $100,000)',
-              required: true,
-              type: 'number',
-            },
-          ],
-        },
-      ],
-    },
-  };
 }
 
 export function OPTIONS() {
@@ -175,7 +39,7 @@ export function OPTIONS() {
 }
 
 export async function GET(request: NextRequest) {
-  const origin = resolveOrigin(request);
+  const origin = resolvePublicOrigin(request);
   const rawMint = request.nextUrl.searchParams.get('mint')?.trim() ?? '';
   const sizeUsd = request.nextUrl.searchParams.has('size')
     ? parseTokenPositionUsd(request.nextUrl.searchParams.get('size') ?? undefined)
@@ -277,7 +141,7 @@ export async function POST(request: NextRequest) {
 
   const mode = request.nextUrl.searchParams.get('mode')?.trim();
   if (mode === 'check') {
-    const origin = resolveOrigin(request);
+    const origin = resolvePublicOrigin(request);
     const sizeUsd = request.nextUrl.searchParams.has('size')
       ? parseTokenPositionUsd(request.nextUrl.searchParams.get('size') ?? undefined)
       : DEFAULT_TOKEN_POSITION_USD;
@@ -379,10 +243,16 @@ export async function POST(request: NextRequest) {
       preferredOutputMint: inputMint,
     });
 
-    if (
-      !sellBack.degradedError &&
-      (!sellBack.routeFound || sellBack.trapped || sellBack.outUsd <= 0)
-    ) {
+    // A rate limit, timeout or 5xx on the sell-back quote proves nothing about the
+    // token. Never hand out a buy whose exit could not be verified.
+    if (sellBack.degradedError) {
+      return actionError(
+        503,
+        'Could not verify a sell route for this token right now. No transaction was built; try again in a few seconds.',
+      );
+    }
+
+    if (!sellBack.routeFound || sellBack.trapped || sellBack.outUsd <= 0) {
       return actionError(
         422,
         'Blocked: Target token is TRAP_UNSELLABLE — chained sell-back quote failed or exceeded 95% impact.',

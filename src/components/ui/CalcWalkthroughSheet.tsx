@@ -69,7 +69,7 @@ function SampleTable({ samples }: { samples: MaxSafeBuySample[] }) {
             <td className="border-t border-border px-3 py-1.5 text-fg">
               {formatUsd(s.buyUsd)}
               {s.isTarget ? (
-                <span className="ml-1.5 font-sans text-[10px] text-accent">
+                <span className="ml-1.5 font-sans text-[10px] text-accent-text">
                   (your size)
                 </span>
               ) : null}
@@ -191,22 +191,20 @@ export function CalcWalkthroughSheet({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         open={open}
-        variant="scroll"
         scrollViewportRef={scrollViewportRef}
-        sealKanji={variantKanji}
         data-testid="calc-walkthrough-sheet"
         data-variant={variant}
         aria-describedby="calc-walkthrough-desc"
       >
         <div
           data-testid="walkthrough-sticky-header"
-          className="manga-halftone sticky -top-4 z-20 -mx-6 border-b-2 border-border bg-surface/95 px-6 pt-4 pb-3 backdrop-blur-sm sm:-mx-9 sm:px-9"
+          className="scroll-sheet-header"
         >
           <div className="flex items-start justify-between gap-3">
             <div className="flex min-w-0 items-start gap-2.5">
               <span
                 aria-hidden="true"
-                className="hanko-stamp mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border-2 border-accent bg-accent/15 font-display text-sm font-black text-accent"
+                className="hanko-stamp mt-0.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border-2 border-accent bg-accent/15 font-display text-sm font-black text-accent-text"
               >
                 {variantKanji}
               </span>
@@ -280,7 +278,7 @@ export function CalcWalkthroughSheet({
                 className={`inline-flex h-7 items-center gap-1 rounded-md border-2 px-2.5 font-bold transition ${
                   playback.isComplete
                     ? 'border-border bg-bg text-fg-muted hover:border-accent hover:text-fg'
-                    : 'kunai-cta-btn border-accent bg-accent/15 text-accent hover:bg-accent/25'
+                    : 'kunai-cta-btn border-accent bg-accent/15 text-accent-text hover:bg-accent/25'
                 }`}
               >
                 {playback.isComplete ? (

@@ -1,6 +1,7 @@
 import { getEnv } from './env';
 import { isTrappedExit, roundTo } from './exit-math';
 import { rateLimitRetryDelayMs } from './jupiter-rate-limit';
+import { insufficientFundsMessage, isInsufficientFundsReply } from './swap-funds';
 import {
   SOL_MINT,
   TRAPPED_PRICE_IMPACT_THRESHOLD,
@@ -24,6 +25,7 @@ export type JupiterErrorCode =
   | 'RATE_LIMITED'
   | 'TIMEOUT'
   | 'ILLIQUID_TRAPPED'
+  | 'INSUFFICIENT_FUNDS'
   | 'INVALID_TX'
   | 'UPSTREAM_ERROR';
 
@@ -931,6 +933,16 @@ export async function buildUnsignedSwapTx(
 
     if (isNoRoutePayload(data, status)) {
       return null;
+    }
+
+    // The wallet's problem, not an upstream fault: say what is short instead of a bare 502.
+    if (isInsufficientFundsReply(data)) {
+      throw new JupiterApiError(
+        insufficientFundsMessage({ inputMint: params.inputMint, amountRaw: params.amount }),
+        'INSUFFICIENT_FUNDS',
+        422,
+        { inputMint: params.inputMint, amount: params.amount },
+      );
     }
 
     if (!ok || data.errorCode || data.error) {

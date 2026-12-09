@@ -1,5 +1,6 @@
 import { getEnv } from './env';
 import { isTrappedExit, roundTo } from './exit-math';
+import { rateLimitRetryDelayMs } from './jupiter-rate-limit';
 import {
   SOL_MINT,
   TRAPPED_PRICE_IMPACT_THRESHOLD,
@@ -56,6 +57,8 @@ export interface JupiterClientOptions {
   timeoutMs?: number;
   retryDelayMs?: number;
   maxRetries429?: number;
+  /** How long a rate-limited request may wait for the limiter's window to reopen. Default 0. */
+  maxRateLimitWaitMs?: number;
   concurrency?: number;
   fetchFn?: FetchLike;
 }
@@ -338,9 +341,13 @@ async function fetchJupiterOrderRaw(
     }
 
     if (response.status === 429) {
-      if (attempt < maxRetries429) {
+      const retryDelay = rateLimitRetryDelayMs(response.headers, {
+        maxWaitMs: options.maxRateLimitWaitMs ?? 0,
+        fallbackMs: retryDelayMs,
+      });
+      if (attempt < maxRetries429 && retryDelay !== null) {
         attempt += 1;
-        await sleep(retryDelayMs);
+        await sleep(retryDelay);
         continue;
       }
       throw new JupiterApiError(

@@ -11,7 +11,7 @@ const ORIGINAL_FETCH = globalThis.fetch;
 const routerPrefetch = mock(() => {});
 
 let LandingClient: ComponentType;
-let reportRequests: Array<{ mint: string; buyUsd: number }>;
+let reportRequests: Array<{ mint: string; buyUsd: number; intent?: string }>;
 
 beforeAll(async () => {
   const realNav = await import('next/navigation');
@@ -92,7 +92,9 @@ describe('LandingClient report prefetch', () => {
     });
 
     await waitFor(() =>
-      expect(reportRequests).toEqual([{ mint: DEMO_MINT_ADDRESSES.LIQFROG, buyUsd: 5000 }]),
+      expect(reportRequests).toEqual([
+        { mint: DEMO_MINT_ADDRESSES.LIQFROG, buyUsd: 5000, intent: 'prefetch' },
+      ]),
     );
     expect(routerPrefetch).toHaveBeenCalledWith(
       `/token/${DEMO_MINT_ADDRESSES.LIQFROG}?size=5000`,

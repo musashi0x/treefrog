@@ -3,6 +3,8 @@ import {
   quoteRoundTripsBatch,
   type JupiterRoundTripQuoteResult,
 } from './jupiter';
+import { VISITOR_RATE_LIMIT_WAIT_MS } from './jupiter-rate-limit';
+import { getRedisCache } from './redis';
 import { USDC_MINT, type RoundTripQuotePoint } from './types';
 
 export interface RoundTripQuoteRequest {
@@ -21,34 +23,88 @@ export interface RoundTripQuoteBatch {
   unavailable: boolean;
 }
 
+/** Where quotes are kept between requests. Redis in production; a Map in tests. */
+export interface QuoteCache {
+  get<T>(key: string): Promise<T | null>;
+  set(key: string, value: unknown, ttlSeconds: number): Promise<boolean>;
+}
+
+export interface RoundTripQuoteOptions {
+  /**
+   * A visitor is waiting on this answer: if Jupiter's rate limit refuses a quote, wait
+   * for its window to reopen instead of failing. Background work leaves this off, so it
+   * gives up at once and never queues ahead of someone who is waiting.
+   */
+  waitForRateLimit?: boolean;
+  /** Ignore kept quotes and ask Jupiter again (the visitor pressed refresh). */
+  fresh?: boolean;
+  cache?: QuoteCache;
+}
+
 /** Pause before the retry pass so a rate-limit window can reopen. */
 const RETRY_DELAY_MS = 400;
+/** A quote stays good for as long as a whole report does. */
+const QUOTE_TTL_SECONDS = 30;
+
+function quoteCacheKey({ mint, buyUsd }: RoundTripQuoteRequest): string {
+  return `guard:quote:v1:${mint}:${Math.round(buyUsd * 100)}`;
+}
 
 /**
- * Quotes every size. Quotes that failed transiently are retried once, after a short
- * pause and one at a time, so the retry does not repeat the burst that failed.
+ * Quotes every size. A size quoted a moment ago (for another amount, for the same report
+ * without a wallet, or by a prefetch) is reused, so only what is new costs a Jupiter
+ * call. Quotes that failed transiently are retried once, after a short pause and one at
+ * a time, so the retry does not repeat the burst that failed.
  */
 export async function quoteRoundTripsWithRetry(
   requests: readonly RoundTripQuoteRequest[],
+  options: RoundTripQuoteOptions = {},
 ): Promise<RoundTripQuoteBatch> {
-  // One lane per size (capped by the client), so the whole curve takes one round trip.
-  const quotes = await quoteRoundTripsBatch(requests, {
-    concurrency: requests.length,
-  });
+  const { waitForRateLimit = false, fresh = false, cache = getRedisCache() } = options;
 
-  const failedIdx = quotes.flatMap((quote, idx) =>
-    quote.degradedError ? [idx] : [],
+  const keptQuotes = fresh
+    ? requests.map(() => null)
+    : await Promise.all(
+        requests.map((request) =>
+          cache.get<JupiterRoundTripQuoteResult>(quoteCacheKey(request)).catch(() => null),
+        ),
+      );
+  const missingIdx = requests.flatMap((_, idx) => (keptQuotes[idx] ? [] : [idx]));
+
+  // One lane per size (capped by the client), so the whole curve takes one round trip.
+  const fetched = await quoteRoundTripsBatch(
+    missingIdx.map((idx) => requests[idx]),
+    {
+      concurrency: Math.max(1, missingIdx.length),
+      maxRateLimitWaitMs: waitForRateLimit ? VISITOR_RATE_LIMIT_WAIT_MS : 0,
+    },
   );
-  if (failedIdx.length > 0) {
+
+  const failed = fetched.flatMap((quote, i) => (quote.degradedError ? [i] : []));
+  if (failed.length > 0) {
     await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
+    // No waiting on this pass: one wait per report is the most a visitor should sit through.
     const retried = await quoteRoundTripsBatch(
-      failedIdx.map((idx) => requests[idx]),
+      failed.map((i) => requests[missingIdx[i]]),
       { concurrency: 1 },
     );
-    failedIdx.forEach((idx, i) => {
-      quotes[idx] = retried[i];
+    failed.forEach((i, n) => {
+      fetched[i] = retried[n];
     });
   }
+
+  const quotes = requests.map(
+    (_, idx) => keptQuotes[idx] ?? fetched[missingIdx.indexOf(idx)],
+  );
+  await Promise.all(
+    fetched.map((quote, i) =>
+      quote.degradedError
+        ? null
+        : cache
+            .set(quoteCacheKey(requests[missingIdx[i]]), quote, QUOTE_TTL_SECONDS)
+            .catch(() => false),
+    ),
+  );
 
   return {
     quotes,

@@ -25,6 +25,9 @@ import {
 } from '@/lib/guard-curve';
 import { fetchWalletFungibleTokens } from '@/lib/helius';
 import { buildLiveCurve, quoteRoundTripsWithRetry } from '@/lib/guard-quotes';
+import { TokenReportError, quoteUnavailableError } from '@/lib/token-report-error';
+
+export { TokenReportError };
 import { quoteTokenExitToUsd } from '@/lib/jupiter';
 import { getRedisCache } from '@/lib/redis';
 import {
@@ -39,30 +42,6 @@ import {
 } from '@/lib/types';
 
 const GUARD_REPORT_TTL_SECONDS = 30;
-
-export class TokenReportError extends Error {
-  readonly statusCode: number;
-  readonly code: string;
-
-  constructor(message: string, statusCode: number, code: string) {
-    super(message);
-    this.name = 'TokenReportError';
-    this.statusCode = statusCode;
-    this.code = code;
-  }
-}
-
-/**
- * A quote lost to a rate limit, timeout or 5xx says nothing about the token.
- * Fail the report (retryable, never cached) instead of reporting it as a trap.
- */
-function quoteUnavailableError(): TokenReportError {
-  return new TokenReportError(
-    'Jupiter quotes are temporarily unavailable. Try again in a few seconds.',
-    503,
-    'QUOTE_UNAVAILABLE',
-  );
-}
 
 function guardReportCacheKey(
   mint: string,
@@ -79,8 +58,9 @@ async function computeLiveTokenGuardReport(params: {
   buyUsd: number;
   walletAddress?: string;
   forceRefresh?: boolean;
+  background?: boolean;
 }): Promise<TokenGuardReportResponse> {
-  const { mint, buyUsd, walletAddress, forceRefresh = false } = params;
+  const { mint, buyUsd, walletAddress, forceRefresh = false, background = false } = params;
   const env = getEnv(process.env);
   const normalizedWallet = walletAddress?.trim() || undefined;
 
@@ -150,6 +130,7 @@ async function computeLiveTokenGuardReport(params: {
             buyUsd: size,
             solPriceUsd,
           })),
+          { waitForRateLimit: !background, fresh: forceRefresh },
         ).then((batch) => {
           if (batch.unavailable) throw quoteUnavailableError();
           return batch.quotes;
@@ -339,8 +320,13 @@ export async function generateTokenGuardReport(params: {
   buyUsd: number;
   walletAddress?: string;
   forceRefresh?: boolean;
+  /**
+   * Nobody is waiting on this report yet (a prefetch). It gives up at once when Jupiter
+   * is rate limiting, instead of queueing ahead of a visitor who is waiting.
+   */
+  background?: boolean;
 }): Promise<TokenGuardReportResponse> {
-  const { mint, buyUsd, walletAddress, forceRefresh = false } = params;
+  const { mint, buyUsd, walletAddress, forceRefresh = false, background = false } = params;
   const env = getEnv(process.env);
   const normalizedWallet = walletAddress?.trim() || undefined;
 
@@ -370,6 +356,7 @@ export async function generateTokenGuardReport(params: {
         buyUsd,
         walletAddress: normalizedWallet,
         forceRefresh,
+        background,
       }),
   });
 

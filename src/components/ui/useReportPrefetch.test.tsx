@@ -8,7 +8,7 @@ const MINT = DEMO_MINT_ADDRESSES.LIQFROG;
 const ORIGINAL_FETCH = globalThis.fetch;
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-let requests: Array<{ mint: string; buyUsd: number; walletAddress?: string }>;
+let requests: Array<{ mint: string; buyUsd: number; walletAddress?: string; intent?: string }>;
 
 beforeEach(() => {
   clearGuardReportCache();
@@ -32,7 +32,7 @@ describe('useReportPrefetch', () => {
     expect(requests).toHaveLength(0);
     await pause(PREFETCH_DWELL_MS + 30);
 
-    expect(requests).toEqual([{ mint: MINT, buyUsd: 1000 }]);
+    expect(requests).toEqual([{ mint: MINT, buyUsd: 1000, intent: 'prefetch' }]);
   });
 
   it('spends nothing on a pointer that only passes over', async () => {
@@ -60,7 +60,7 @@ describe('useReportPrefetch', () => {
     result.current.intentHandlers(MINT, 2500).onFocus();
     await pause(PREFETCH_DWELL_MS + 30);
 
-    expect(requests).toEqual([{ mint: MINT, buyUsd: 2500 }]);
+    expect(requests).toEqual([{ mint: MINT, buyUsd: 2500, intent: 'prefetch' }]);
   });
 
   it('prefetches the report the page will ask for when a wallet is connected', () => {
@@ -68,7 +68,9 @@ describe('useReportPrefetch', () => {
 
     result.current.prefetchNow(MINT, 1000);
 
-    expect(requests).toEqual([{ mint: MINT, buyUsd: 1000, walletAddress: 'wallet-a' }]);
+    expect(requests).toEqual([
+      { mint: MINT, buyUsd: 1000, walletAddress: 'wallet-a', intent: 'prefetch' },
+    ]);
   });
 
   it('drops a pending prefetch when the page goes away', async () => {

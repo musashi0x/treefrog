@@ -24,7 +24,13 @@ interface KeptReport {
 }
 
 const kept = new Map<string, KeptReport>();
-const inFlight = new Map<string, Promise<TokenGuardReportResponse>>();
+interface PendingReport {
+  promise: Promise<TokenGuardReportResponse>;
+  /** Started before anyone asked to see it; the server turns it away when quotes are scarce. */
+  prefetch: boolean;
+}
+
+const inFlight = new Map<string, PendingReport>();
 
 function keyOf({ mint, buyUsd, walletAddress }: GuardReportRequest): string {
   return `${mint}|${buyUsd}|${walletAddress ?? ''}`;
@@ -48,7 +54,7 @@ export function peekGuardReport(
 
 async function requestReport(
   request: GuardReportRequest,
-  forceRefresh: boolean,
+  { forceRefresh, prefetch }: { forceRefresh: boolean; prefetch: boolean },
 ): Promise<TokenGuardReportResponse> {
   const response = await fetch('/api/guard/report', {
     method: 'POST',
@@ -58,6 +64,7 @@ async function requestReport(
       buyUsd: request.buyUsd,
       ...(request.walletAddress ? { walletAddress: request.walletAddress } : {}),
       ...(forceRefresh ? { forceRefresh: true } : {}),
+      ...(prefetch ? { intent: 'prefetch' } : {}),
     }),
   });
 
@@ -70,21 +77,12 @@ async function requestReport(
   return payload;
 }
 
-/**
- * Asks the server for a report and keeps the answer. Callers that ask for the same report
- * while one is on its way share that request. Failures are thrown and never kept.
- */
-export function loadGuardReport(
+function startReport(
   request: GuardReportRequest,
-  options: { forceRefresh?: boolean } = {},
+  mode: { forceRefresh: boolean; prefetch: boolean },
 ): Promise<TokenGuardReportResponse> {
   const key = keyOf(request);
-  const forceRefresh = options.forceRefresh ?? false;
-
-  const pending = inFlight.get(key);
-  if (pending && !forceRefresh) return pending;
-
-  const promise = requestReport(request, forceRefresh)
+  const promise = requestReport(request, mode)
     .then((report) => {
       kept.delete(key);
       kept.set(key, { report, receivedAt: Date.now() });
@@ -94,17 +92,38 @@ export function loadGuardReport(
       return report;
     })
     .finally(() => {
-      if (inFlight.get(key) === promise) inFlight.delete(key);
+      if (inFlight.get(key)?.promise === promise) inFlight.delete(key);
     });
 
-  inFlight.set(key, promise);
+  inFlight.set(key, { promise, prefetch: mode.prefetch });
   return promise;
+}
+
+/**
+ * Asks the server for a report and keeps the answer. Callers that ask for the same report
+ * while one is on its way share that request. Failures are thrown and never kept.
+ */
+export function loadGuardReport(
+  request: GuardReportRequest,
+  options: { forceRefresh?: boolean } = {},
+): Promise<TokenGuardReportResponse> {
+  const forceRefresh = options.forceRefresh ?? false;
+
+  const pending = inFlight.get(keyOf(request));
+  if (pending && !forceRefresh) {
+    // A prefetch is turned away when quotes are scarce; the visitor's own request is not.
+    return pending.prefetch
+      ? pending.promise.catch(() => loadGuardReport(request))
+      : pending.promise;
+  }
+
+  return startReport(request, { forceRefresh, prefetch: false });
 }
 
 /** Starts a report in the background unless a fresh one is already kept or on its way. */
 export function prefetchGuardReport(request: GuardReportRequest): void {
   if (inFlight.has(keyOf(request)) || peekGuardReport(request)?.fresh) return;
-  loadGuardReport(request).catch(() => {
+  startReport(request, { forceRefresh: false, prefetch: true }).catch(() => {
     // The page asks again when it opens and reports the failure there.
   });
 }
